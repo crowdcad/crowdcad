@@ -6,7 +6,7 @@ import type { EquipmentIconType } from '@/lib/equipmentIcon';
 /**
  * Map symbols: one sharp-cornered SVG per thing on the venue map. The frame's
  * shape says what it is (decagon: a unit; square: equipment; diamond: a call;
- * a flag pointing at its spot: a post or clinic), its fill says its status,
+ * a pin over its spot: a post; a square-topped flag: a clinic), its fill says its status,
  * and the glyph inside says its type. A 1px white edge over a 1px dark one
  * keeps it readable on any basemap.
  *
@@ -70,6 +70,16 @@ function octagonAt(cx: number, cy: number, r: number): string {
   return `M${pts.join(' L')}Z`;
 }
 
+/** A pin: a half dodecagon of radius r around (0, cy) over a point at the anchor (the MapPin icon's shape). */
+function pin(r: number, cy: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i <= 6; i++) {
+    const a = Math.PI + (i * Math.PI) / 6;
+    pts.push(`${r2(r * Math.cos(a))} ${r2(cy + r * Math.sin(a))}`);
+  }
+  return `M${pts.join(' L')} L0 0Z`;
+}
+
 export type MapSymbolKind = 'unit' | 'supervisor' | 'equipment' | 'call' | 'post' | 'clinic';
 
 const FRAMES: Record<MapSymbolKind, string> = {
@@ -77,7 +87,8 @@ const FRAMES: Record<MapSymbolKind, string> = {
   supervisor: decagon(14),
   equipment: 'M-10 -10 H10 V10 H-10 Z',
   call: 'M0 -15 L15 0 L0 15 L-15 0 Z',
-  post: 'M-9 -23 H9 V-9 L0 0 L-9 -9 Z',
+  post: pin(9, -14),
+  // Clinics keep the square-topped flag so a treatment site reads apart from a post's pin.
   clinic: 'M-11 -28 H11 V-11 L0 0 L-11 -11 Z',
 };
 /** Each frame's bounds: [left, top, right, bottom]. */
@@ -320,7 +331,7 @@ export function MapSymbol({
     );
   } else {
     content = (
-      <g transform="translate(0 -14.5) scale(0.82)">
+      <g transform="translate(0 -14) scale(0.82)">
         <Glyph name={glyph ?? 'dot'} c={gc} />
       </g>
     );

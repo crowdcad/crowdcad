@@ -26,6 +26,13 @@
   --surface-text-strong: 240 6% 2.5%;
   --surface-text-muted: 240 3.8% 46.1%;
   --surface-border: 240 5.9% 80%;
+  /* Brand palette (marketing pages and the home page's story): the app's surfaces with lighter cards, darker lines
+     and muted text, the signal orange and the live blue */
+  --brand-surface: 40 10% 98.5%;
+  --brand-line: 240 4% 74%;
+  --brand-muted: 240 4% 38%;
+  --brand-signal: 34 89% 37%;
+  --brand-live: 202 80% 51%;
 
     --background: 0 0% 100%;
     --foreground: 240 10% 3.9%;
@@ -59,6 +66,11 @@
     --surface-text-strong: 48 33% 97%;
     --surface-text-muted: 48 8% 76%;
     --surface-border: 240 2% 15%;
+    --brand-surface: 240 3% 9.5%;
+    --brand-line: 240 3% 21%;
+    --brand-muted: 48 5% 63%;
+    --brand-signal: 34 88% 59%;
+    --brand-live: 204 98% 62%;
     --surface-bg-0: 240 3% 5%;
     --surface-bg-1: 240 3% 9%;
     --surface-bg-2: 240 2% 11%;
@@ -331,47 +343,6 @@ grammarly-card,
     var(--animation-direction, forwards) linear infinite;
 }
 
-@keyframes hero-cta-shift {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
-.hero-cta-gradient {
-  position: relative;
-  isolation: isolate;
-  overflow: visible;
-  background-image: linear-gradient(115deg, rgba(62, 177, 253, 0.86), rgba(128, 199, 247, 0.8), rgba(215, 122, 122, 0.76), rgba(210, 96, 96, 0.74));
-  background-size: 220% 220%;
-  animation: hero-cta-shift 7s ease-in-out infinite;
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
-    0 8px 22px rgba(62, 177, 253, 0.16);
-}
-
-.hero-cta-gradient::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -5px;
-  border-radius: var(--ui-radius-pill); /* follows the button: round in classic, square in condensed */
-  background-image: linear-gradient(115deg, rgba(62, 177, 253, 0.28), rgba(128, 199, 247, 0.24), rgba(215, 122, 122, 0.22), rgba(210, 96, 96, 0.2));
-  background-size: 220% 220%;
-  animation: hero-cta-shift 7s ease-in-out infinite;
-  filter: blur(8px);
-  opacity: 0.9;
-}
-
-.hero-cta-gradient:hover {
-  filter: brightness(1.04);
-}
-
 @media (max-width: 1024px) {
   .animate-aurora {
     animation-duration: 140s !important;
@@ -392,16 +363,6 @@ grammarly-card,
     animation: none !important;
     opacity: 0.18 !important;
   }
-
-  .hero-cta-gradient {
-    animation: none !important;
-    background-position: 50% 50%;
-  }
-
-  .hero-cta-gradient::before {
-    animation: none !important;
-    background-position: 50% 50%;
-  }
 }
 
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
@@ -413,16 +374,6 @@ grammarly-card,
 .reduce-motion .animate-aurora {
   animation: none !important;
   opacity: 0.18 !important;
-}
-
-.reduce-motion .hero-cta-gradient {
-  animation: none !important;
-  background-position: 50% 50%;
-}
-
-.reduce-motion .hero-cta-gradient::before {
-  animation: none !important;
-  background-position: 50% 50%;
 }
 
 /* ── NProgress loading bar styles ──────────────────────────── */

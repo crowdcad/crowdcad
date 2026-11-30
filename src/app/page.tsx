@@ -7,8 +7,8 @@ import Image from 'next/image';
 import LoginModal from '@/components/modals/auth/loginmodal';
 import { useAuth } from '@/hooks/useauth';
 import { Button } from '@heroui/react';
-import HomePageStreaks from '@/components/layout/homepagestreaks';
 import { Github, ExternalLink } from '@/components/ui/icons';
+import { CrowdcadIcon } from '@/components/brand/brandlogo';
 
 function AuthQueryEffects({
   onOpen,
@@ -41,8 +41,6 @@ export default function LandingPage() {
 
   return (
     <main className="h-[calc(100dvh-3.5rem)] w-full max-w-full overflow-hidden relative flex flex-col text-surface-light bg-surface-deepest">
-      <HomePageStreaks />
-
       {/* ===== MAIN CONTENT ===== */}
       <div className="relative z-10 flex flex-col items-center justify-center flex-1 px-6 gap-10">
         {/* Title */}
@@ -54,14 +52,8 @@ export default function LandingPage() {
         <div className="flex items-center gap-12 sm:gap-20">
           {/* CrowdCAD icon */}
           <div className="flex flex-col items-center gap-2">
-            <div className="w-24 h-24 sm:w-28 sm:h-28 relative">
-              <Image
-                src="/crowdcad_icon.png"
-                alt="CrowdCAD"
-                fill
-                className="object-contain"
-                priority
-              />
+            <div className="w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center text-surface-light">
+              <CrowdcadIcon className="w-full h-auto" />
             </div>
           </div>
 
@@ -85,7 +77,7 @@ export default function LandingPage() {
         {user ? (
           <Button
             size="lg"
-            className="bg-accent hover:bg-accent/90 text-surface-deepest font-semibold px-10 py-6 text-base shadow-lg shadow-accent/30"
+            className="bg-accent hover:bg-accent/90 text-surface-deepest font-semibold px-10 py-6 text-base"
             onClick={() => router.push('/venues/selection')}
           >
             Start a New Event
@@ -93,7 +85,7 @@ export default function LandingPage() {
         ) : (
           <Button
             size="lg"
-            className="bg-accent hover:bg-accent/90 text-surface-deepest font-semibold px-10 py-6 text-base shadow-lg shadow-accent/30"
+            className="bg-accent hover:bg-accent/90 text-surface-deepest font-semibold px-10 py-6 text-base"
             onClick={() => setShowLoginModal(true)}
           >
             Sign In

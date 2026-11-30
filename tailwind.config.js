@@ -56,6 +56,14 @@ module.exports = {
         /* ── App Design Tokens ─────────────────────────────────── */
 
         // Surface palette — dark-mode background & text hierarchy
+        // the brand palette (globals.css --brand-*): marketing pages and the home page
+        brand: {
+          surface: 'hsl(var(--brand-surface) / <alpha-value>)',
+          line:    'hsl(var(--brand-line) / <alpha-value>)',
+          muted:   'hsl(var(--brand-muted) / <alpha-value>)',
+          signal:  'hsl(var(--brand-signal) / <alpha-value>)',
+          live:    'hsl(var(--brand-live) / <alpha-value>)',
+        },
         surface: {
           DEFAULT:  'hsl(var(--surface-text) / <alpha-value>)',
           light:    'hsl(var(--surface-text-strong) / <alpha-value>)',
