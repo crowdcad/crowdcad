@@ -37,7 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ### Changed
 
-- **New logo and plainer marketing look.** The navbar shows the new CrowdCAD icon (no ™ in the app); `components/brand/` holds the marks, generated from the brand kit in `public/brand/`, and an animated lockup for marketing headers. New favicon (`icon.svg`, `favicon.ico`, `apple-icon.png`). Off the dispatch screen the navbar is solid with a hairline, sits in a 1440px frame, has square controls and underlines the current page. The welcome and Lite pages drop the background streaks, and the gradient button styles are gone. A `brand-*` palette (surface, line, muted, signal, live) is available in Tailwind.
+- **New logo and plainer marketing look.** The navbar shows the new CrowdCAD icon (no ™ in the app); `components/brand/` holds the marks, generated from the brand kit in `public/brand/`, and the icon component. New favicon (`icon.svg`, `favicon.ico`, `apple-icon.png`). Off the dispatch screen the navbar is solid with a hairline, sits in a 1440px frame, has square controls and underlines the current page. The welcome and Lite pages drop the background streaks, and the gradient button styles are gone. A `brand-*` palette (surface, line, muted, signal, live) is available in Tailwind.
 - **Map pins.** Posts are rounded pins; clinics keep the square-topped flag, so a treatment site reads apart from a post.
 - **The mobile Calls tab uses CrowdCAD's own radio icon** (`public/crowdcad_radio_icon.svg`); the `react-icons` dependency is gone.
 - **Venue selection cards are a single solid color.** The translucent, blurred cards and the list's scroll fade made each card darker at the top and bottom.
