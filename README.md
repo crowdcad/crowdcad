@@ -1,12 +1,7 @@
 <br/>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="public/crowdcad_icon.png">
-  <img src="public/crowdcad_icon_dark.png" alt="CrowdCAD" width="85" align="left">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="public/logo_text.png">
-  <img src="public/logo_text_dark.png" alt="CrowdCAD" width="260" style="position: relative;">
+  <source media="(prefers-color-scheme: dark)" srcset="public/brand/readme-lockup-on-dark.svg">
+  <img src="public/brand/readme-lockup-on-light.svg" alt="CrowdCAD" width="300">
 </picture>
 
 <br/>

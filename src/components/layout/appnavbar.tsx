@@ -129,8 +129,9 @@ export default function AppNavbar() {
 
   const isActive = (href: string) => pathname === href;
   const wrapperHeightClass = 'h-14 md:h-14';
-  const containerWidthClass = isDispatch ? 'max-w-none' : 'max-w-[1280px]';
-  const logoWidthClass = 'w-20';
+  // Off the dispatch screen the bar's content sits in the same 1440px frame (40px in from its edges on wide
+  // screens, 16px on narrow ones) as the marketing pages' content, so the logo and buttons line up with it.
+  const containerWidthClass = isDispatch ? 'max-w-none' : 'max-w-[1440px] px-4 min-[900px]:px-10';
   const desktopNavGapClass = 'gap-1 pl-2';
 
   // Optional: You can add logic here to check if the user is actually an admin
@@ -146,16 +147,16 @@ export default function AppNavbar() {
   return (
     <>
       <Navbar
-        isBlurred
+        isBlurred={false}
         position="sticky"
         maxWidth="full"
         isMenuOpen={isMenuOpen}
         onMenuOpenChange={setIsMenuOpen}
         classNames={{
           base:
-            `app-navbar sticky top-0 z-[300] ${isDispatch ? 'bg-surface-deep' : 'bg-surface-deepest/70'} backdrop-blur-md`,
+            `app-navbar sticky top-0 z-[300] ${isDispatch ? 'bg-surface-deep' : 'bg-surface-deepest border-b border-surface-liner'}`,
           wrapper:
-            `${wrapperHeightClass} px-4 sm:px-6 md:px-6 lg:px-6 xl:px-6 2xl:px-6 flex items-center`,
+            `${wrapperHeightClass} ${isDispatch ? 'px-4 sm:px-6 md:px-6 lg:px-6 xl:px-6 2xl:px-6' : 'px-0 sm:px-0 md:px-0 lg:px-0 xl:px-0 2xl:px-0'} flex items-center`,
           item: "text-[16px] leading-6",
           content: "items-center",
           toggle: "lg:hidden",
@@ -168,7 +169,7 @@ export default function AppNavbar() {
         <div className={`flex w-full items-center justify-between ${containerWidthClass} mx-auto`}>
           <div className="relative z-[30] min-w-0 flex items-center gap-2 sm:gap-4 md:gap-6">
             <NavbarBrand>
-              <BrandLogo isDarkTheme={isDarkTheme} onClick={() => router.push("/")} widthClass={logoWidthClass} />
+              <BrandLogo onClick={() => router.push("/")} />
               {/* LiveClock next to logo when on dispatch page */}
               {isDispatch && (
                 <div className="ml-3 flex items-center sm:ml-4 md:ml-6">
@@ -202,8 +203,8 @@ export default function AppNavbar() {
                 <NavbarItem key={href} isActive={isActive(href)}>
                   <Link
                     href={href}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium transition ${
-                      isActive(href) ? "text-surface-light" : "text-surface-faint hover:text-accent"
+                    className={`inline-flex items-center gap-1 rounded-none px-2 py-1 text-sm font-medium transition ${
+                      isActive(href) ? "text-surface-light shadow-[inset_0_-2px_0_#e8823c]" : "text-surface-faint hover:text-accent"
                     }`}
                   >
                     {label}
@@ -228,6 +229,7 @@ export default function AppNavbar() {
               }}
               onProfile={() => router.push("/profile")}
               onLogout={onLogout}
+              square={!isDispatch}
             />
         </div>
 

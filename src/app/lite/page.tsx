@@ -4,7 +4,6 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button, Input } from '@heroui/react';
-import HomePageStreaks from '@/components/layout/homepagestreaks';
 import { ArrowRight } from '@/components/ui/icons';
 import LiteStoredEvents, { LiteStorageNotice } from '@/components/lite/litestoredevents';
 
@@ -60,8 +59,6 @@ export default function LiteLandingPage() {
 
   return (
     <main className="h-[calc(100dvh-3.5rem)] w-full max-w-full overflow-x-hidden overflow-y-auto relative flex flex-col text-surface-light bg-surface-deepest">
-      <HomePageStreaks />
-
       {/* Main content */}
       <div className="relative z-10 flex flex-col items-center justify-center flex-1 px-6 gap-12 py-12">
         {/* Header and tagline */}
@@ -101,7 +98,7 @@ export default function LiteLandingPage() {
             size="lg"
             // color="primary" resolves to this dark theme's near-black grey
             // (see #49); override with the actual accent blue.
-            className="w-full flex items-center justify-center gap-2 bg-accent text-accent-foreground shadow-accent/40"
+            className="w-full flex items-center justify-center gap-2 bg-accent text-accent-foreground"
           >
             Start Lite Mode
           </Button>

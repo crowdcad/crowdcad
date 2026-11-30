@@ -4,10 +4,10 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import Image from 'next/image';
 import Link from 'next/link';
 import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, NavbarContent, NavbarItem, NavbarMenuItem, NavbarMenuToggle } from '@heroui/react';
 import { LogOut, Menu, Moon, Sun, UserRound } from '@/components/ui/icons';
+import { CrowdcadIcon } from '@/components/brand/brandlogo';
 
 export const LoginModalLazy = dynamic(() => import('@/components/modals/auth/loginmodal'), { ssr: false });
 
@@ -16,6 +16,9 @@ export type LoginMode = 'login' | 'signup';
 /** The round icon buttons on the navbar's right (Help, light/dark): the same outline as the profile button. */
 export const NAVBAR_ICON_BUTTON_CLASS =
   'h-8 w-8 min-w-8 !rounded-circle border border-surface-liner bg-surface-base text-surface-light hover:bg-surface-deeper';
+/** The marketing pages' icon button: square, outlined, no fill until hovered. */
+const SQUARE_ICON_BUTTON_CLASS =
+  'h-8 w-8 min-w-8 !rounded-none border border-surface-liner bg-transparent text-surface-light hover:bg-surface-deep';
 
 /**
  * HH:mm:ss wall clock shown next to the logo on dispatch pages. A box as tall as the navbar's buttons
@@ -129,25 +132,11 @@ export function MobileMenuAccountItems({
   );
 }
 
-/**
- * The CrowdCAD wordmark with its ™, as every navbar shows it (a button home). One place, so the mark and its
- * sizing stay the same on every page.
- */
-export function BrandLogo({ isDarkTheme, onClick, widthClass = 'w-20' }: { isDarkTheme: boolean; onClick: () => void; widthClass?: string }) {
+/** The square CrowdCAD icon, a button home: what every in-app navbar shows (no ™, per the brand guide). */
+export function BrandLogo({ onClick }: { onClick: () => void }) {
   return (
-    <button onClick={onClick} className="flex items-start" aria-label="CrowdCAD home">
-      <Image
-        src={isDarkTheme ? '/logo.svg' : '/logo-dark.svg'}
-        alt="CrowdCAD"
-        width={118}
-        height={30}
-        priority
-        sizes="(max-width: 600px) 7rem, (max-width: 800px) 8rem, 110px"
-        className={`cursor-pointer h-auto shrink-0 ${widthClass}`}
-      />
-      <span aria-hidden className="ml-0.5 -mt-0.5 text-[0.6rem] font-semibold leading-none text-surface-light/80">
-        ™
-      </span>
+    <button onClick={onClick} className="flex shrink-0 items-center text-surface-light" aria-label="CrowdCAD home">
+      <CrowdcadIcon className="h-6 w-auto" />
     </button>
   );
 }
@@ -166,6 +155,7 @@ export function NavbarEndActions({
   onLogin,
   onProfile,
   onLogout,
+  square = false,
 }: {
   isMenuOpen: boolean;
   help?: React.ReactNode;
@@ -176,7 +166,10 @@ export function NavbarEndActions({
   onLogin: () => void;
   onProfile: () => void;
   onLogout: () => void;
+  /** The marketing pages' look: square controls. */
+  square?: boolean;
 }) {
+  const iconButton = square ? SQUARE_ICON_BUTTON_CLASS : NAVBAR_ICON_BUTTON_CLASS;
   return (
     <NavbarContent justify="end" className="gap-1 sm:gap-2 md:gap-2">
       {help && <NavbarItem>{help}</NavbarItem>}
@@ -186,7 +179,7 @@ export function NavbarEndActions({
           isIconOnly
           variant="flat"
           aria-label={isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
-          className={NAVBAR_ICON_BUTTON_CLASS}
+          className={iconButton}
           onPress={toggleTheme}
         >
           {isDarkTheme ? <Sun className="size-4" /> : <Moon className="size-4" />}
@@ -199,22 +192,24 @@ export function NavbarEndActions({
           <div className="w-10 h-10" />
         </NavbarItem>
       ) : !signedIn ? (
-        <NavbarItem>
-          <Button
-            variant="bordered"
-            aria-label="Log in"
-            className="h-8 min-w-8 !rounded-circle border-surface-liner px-3 text-surface-light hover:bg-surface-deeper"
-            onPress={onLogin}
-          >
-            Log In
-          </Button>
-        </NavbarItem>
+        <>
+          <NavbarItem>
+            <Button
+              variant="bordered"
+              aria-label="Log in"
+              className={`h-8 min-w-8 ${square ? '!rounded-none border border-surface-liner hover:bg-surface-deep' : '!rounded-circle border-surface-liner hover:bg-surface-deeper'} px-3 text-surface-light`}
+              onPress={onLogin}
+            >
+              {square ? 'Log in' : 'Log In'}
+            </Button>
+          </NavbarItem>
+        </>
       ) : (
         <NavbarItem className="hidden lg:flex">
           <Dropdown placement="bottom-end">
             <DropdownTrigger>
               <button aria-label="Open profile menu" className="relative rounded-circle cursor-pointer">
-                <span className="flex h-8 w-8 items-center justify-center rounded-circle border border-surface-liner bg-surface-base text-surface-light">
+                <span className={`flex h-8 w-8 items-center justify-center ${square ? '' : 'rounded-circle '}border border-surface-liner bg-surface-base text-surface-light`}>
                   <UserRound className="size-4" />
                 </span>
               </button>

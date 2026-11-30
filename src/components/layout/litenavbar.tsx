@@ -50,7 +50,6 @@ export default function LiteNavbar() {
   const showPostingSchedule = isDispatch && postingScheduleEnabled;
   const wrapperHeightClass = 'h-14 md:h-14';
   const containerWidthClass = isDispatch ? 'max-w-none' : 'max-w-[1280px]';
-  const logoWidthClass = 'w-20';
   const desktopNavGapClass = 'gap-2 pl-3';
   const menuOffsetClass = 'top-14 h-[calc(100dvh-3.5rem)]';
 
@@ -119,7 +118,7 @@ export default function LiteNavbar() {
         <div className={`flex w-full items-center justify-between ${containerWidthClass} mx-auto`}>
           <div className="relative z-[30] min-w-0 flex items-center gap-2 sm:gap-4 md:gap-6">
             <NavbarBrand>
-              <BrandLogo isDarkTheme={isDarkTheme} onClick={() => router.push("/")} widthClass={logoWidthClass} />
+              <BrandLogo onClick={() => router.push("/")} />
 
               {isDispatch && (
                 <div className="ml-3 flex items-center sm:ml-4 md:ml-6">
