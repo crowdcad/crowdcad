@@ -92,6 +92,21 @@ export interface EquipmentLayout<E> {
 }
 
 /** Lower is more urgent: in use, anything else, available. */
+const placeKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * The map location a stored place name means: the location of that name (ignoring case and spacing), or, for
+ * the generic "Clinic" equipment and units are kept at, the clinic of that name or else the first clinic.
+ */
+export function findPlacedPost<P extends { name: string; isClinic?: boolean }>(posts: Iterable<P>, name: string): P | undefined {
+  const wanted = placeKey(name);
+  if (!wanted) return undefined;
+  const list = [...posts];
+  const same = list.find((p) => placeKey(p.name) === wanted);
+  if (same) return same;
+  return wanted === 'clinic' || wanted === 'in clinic' ? list.find((p) => p.isClinic) : undefined;
+}
+
 const equipmentUrgency = (status: string | undefined) => (status === 'Available' ? 2 : status === 'In Use' || status?.startsWith('Call ') ? 0 : 1);
 
 export function equipmentLayout<E extends Equipment>(

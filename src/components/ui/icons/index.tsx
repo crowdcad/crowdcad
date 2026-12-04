@@ -29,6 +29,7 @@ import {
   ChevronUp as LChevronUp,
   Circle as LCircle,
   CircleHelp as LCircleHelp,
+  ClipboardCheck as LClipboardCheck,
   ClipboardList as LClipboardList,
   Clock as LClock,
   Coffee as LCoffee,
@@ -97,6 +98,7 @@ import {
   Undo2 as LUndo2,
   Upload as LUpload,
   UserRound as LUserRound,
+  UserRoundPlus as LUserRoundPlus,
   Users as LUsers,
   X as LX,
   ZoomIn as LZoomIn,
@@ -226,6 +228,13 @@ export const CircleHelp = withCompact(LCircleHelp, (
     <circle cx="12" cy="12" r="10"/>
     <path d="M9 10 V8 L10.5 6.5 H13.5 L15 8 V10 L12 12 V14"/>
     <rect x="11" y="16" width="2" height="2" fill="currentColor" stroke="none"/>
+  </>
+));
+export const ClipboardCheck = withCompact(LClipboardCheck, (
+  <>
+    <path d="M9 4 H5 V22 H19 V4 H15"/>
+    <path d="M9 2 H15 V6 H9 Z"/>
+    <path d="M8.5 14 L11 16.5 L15.5 12"/>
   </>
 ));
 export const ClipboardList = withCompact(LClipboardList, (
@@ -684,6 +693,13 @@ export const UserRound = withCompact(LUserRound, (
   <>
     <circle cx="12" cy="8" r="5"/>
     <path d="M4 22 V19 L7 16 H17 L20 19 V22"/>
+  </>
+));
+export const UserRoundPlus = withCompact(LUserRoundPlus, (
+  <>
+    <circle cx="10" cy="8" r="5"/>
+    <path d="M2 22 V19 L5 16 H14"/>
+    <path d="M19 13 V21 M15 17 H23"/>
   </>
 ));
 export const Users = withCompact(LUsers, (

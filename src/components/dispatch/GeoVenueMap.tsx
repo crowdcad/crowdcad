@@ -47,6 +47,8 @@ export interface GeoVenueMapProps {
   onOpenCall?: (callId: string) => void;
   /** Heat cells drawn over the map (the event summary's map). */
   heat?: HeatPoint[] | null;
+  /** A click on the map itself (not a marker), with a crosshair cursor: e.g. picking where a new call is. */
+  onMapClick?: (p: { lat: number; lng: number }) => void;
 }
 
 export default function GeoVenueMap({
@@ -74,6 +76,7 @@ export default function GeoVenueMap({
   onOpenCall,
   callNumbers,
   heat,
+  onMapClick,
 }: GeoVenueMapProps) {
   const placed = placedPosts(layer);
 
@@ -119,7 +122,7 @@ export default function GeoVenueMap({
 
   return (
     // The basemap controls live in the Map tab's top bar (venuemaptab.tsx).
-    <GeoLayerMap className={className} layer={layer} showPosts={false} showControls={false} extraPins={pins} focus={focus} heat={heat}>
+    <GeoLayerMap className={className} layer={layer} showPosts={false} showControls={false} extraPins={pins} focus={focus} heat={heat} onMapClick={onMapClick} cursor={onMapClick ? 'crosshair' : 'grab'}>
       {overlay?.geoMarkers?.({ layer, layerIndex })}
       {overlay?.chrome}
     </GeoLayerMap>

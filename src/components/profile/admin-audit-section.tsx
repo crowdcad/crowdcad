@@ -7,12 +7,13 @@
  * (and records that it did).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, CardBody, Input, Spinner } from '@heroui/react';
+import { Button, Card, CardBody, Input } from '@heroui/react';
 import { Download, RefreshCw } from '@/components/ui/icons';
 import { auditCsv, auditLog, type AuditEntry } from '@/lib/services';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import { downloadTextFile } from '@/lib/downloadFile';
 import { PROFILE_ACTION_BUTTON } from './buttonStyles';
+import CrowdcadLoader from '@/components/ui/crowdcad-loader';
 
 type Row = AuditEntry & { id: string };
 
@@ -110,7 +111,7 @@ export default function AdminAuditSection() {
         />
 
         {loading ? (
-          <Spinner size="sm" classNames={{ circle1: 'border-b-accent', circle2: 'border-b-accent' }} />
+          <CrowdcadLoader className="h-6 w-6 text-accent" />
         ) : failed ? (
           <p className="text-sm text-status-red" role="alert">
             The audit log couldn&apos;t be loaded.

@@ -239,6 +239,7 @@ export const DISPATCH_TERMS: DispatchTerm[] = [
     'This event has ended',
     'Data collection is locked. Go to the Event Summary for a read-only record.',
     'Go to Event Summary',
+    'Go to Home',
     'Log',
     'Undo',
     'Zone',

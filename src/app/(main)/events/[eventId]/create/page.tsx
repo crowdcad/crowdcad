@@ -41,6 +41,8 @@ import { newSupervisor, newTeam, teamDraftFromStaff, teamMemberStrings } from '@
 import { EVENT_INPUT_CLASSNAMES, EVENT_SELECT_CLASSNAMES } from '@/components/event-create/fieldClassNames';
 import LoadingScreen from '@/components/ui/loading-screen';
 import { NEW_EVENT_ID } from '@/lib/newEvent';
+import { saveCalendarEntry } from '@/lib/calendar';
+import { venueStandardPosts } from '@/lib/standardPosts';
 
 import { withMember } from '@/extensions';
 
@@ -72,6 +74,10 @@ export default function EventCreation() {
   // venue it's being built for.
   const isNew = eventId === NEW_EVENT_ID;
   const newEventVenueId = searchParams?.get('venueId') ?? null;
+  // Scheduling ahead (the calendar, src/lib/calendar.ts): the same setup, but the last step puts the event on the
+  // calendar as 'scheduled' instead of launching it. `date` starts a new one on the day picked there.
+  const scheduleParam = searchParams?.get('schedule') === '1';
+  const dateParam = searchParams?.get('date') ?? null;
 
   const { certifications } = useCertifications();
   const { roster, isAdmin: rosterAdmin } = useRoster();
@@ -79,7 +85,7 @@ export default function EventCreation() {
   const [loading, setLoading] = useState(true);
   const [eventData, setEventData] = useState<Partial<Event> & { eventEquipment: EventEquipment[] }>({
     name: '',
-    date: todayCalendarDay(),
+    date: dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : todayCalendarDay(),
     venue: {} as Venue,
     staff: [],
     supervisor: [],
@@ -92,6 +98,8 @@ export default function EventCreation() {
     pendingTransportSurgeThreshold: 3,
     unassignedCallSurgeSeconds: 120,
   });
+
+  const scheduling = scheduleParam || eventData.status === 'scheduled';
 
   // A venue with no equipment of its own skips the Equipment step entirely, and one without vehicles the Vehicles step.
   const hasVenueEquipment = (eventData.venue?.equipment?.length ?? 0) > 0;
@@ -224,8 +232,15 @@ export default function EventCreation() {
         const venueSnap = await dbService.getDocument<Venue>('venues', newEventVenueId);
         if (venueSnap.exists && venueSnap.data) {
           const venue = withLayers({ ...venueSnap.data, id: newEventVenueId });
-          // Every piece of the venue's equipment starts selected, at the venue's own default location.
-          setEventData(prev => ({ ...prev, venue, eventEquipment: (venue.equipment || []).map((e) => ({ ...e, defaultLocation: e.location })) }));
+          // Every piece of the venue's equipment starts selected, at the venue's own default location; its
+          // standard posts (if it has any) start selected as the event's posts.
+          const standard = venueStandardPosts(venue);
+          setEventData(prev => ({
+            ...prev,
+            venue,
+            eventEquipment: (venue.equipment || []).map((e) => ({ ...e, defaultLocation: e.location })),
+            ...(standard.length && !(prev.eventPosts || []).length ? { eventPosts: standard } : {}),
+          }));
         } else {
           console.error('Venue document does not exist!');
         }
@@ -340,9 +355,10 @@ export default function EventCreation() {
         eventEquipment: eventData.vehiclesEnabled
           ? eventData.eventEquipment
           : eventData.eventEquipment.map((e) => ({ ...e, defaultLocation: throughVehicle({ location: e.defaultLocation }, venueVehicles(eventData.venue)).location })),
-        userId: user.uid,
+        // An existing event keeps its owner (an admin may be changing someone else's scheduled event).
+        userId: isNew ? user.uid : eventData.userId || user.uid,
         date: dateValue.toISOString(),
-        status: 'active' as const,
+        status: scheduling ? ('scheduled' as const) : ('active' as const),
       };
 
       // This is the first write for a new event. An older draft (created
@@ -374,6 +390,13 @@ export default function EventCreation() {
             alert(`Event created, but some of its settings could not be saved: ${(err as Error).message}`);
           }
         }
+      }
+      // Admins keep the calendar in step; it only shows what they write.
+      if (rosterAdmin) await saveCalendarEntry({ ...(fields as unknown as Event), id: eventDocId });
+      if (scheduling) {
+        // On the calendar until it is launched (from the calendar or the venues tab).
+        router.replace(`/calendar?day=${encodeURIComponent(eventData.date ?? '')}`);
+        return;
       }
       for (const x of withMember('eventCreate')) x.eventCreate.onOpen?.(eventDocId, pendingByExtension[x.id]);
       // Replace, so Back from dispatch can't return to the builder and create the event twice.
@@ -485,8 +508,8 @@ export default function EventCreation() {
   );
 
   const equipmentStep = (
-    <div className="flex flex-col h-full overflow-hidden px-3 pt-4">
-      <div className="flex-shrink-0 pb-3 pl-3 flex items-center justify-between">
+    <div className="flex flex-col h-full overflow-hidden px-3 pt-3">
+      <div className="flex-shrink-0 pb-2 flex items-center justify-between">
         <h3 className="text-surface-light font-semibold text-xl">Equipment</h3>
       </div>
       <EquipmentSelectionSection
@@ -615,7 +638,7 @@ export default function EventCreation() {
   const reviewStep = (
     <div className="px-6 pt-4 h-full overflow-y-auto space-y-4">
       <h3 className="text-surface-light font-semibold text-xl mb-1">Review</h3>
-      <ReviewColumns columns={reviewColumns} />
+      <ReviewColumns columns={reviewColumns} onEdit={setCurrentStepId} columnClassName="w-[220px]" />
     </div>
   );
 
@@ -668,7 +691,7 @@ export default function EventCreation() {
       isLoading={isLastStep && isSubmitting}
       className="px-6 bg-accent hover:bg-accent/90 text-surface-light"
     >
-      {primaryStepLabel(isLastStep, stepHasInput[currentStepId as StepId])}
+      {primaryStepLabel(isLastStep, stepHasInput[currentStepId as StepId], scheduling ? (isNew ? 'Schedule Event' : 'Save Schedule') : 'Create Event')}
     </Button>
   );
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Equipment, Vehicle } from '@/app/types';
 import type { UnitTracking } from './unitTracking';
-import { equipmentLayout, unitGroups } from './mapLayout';
+import { findPlacedPost, equipmentLayout, unitGroups } from './mapLayout';
 
 const eq = (name: string, location?: string, status = 'Available'): Equipment => ({ id: name, name, status, location });
 const units = [
@@ -61,5 +61,18 @@ describe('equipmentLayout', () => {
     const { carried, groups } = equipmentLayout([eq('Gurney 1', 'Cart 1'), eq('AED 1', 'Cart 2')], units, null, vehicles);
     expect(groups.map((g) => g.key)).toEqual(['post:Gate B']);
     expect(carried.get('Team 3')?.map((e) => e.name)).toEqual(['AED 1']);
+  });
+});
+
+describe('findPlacedPost', () => {
+  const posts = [{ name: 'Gate A' }, { name: 'South Clinic', isClinic: true }, { name: 'North Clinic', isClinic: true }];
+  it('matches a stored place name ignoring case and spacing', () => {
+    expect(findPlacedPost(posts, '  gate   a ')?.name).toBe('Gate A');
+    expect(findPlacedPost(posts, 'north clinic')?.name).toBe('North Clinic');
+  });
+  it('puts the generic Clinic at the first clinic, and nothing at an unknown place', () => {
+    expect(findPlacedPost(posts, 'Clinic')?.name).toBe('South Clinic');
+    expect(findPlacedPost(posts, 'Staging')).toBeUndefined();
+    expect(findPlacedPost(posts, '')).toBeUndefined();
   });
 });

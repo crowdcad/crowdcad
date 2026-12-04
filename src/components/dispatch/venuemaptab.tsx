@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Autocomplete, AutocompleteItem, Button } from '@heroui/react';
-import { ChevronLeft, ChevronRight, Search } from '@/components/ui/icons';
+import { ChevronLeft, ChevronRight, Plus, Search } from '@/components/ui/icons';
+import { describePoint } from '@/lib/geo/describePoint';
 import type { Layer, Staff, Supervisor, Equipment, Call, Clinic, Vehicle } from '@/app/types';
 import { useZoomPan } from '@/hooks/useZoomPan';
 import { MAP_CHECKER_BG } from '@/lib/mapStyles';
@@ -61,6 +62,10 @@ interface VenueMapTabProps {
   onAddCallAtPost?: (postName: string) => void;
   /** Clicking a team marker shows a small "Add Call" button under it prefilled with that team assigned. */
   onAddCallForTeam?: (teamName: string) => void;
+  /** The top bar's Add Call on a map without coordinates: opens the form. */
+  onAddCall?: () => void;
+  /** The top bar's Add Call: a spot clicked on the map, and words for it ("80 m from Gate A"). */
+  onAddCallAtPoint?: (point: { lat: number; lng: number }, label: string) => void;
   /** Show posts in team and supervisor cards. Off when the event has no posting schedule. */
   showPosts?: boolean;
   focusTeamRequest?: TeamFocusRequest | null;
@@ -107,6 +112,8 @@ export default function VenueMapTab({
   clinics,
   onAddCallAtPost,
   onAddCallForTeam,
+  onAddCall,
+  onAddCallAtPoint,
   showPosts = true,
   focusTeamRequest,
   focusSupervisorRequest,
@@ -126,6 +133,14 @@ export default function VenueMapTab({
     return unitTracking === baseOverlay?.unitTracking ? baseOverlay : { ...baseOverlay, unitTracking };
   }, [baseOverlay, calls]);
   const [currentLayer, setCurrentLayer] = useState(0);
+  // Add Call from the map: click a spot, and the call opens with a pin there and a name for it.
+  const [pickingCall, setPickingCall] = useState(false);
+  useEffect(() => {
+    if (!pickingCall) return;
+    const cancel = (e: KeyboardEvent) => e.key === 'Escape' && setPickingCall(false);
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [pickingCall]);
   const [searchInput, setSearchInput] = useState('');
   const [selectedPostName, setSelectedPostName] = useState<string | null>(null);
   const [selectedTeamName, setSelectedTeamName] = useState<string | null>(null);
@@ -298,6 +313,7 @@ export default function VenueMapTab({
 
   const goToLayer = (idx: number) => {
     setCurrentLayer(idx);
+    setPickingCall(false);
     setSelectedPostName(null);
     setGeoFocus(null);
     resetZoom();
@@ -363,6 +379,27 @@ export default function VenueMapTab({
           )}
         </div>
 
+        {(onAddCall || onAddCallAtPoint) && (
+          <Button
+            size="sm"
+            radius="full"
+            variant={pickingCall ? 'solid' : 'flat'}
+            color={pickingCall ? 'primary' : 'default'}
+            className="shrink-0"
+            startContent={<Plus className="h-4 w-4" />}
+            onPress={() => {
+              // On a map with coordinates, pick the spot first; otherwise straight to the form.
+              if (onAddCallAtPoint && currentLayerData && isGeoLayer(currentLayerData)) setPickingCall((on) => !on);
+              else onAddCall?.();
+            }}
+            aria-pressed={pickingCall}
+            title={pickingCall ? 'Click the map where the call is (Esc to cancel)' : 'Add a call at a spot on the map'}
+            data-testid="map-add-call"
+          >
+            {pickingCall ? 'Cancel' : 'Add Call'}
+          </Button>
+        )}
+
         <div className="w-full max-w-xs">
           <Autocomplete
             aria-label="Search locations"
@@ -423,7 +460,20 @@ export default function VenueMapTab({
             vehicles={vehicles}
             focus={geoFocus}
             overlay={overlay}
+            onMapClick={
+              pickingCall && onAddCallAtPoint
+                ? (p) => {
+                    setPickingCall(false);
+                    onAddCallAtPoint(p, describePoint({ lat: p.lat, lon: p.lng }, layers));
+                  }
+                : undefined
+            }
           />
+          {pickingCall && (
+            <div className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-surface-deepest/90 px-3 py-1 text-sm text-surface-light shadow-medium" data-testid="map-add-call-hint">
+              Click the map where the call is
+            </div>
+          )}
           {/* Beside MapLibre's own +/- (10px margin, 29px wide); on a phone the map type too. */}
           <div className="absolute right-[45px] top-[10px] z-10 flex items-start gap-2">
             <div className="md:hidden">

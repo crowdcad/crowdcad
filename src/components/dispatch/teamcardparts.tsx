@@ -8,7 +8,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dropdown, DropdownTrigger, DropdownMenu, DropdownItem,
-  Select, SelectItem, Autocomplete, AutocompleteItem, Button,
+  Select, SelectItem, Autocomplete, AutocompleteItem, Button, Tooltip,
 } from '@heroui/react';
 import { MapPin, MoreVertical, Radio } from '@/components/ui/icons';
 import type { Clinic, Event, Staff } from '@/app/types';
@@ -22,7 +22,7 @@ import { useDispatchTerms } from '@/lib/dispatchVocabulary/context';
 import { getEventClinics } from '@/lib/clinics';
 import { useDispatchExtras } from '@/extensions/dispatch';
 import type { StatusDetail } from '@/extensions/types';
-import { getEquipmentIconType, type EquipmentIconType } from '@/lib/equipmentIcon';
+import { getEquipmentIconType, sortByIconOrder, type EquipmentIconType } from '@/lib/equipmentIcon';
 import { logToText, sortedLog, textToLog } from '@/lib/logText';
 import { teamPostSlots } from '@/lib/postingTimes';
 import { staticSelectorButtonProps } from '@/lib/heroStatic';
@@ -94,16 +94,22 @@ export function useTeamStatusModel(staff: Staff, event: Event): TeamStatusModel 
  */
 export function TeamCarrying({ staff, event }: { staff: Staff; event: Event }) {
   const { t } = useDispatchTerms();
-  const items = heldBy(fleetOf(event), event, staff.team);
+  const items = sortByIconOrder(heldBy(fleetOf(event), event, staff.team));
   if (!items.length) return null;
   const names = items.map(eq => eq.name).join(', ');
   return (
     <span
       className="inline-flex items-center gap-1 min-w-0 text-xs text-surface-faint"
-      title={`${t('Carrying')} ${names}`}
+      aria-label={`${t('Carrying')} ${names}`}
       data-testid={`team-carrying-${staff.team}`}
     >
-      {items.map(eq => <EquipmentTypeIcon key={eq.id} type={getEquipmentIconType(eq.name)} className="w-3.5 h-3.5 shrink-0" />)}
+      {items.map(eq => (
+        <Tooltip key={eq.id} content={eq.name} placement="top" delay={200} closeDelay={0}>
+          <span className="inline-flex shrink-0" data-testid={`team-carrying-item-${eq.name}`}>
+            <EquipmentTypeIcon type={getEquipmentIconType(eq.name)} className="w-3.5 h-3.5 shrink-0" />
+          </span>
+        </Tooltip>
+      ))}
     </span>
   );
 }
@@ -232,14 +238,23 @@ export function TeamStatusSelect({
       selectedKeys={new Set([staff.status ?? ''])}
       onSelectionChange={(keys) => {
         const val = Array.from(keys as Set<string>)[0] || '';
-        if (!val) return;
+        if (!val) {
+          // The current status picked again (the list deselects it): when it comes with a detail (e.g. a
+          // pack's place), offer the detail again so it can be changed without leaving the status.
+          const current = staff.status ? detailFor(staff.status) : null;
+          if (current) setPicking({ status: staff.status, detail: current });
+          return;
+        }
         const detail = detailFor(val);
         if (detail) {
           setPicking({ status: val, detail });
           return;
         }
-        // A tracked team's Location is where it is, so a status change never moves it (D66).
-        if (val === 'Available' && !locationTracked) {
+        // A tracked team's Location is where it is, so a status change never moves it (D66). Nor does
+        // moving between free statuses (In Clinic -> Available): Location and status are separate, so
+        // only a unit coming back from somewhere (e.g. Returning Eq) goes back to its post.
+        const betweenFreeStatuses = teamStatusMode(staff, event) === 'free' && statusOptions.includes(staff.status ?? '');
+        if (val === 'Available' && !locationTracked && !betweenFreeStatuses) {
           const targetLocation =
             staff.originalPost ||
             event.pendingAssignments?.[staff.team]?.post ||

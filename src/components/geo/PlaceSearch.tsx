@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Input, Spinner } from '@heroui/react';
+import { Input } from '@heroui/react';
 import { searchPlaces, type PlaceResult } from '@/lib/geo/geocode';
 import type { LatLon } from '@/lib/geo/types';
+import CrowdcadLoader from '@/components/ui/crowdcad-loader';
 
 /**
  * Place search for the live map (D55): a place name, address or typed
@@ -83,7 +84,7 @@ export default function PlaceSearch({
           }}
           endContent={
             searching ? (
-              <Spinner size="sm" aria-label="Searching" classNames={{ circle1: 'border-b-accent', circle2: 'border-b-accent' }} />
+              <CrowdcadLoader className="h-4 w-4 text-accent" label="Searching" />
             ) : undefined
           }
         />

@@ -103,7 +103,7 @@ export function toLiteDraftFromEvent(nextEvent: Event, previousDraft: LiteEventD
     eventPosts: nextEvent.eventPosts || [],
     eventEquipment: nextEvent.eventEquipment || [],
     calls: nextEvent.calls || [],
-    status: nextEvent.status ?? previousDraft.status ?? 'active',
+    status: (nextEvent.status === 'scheduled' ? 'active' : nextEvent.status) ?? previousDraft.status ?? 'active',
     postAssignments: nextEvent.postAssignments || {},
     pendingAssignments: nextEvent.pendingAssignments || {},
     surgeLimitPercent: nextEvent.surgeLimitPercent ?? previousDraft.surgeLimitPercent,

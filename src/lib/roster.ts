@@ -24,15 +24,20 @@ export interface RosterPerson {
 export type RosterFields = Omit<RosterPerson, 'id' | 'staffedEventIds' | 'updatedAt'>;
 
 export const ROSTER_COLLECTION = 'roster';
+/** Each person's notes, by the roster entry's id: admins only, so a person reading their own entry never sees them. */
+export const ROSTER_NOTES_COLLECTION = 'rosterNotes';
 
 const LIMITS: Record<keyof Omit<RosterFields, 'eventsStaffed'>, number> = { name: 80, licensure: 40, region: 80, email: 120, phone: 40, notes: 1000 };
+
+const OPTIONAL_FIELDS = ['licensure', 'region', 'email', 'phone', 'notes'] as const;
 
 /** Trimmed, length-capped fields; empty optional fields dropped. */
 export function cleanRosterFields(input: RosterFields): RosterFields {
   const out: RosterFields = { name: input.name.trim().replace(/\s+/g, ' ').slice(0, LIMITS.name) };
-  for (const key of ['licensure', 'region', 'email', 'phone', 'notes'] as const) {
+  for (const key of OPTIONAL_FIELDS) {
     const v = (input[key] ?? '').trim().slice(0, LIMITS[key]);
-    if (v) out[key] = v;
+    // Emails are kept lowercase: a person finds their own entry by their sign-in email.
+    if (v) out[key] = key === 'email' ? v.toLowerCase() : v;
   }
   const n = Math.floor(Number(input.eventsStaffed ?? 0));
   out.eventsStaffed = Number.isFinite(n) && n > 0 ? n : 0;
@@ -70,22 +75,69 @@ export function staffedUpdates(roster: RosterPerson[], eventId: string, names: s
   return out;
 }
 
+/**
+ * Everyone on the roster, with their notes (admins only). Entries from before notes were kept apart (or with
+ * a mixed-case email) are moved over the first time an admin loads them.
+ */
 export async function listRoster(): Promise<RosterPerson[]> {
-  const docs = await dbService.getCollection<Omit<RosterPerson, 'id'>>(ROSTER_COLLECTION);
-  return docs
+  const [docs, noteDocs] = await Promise.all([
+    dbService.getCollection<Omit<RosterPerson, 'id'>>(ROSTER_COLLECTION),
+    dbService.getCollection<{ notes?: string }>(ROSTER_NOTES_COLLECTION).catch(() => []),
+  ]);
+  const notes = new Map(noteDocs.filter((d) => d.exists && d.data).map((d) => [d.id, d.data!.notes ?? '']));
+  const people = docs
     .filter((d) => d.exists && d.data)
-    .map((d) => ({ ...(d.data as Omit<RosterPerson, 'id'>), id: d.id }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .map((d) => ({ ...(d.data as Omit<RosterPerson, 'id'>), id: d.id }));
+  await Promise.all(
+    people.map(async (p) => {
+      const legacyNotes = p.notes && !notes.has(p.id);
+      const email = p.email?.toLowerCase();
+      if (!legacyNotes && email === p.email) return;
+      try {
+        if (legacyNotes) await dbService.setDocument(ROSTER_NOTES_COLLECTION, p.id, { notes: p.notes });
+        await dbService.updateDocument(ROSTER_COLLECTION, p.id, { ...(legacyNotes ? { notes: '' } : {}), ...(email !== p.email ? { email } : {}) });
+        if (legacyNotes) notes.set(p.id, p.notes!);
+      } catch (err) {
+        console.error('Roster: could not move notes', err);
+      }
+    })
+  );
+  return people.map((p) => ({ ...p, email: p.email?.toLowerCase(), notes: notes.get(p.id) ?? p.notes ?? '' })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The roster entry with this sign-in email, without notes: what anyone signed in may see of the roster. */
+export async function myRosterEntry(email: string | null | undefined): Promise<RosterPerson | null> {
+  if (!email) return null;
+  const docs = await dbService.queryCollection<Omit<RosterPerson, 'id'>>(ROSTER_COLLECTION, [{ field: 'email', op: '==', value: email.toLowerCase() }]);
+  const d = docs.find((x) => x.exists && x.data);
+  if (!d) return null;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { notes: _notes, staffedEventIds: _ids, ...rest } = d.data as Omit<RosterPerson, 'id'>;
+  return { ...rest, id: d.id };
+}
+
+/** An edit's fields: an optional field left empty is written empty, since an update keeps any field it leaves out. */
+export function rosterUpdateFields(fields: RosterFields): RosterFields {
+  const cleaned = cleanRosterFields(fields);
+  return { ...Object.fromEntries(OPTIONAL_FIELDS.map((k) => [k, ''])), ...cleaned };
+}
+
+/** Saves a person; their notes go to ROSTER_NOTES_COLLECTION (the entry itself keeps none). */
 export async function saveRosterPerson(id: string | null, fields: RosterFields): Promise<void> {
-  const data = { ...cleanRosterFields(fields), updatedAt: Date.now() };
-  if (id) await dbService.updateDocument(ROSTER_COLLECTION, id, data as Record<string, unknown>);
-  else await dbService.addDocument(ROSTER_COLLECTION, { ...data, staffedEventIds: [] });
+  const notes = cleanRosterFields(fields).notes ?? '';
+  let personId = id;
+  if (id) await dbService.updateDocument(ROSTER_COLLECTION, id, { ...rosterUpdateFields(fields), notes: '', updatedAt: Date.now() } as Record<string, unknown>);
+  else {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { notes: _n, ...rest } = cleanRosterFields(fields);
+    personId = await dbService.addDocument(ROSTER_COLLECTION, { ...rest, updatedAt: Date.now(), staffedEventIds: [] });
+  }
+  if (personId && (id || notes)) await dbService.setDocument(ROSTER_NOTES_COLLECTION, personId, { notes });
 }
 
 export async function deleteRosterPerson(id: string): Promise<void> {
   await dbService.deleteDocument(ROSTER_COLLECTION, id);
+  await dbService.deleteDocument(ROSTER_NOTES_COLLECTION, id).catch(() => {});
 }
 
 /** Counts this event for these people where they are on the roster (once per event). Admins only; quiet on failure. */

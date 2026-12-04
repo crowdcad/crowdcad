@@ -3,43 +3,48 @@ import { LIST_SEARCH_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import { formatEventDate } from '@/lib/eventDate';
 
 import { useRouter } from 'next/navigation';
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { dbService, type Unsubscribe } from '@/lib/services';
 import { deleteEvent } from '@/lib/records/client';
 import type { Venue, Event } from '@/app/types';
-import { isEventEnded } from '@/lib/eventStatus';
+import { eventPath, isEventEnded, isEventScheduled } from '@/lib/eventStatus';
 import { useAuth } from '@/hooks/useauth';
 import { useAdmin } from '@/hooks/useAdmin';
 import LoadingScreen from '@/components/ui/loading-screen';
 import { newEventCreatePath } from '@/lib/newEvent';
 import ShareModal from '@/components/modals/sharemodal';
-import { Share2, Building2 } from "@/components/ui/icons";
-import { 
-  Card, 
-  CardBody, 
-  Button, 
-  Dropdown, 
-  DropdownTrigger, 
-  DropdownMenu, 
-  DropdownItem,
-  Input,
-  Chip,
-  Spinner
-} from "@heroui/react";
+import { Button, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, Input } from '@heroui/react';
 import { useConfirmDialog } from '@/components/ui/confirmdialog';
-import { 
-  Plus, 
-  MapPin, 
-  Calendar, 
-  Users, 
-  Phone, 
-  MoreVertical, 
-  Edit, 
-  Trash2, 
-  Play,
-  Search,
-  ChevronLeft
-} from "@/components/ui/icons";
+import { Plus, MoreVertical, Edit, Trash2, Play, Search, ChevronLeft, Share2, Building2 } from '@/components/ui/icons';
+import CrowdcadLoader from '@/components/ui/crowdcad-loader';
+import VenuePreviewMap, { venueLayers, type MapPick } from '@/components/venues/venuepreviewmap';
+import { isStandardPost, postName } from '@/lib/standardPosts';
+
+type Access = 'all' | 'mine' | 'shared' | 'org';
+type Tab = 'events' | 'locations' | 'equipment';
+type EventGroup = 'live' | 'upcoming' | 'drafts' | 'past';
+
+const ACCESS: { key: Access; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'mine', label: 'Mine' },
+  { key: 'shared', label: 'Shared' },
+  { key: 'org', label: 'Org' },
+];
+
+const GROUPS: { key: EventGroup; label: string; color: string }[] = [
+  { key: 'live', label: 'Live', color: 'text-status-green' },
+  { key: 'upcoming', label: 'Upcoming', color: 'text-accent' },
+  { key: 'drafts', label: 'Drafts', color: 'text-status-orange' },
+  { key: 'past', label: 'Past', color: 'text-surface-faint' },
+];
+
+// Shared look: sticky section and table headers inside each scroll box.
+const LABEL = 'text-xs font-semibold uppercase tracking-wider text-surface-faint';
+const STICKY_HEAD = `sticky top-0 z-[2] bg-surface-deep ${LABEL}`;
+// Text that acts as a button inside a list or table row.
+const ROW_ACTION = 'text-xs font-semibold uppercase tracking-wider text-accent hover:underline underline-offset-2';
+
+const timeOf = (e: Event) => new Date(e.date).getTime() || 0;
 
 export default function VenueSelection() {
   const router = useRouter();
@@ -49,7 +54,13 @@ export default function VenueSelection() {
   const [selectedVenueId, setSelectedVenueId] = useState<string | null>(null);
   const [recentEvents, setRecentEvents] = useState<Event[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isMobile, setIsMobile] = useState(false);
+  const [access, setAccess] = useState<Access>('all');
+  const [tab, setTab] = useState<Tab>('events');
+  // The open tab's filter (events, locations or equipment); cleared on switching tabs.
+  const [query, setQuery] = useState('');
+  // The location or piece of equipment picked in the list or on the map.
+  const [picked, setPicked] = useState<MapPick | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const [ownedVenuesList, setOwnedVenuesList] = useState<Venue[]>([]);
   const [sharedVenuesList, setSharedVenuesList] = useState<Venue[]>([]);
   const [orgVenuesList, setOrgVenuesList] = useState<Venue[]>([]);
@@ -66,14 +77,6 @@ export default function VenueSelection() {
     sharedWith: string[];
   } | null>(null);
 
-  // Detect mobile viewport
-  useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 768);
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
-  }, []);
-
   // Re-evaluates each event's Active/Ended status periodically so the
   // 1-hour-no-activity backup end (a pure function of wall-clock time, see
   // src/lib/eventStatus.ts) shows up here without needing a write.
@@ -82,18 +85,6 @@ export default function VenueSelection() {
     const id = setInterval(() => setNowTick(Date.now()), 60000);
     return () => clearInterval(id);
   }, []);
-
-  // const isEventIncomplete = (data: Partial<Event>) => {
-  //   if (!data.name || data.name.trim() === '') {
-  //     if (data.createdAt) {
-  //       const createdTime = new Date(data.createdAt).getTime();
-  //       const now = Date.now();
-  //       return (now - createdTime) > 5 * 60 * 1000;
-  //     }
-  //     return true;
-  //   }
-  //   return false;
-  // };
 
   const handleDeleteEvent = (eventId: string) =>
     confirm({
@@ -247,24 +238,18 @@ export default function VenueSelection() {
     };
   }, [user]);
 
-  // NEW: Aggregation Effect to combine lists
+  // Combine the owned, shared and org lists (an event shared with the viewer brings its venue along).
   useEffect(() => {
-    // Combine Venues
     const venueMap = new Map<string, Venue>();
-    
-    // Add owned, shared, and organization venues to map
     [...ownedVenuesList, ...sharedVenuesList, ...orgVenuesList].forEach(v => {
       venueMap.set(v.id, v);
     });
 
-    // Process Events
     const rawEvents = [...ownedEventsList, ...sharedEventsList, ...orgEventsList];
     const processedEvents = rawEvents.map(event => {
-      // Ensure shared events contribute their venues to the venue list
       if (event.venue && !venueMap.has(event.venue.id)) {
         venueMap.set(event.venue.id, event.venue);
       }
-
       let dateStr: string;
       if (typeof event.date === 'string') {
         const d = new Date(event.date);
@@ -272,37 +257,33 @@ export default function VenueSelection() {
       } else {
         dateStr = '';
       }
-      return {
-        ...event,
-        date: dateStr,
-      } as Event;
+      return { ...event, date: dateStr } as Event;
     });
 
-    // Remove duplicates in event list if any (e.g. if user is both owner and in sharedWith)
+    // Remove duplicates (e.g. the viewer both owns an event and is in its sharedWith).
     const uniqueEvents = Array.from(new Map(processedEvents.map(item => [item.id, item])).values());
 
     setVenues(Array.from(venueMap.values()));
     setRecentEvents(uniqueEvents);
   }, [ownedVenuesList, sharedVenuesList, orgVenuesList, ownedEventsList, sharedEventsList, orgEventsList]);
 
-  const venueStats = useMemo(() => {
-    const byVenue: Record<string, { count: number; lastUsed: number | null }> = {};
+  const groupOf = (e: Event): EventGroup =>
+    e.status === 'draft' ? 'drafts' : isEventScheduled(e) ? 'upcoming' : isEventEnded(e, nowTick) ? 'past' : 'live';
 
-    for (const v of venues) {
-      byVenue[v.id] = { count: 0, lastUsed: null };
-    }
+  const venueStats = useMemo(() => {
+    const byVenue: Record<string, { count: number; lastUsed: number | null; live: Event | null; next: Event | null }> = {};
+    for (const v of venues) byVenue[v.id] = { count: 0, lastUsed: null, live: null, next: null };
 
     for (const e of recentEvents) {
       const vId = e.venue?.id;
       if (!vId || !byVenue[vId]) continue;
-
-      byVenue[vId].count += 1;
-
-      const ts = new Date(e.date as unknown as string).getTime();
-      if (!Number.isNaN(ts)) {
-        const prev = byVenue[vId].lastUsed ?? -Infinity;
-        byVenue[vId].lastUsed = Math.max(prev, ts);
-      }
+      const stats = byVenue[vId];
+      stats.count += 1;
+      const ts = timeOf(e);
+      const group = groupOf(e);
+      if (group === 'live') stats.live = e;
+      if (group === 'upcoming' && (!stats.next || ts < timeOf(stats.next))) stats.next = e;
+      if (ts && group !== 'upcoming') stats.lastUsed = Math.max(stats.lastUsed ?? -Infinity, ts);
     }
 
     const sorted = [...venues].sort((a, b) => {
@@ -312,38 +293,95 @@ export default function VenueSelection() {
     });
 
     return { byVenue, sorted };
-  }, [venues, recentEvents]);
+    // groupOf reads nowTick
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [venues, recentEvents, nowTick]);
+
+  const accessOf = (v: Venue): Access[] => {
+    const tags: Access[] = [];
+    if (v.userId === user?.uid) tags.push('mine');
+    if (user?.email && v.sharedWith?.includes(user.email)) tags.push('shared');
+    if (v.isOrgVenue) tags.push('org');
+    return tags;
+  };
 
   const filteredVenues = useMemo(() => {
-    if (!searchQuery) return venueStats.sorted;
-    return venueStats.sorted.filter(v =>
-      (v.name || '').toLowerCase().includes(searchQuery.toLowerCase())
+    const q = searchQuery.toLowerCase();
+    return venueStats.sorted.filter(
+      (v) => (!q || (v.name || '').toLowerCase().includes(q)) && (access === 'all' || accessOf(v).includes(access)),
     );
-  }, [venueStats.sorted, searchQuery]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [venueStats.sorted, searchQuery, access, user]);
 
+  const liveVenues = filteredVenues.filter((v) => venueStats.byVenue[v.id]?.live);
+  const otherVenues = filteredVenues.filter((v) => !venueStats.byVenue[v.id]?.live);
+
+  const selectedVenue = venues.find((v) => v.id === selectedVenueId);
+
+  const q = query.trim().toLowerCase();
   const selectedVenueEvents = useMemo(() => {
     if (!selectedVenueId) return [];
-    return recentEvents
-      .filter(e => e.venue?.id === selectedVenueId)
-      .sort((a, b) => {
-        const ta = new Date(a.date).getTime() || 0;
-        const tb = new Date(b.date).getTime() || 0;
-        return tb - ta;
-      });
-  }, [selectedVenueId, recentEvents]);
+    return recentEvents.filter(
+      (e) => e.venue?.id === selectedVenueId && (tab !== 'events' || !q || (e.name || '').toLowerCase().includes(q)),
+    );
+  }, [selectedVenueId, recentEvents, q, tab]);
+
+  const eventGroups = useMemo(() => {
+    const map: Record<EventGroup, Event[]> = { live: [], upcoming: [], drafts: [], past: [] };
+    for (const e of selectedVenueEvents) map[groupOf(e)].push(e);
+    map.upcoming.sort((a, b) => timeOf(a) - timeOf(b));
+    for (const k of ['live', 'drafts', 'past'] as const) map[k].sort((a, b) => timeOf(b) - timeOf(a));
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedVenueEvents, nowTick]);
+
+  const venueLocations = useMemo(() => {
+    if (!selectedVenue) return [];
+    const named = !!selectedVenue.layers?.length;
+    return venueLayers(selectedVenue).flatMap((l, layerIdx) =>
+      (l.posts || []).map((p) => ({ post: p, layer: named ? l.name : '', layerIdx })),
+    );
+  }, [selectedVenue]);
+  const shownLocations = venueLocations.filter(
+    ({ post, layer }) => !q || postName(post).toLowerCase().includes(q) || layer.toLowerCase().includes(q),
+  );
+  const venueEquipment = selectedVenue?.equipment ?? [];
+  const shownEquipment = venueEquipment.filter(
+    (item) => !q || (item.name || '').toLowerCase().includes(q) || (item.location || '').toLowerCase().includes(q),
+  );
+
+  // Opens on the top venue on a wide screen (both panes show); a phone starts on the list.
+  useEffect(() => {
+    if (selectedVenueId || !filteredVenues.length) return;
+    if (window.matchMedia('(min-width: 1024px)').matches) setSelectedVenueId(filteredVenues[0].id);
+  }, [filteredVenues, selectedVenueId]);
+
+  const selectVenue = (id: string) => {
+    setSelectedVenueId(id);
+    setTab('events');
+    setQuery('');
+    setPicked(null);
+  };
+
+  // A pick on the map scrolls its row into view.
+  const pickKey = (p: MapPick | null) => (!p ? '' : p.kind === 'post' ? `post:${p.layer}:${p.name}` : `equipment:${p.name}`);
+  const pickFromMap = (p: MapPick) => {
+    setPicked(p);
+    setTab(p.kind === 'post' ? 'locations' : 'equipment');
+    requestAnimationFrame(() =>
+      listRef.current?.querySelector(`[data-pick="${CSS.escape(pickKey(p))}"]`)?.scrollIntoView({ block: 'nearest' }),
+    );
+  };
 
   const formatRelativeDate = (timestamp: number | null) => {
     if (!timestamp) return 'Never used';
-    const now = Date.now();
-    const diff = now - timestamp;
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-    
+    const days = Math.floor((Date.now() - timestamp) / (1000 * 60 * 60 * 24));
     if (days === 0) return 'Used today';
     if (days === 1) return 'Used yesterday';
     if (days < 7) return `Used ${days} days ago`;
     if (days < 14) return `Used ${Math.floor(days / 7)} week ago`;
     if (days < 30) return `Used ${Math.floor(days / 7)} weeks ago`;
-    return new Date(timestamp).toLocaleDateString();
+    return `Used ${new Date(timestamp).toLocaleDateString()}`;
   };
 
   // Authentication check
@@ -354,7 +392,6 @@ export default function VenueSelection() {
     }
   }, [user, ready, router]);
 
-  // Return early if auth is not ready or user is not authenticated
   if (!ready) {
     return <LoadingScreen label="Loading…" />;
   }
@@ -367,647 +404,450 @@ export default function VenueSelection() {
     );
   }
 
-  // Mobile View - Show venue list or event details
-  if (isMobile) {
+  const venueMenu = (venue: Venue, label = 'Venue actions') => (
+    <Dropdown placement="bottom-end" offset={6}>
+      <DropdownTrigger>
+        <button
+          className="flex h-7 w-6 shrink-0 items-center justify-center bg-transparent text-surface-faint transition-colors hover:text-surface-light"
+          aria-label={label}
+          type="button"
+        >
+          <MoreVertical className="h-4 w-4" />
+        </button>
+      </DropdownTrigger>
+      <DropdownMenu aria-label="Venue actions" disabledKeys={canManageVenue(venue) ? [] : ['edit', 'share', 'delete']}>
+        <DropdownItem
+          key="edit"
+          startContent={<Edit className="w-4 h-4" />}
+          description={canManageVenue(venue) ? undefined : 'Only the owner or an admin can edit'}
+          onPress={() => router.push(`/venues/management?venueId=${venue.id}`)}
+        >
+          Edit
+        </DropdownItem>
+        <DropdownItem
+          key="share"
+          startContent={<Share2 className="w-4 h-4" />}
+          description={canManageVenue(venue) ? undefined : 'Only the owner or an admin can share'}
+          onPress={() => setShareModalData({ id: venue.id, name: venue.name, type: 'venues', sharedWith: venue.sharedWith || [] })}
+        >
+          Share Venue
+        </DropdownItem>
+        <DropdownItem
+          key="delete"
+          className="text-danger"
+          color="danger"
+          startContent={<Trash2 className="w-4 h-4" />}
+          description={canManageVenue(venue) ? undefined : 'Only the owner or an admin can delete'}
+          onPress={() => handleDeleteVenue(venue.id)}
+        >
+          Delete
+        </DropdownItem>
+      </DropdownMenu>
+    </Dropdown>
+  );
+
+  const eventMenu = (event: Event, destination: string, group: EventGroup) => (
+    <Dropdown placement="bottom-end" offset={6}>
+      <DropdownTrigger>
+        <button
+          className="flex h-7 w-6 items-center justify-center bg-transparent text-surface-faint transition-colors hover:text-surface-light"
+          aria-label="Event actions"
+          type="button"
+        >
+          <MoreVertical className="h-4 w-4" />
+        </button>
+      </DropdownTrigger>
+      <DropdownMenu aria-label="Event actions" disabledKeys={canManageEvent(event) ? (event.legalHold ? ['delete'] : []) : ['share', 'delete']}>
+        <DropdownItem key="resume" startContent={<Play className="w-4 h-4" />} onPress={() => router.push(destination)}>
+          {group === 'upcoming' ? 'Launch or edit' : group === 'past' ? 'View Summary' : 'Resume Event'}
+        </DropdownItem>
+        <DropdownItem
+          key="share"
+          startContent={<Share2 className="w-4 h-4" />}
+          description={canManageEvent(event) ? undefined : 'Only the owner or an admin can share'}
+          onPress={() => setShareModalData({ id: event.id, name: event.name || 'Untitled', type: 'events', sharedWith: event.sharedWith || [] })}
+        >
+          Share Event
+        </DropdownItem>
+        {isAdmin ? (
+          <DropdownItem key="org" startContent={<Building2 className="w-4 h-4" />} onPress={() => handleToggleOrgEvent(event)}>
+            {event.isOrgEvent ? 'Remove from org events' : 'Designate as org event'}
+          </DropdownItem>
+        ) : null}
+        <DropdownItem
+          key="delete"
+          className="text-danger"
+          color="danger"
+          startContent={<Trash2 className="w-4 h-4" />}
+          description={!canManageEvent(event) ? 'Only the owner or an admin can delete' : event.legalHold ? 'On legal hold' : undefined}
+          onPress={() => handleDeleteEvent(event.id)}
+        >
+          Delete
+        </DropdownItem>
+      </DropdownMenu>
+    </Dropdown>
+  );
+
+  const venueRow = (venue: Venue) => {
+    const stats = venueStats.byVenue[venue.id] ?? { count: 0, lastUsed: null, live: null, next: null };
+    const isSelected = selectedVenueId === venue.id;
+    const tags = accessOf(venue);
+    const meta = stats.live
+      ? `Live: ${stats.live.name || 'Untitled Event'}`
+      : stats.next
+        ? `Next ${formatEventDate(stats.next.date)} · ${stats.next.name || 'Untitled Event'}`
+        : formatRelativeDate(stats.lastUsed);
     return (
-      <main className="relative bg-surface-deepest text-surface-light h-[calc(100vh-3.5rem)]">
-        <div className="relative z-10 pt-10 px-4 pb-8">
-          {/* Mobile: Venue List View */}
-          {!selectedVenueId && (
-            <>
-              <div className="mb-6">
-                <h1 className="text-3xl font-bold mb-2">Your Venues</h1>
-                <p className="text-surface-light">Select a venue to view events or start a new one</p>
-              </div>
+      <div
+        key={venue.id}
+        className={`flex items-start gap-1 border-b border-l-2 border-b-surface-liner/60 pl-2.5 pr-1.5 transition-colors ${isSelected ? 'border-l-accent bg-accent/10' : 'border-l-transparent hover:bg-surface-deep/60'}`}
+        data-testid={`venue-row-${venue.id}`}
+      >
+        <button
+          type="button"
+          onClick={() => selectVenue(venue.id)}
+          aria-current={isSelected ? 'true' : undefined}
+          className="min-w-0 flex-1 py-2 text-left"
+        >
+          <span className="flex items-baseline gap-2">
+            <span role="heading" aria-level={3} className="min-w-0 truncate text-base font-semibold">{venue.name}</span>
+            {venue.isOrgVenue && <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-accent">Org</span>}
+            {!venue.isOrgVenue && tags.includes('shared') && !tags.includes('mine') && (
+              <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-surface-faint">Shared</span>
+            )}
+            <span className="ml-auto shrink-0 font-mono text-xs text-surface-faint">{stats.count}</span>
+          </span>
+          <span className={`block truncate text-sm ${stats.live ? 'text-status-green' : 'text-surface-faint'}`}>{meta}</span>
+        </button>
+        <div className="pt-2">{venueMenu(venue)}</div>
+      </div>
+    );
+  };
 
-              <Input
-                placeholder="Search venues..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                startContent={<Search className="w-4 h-4 text-surface-light" />}
-                variant="flat"
-                color="default"
-                classNames={LIST_SEARCH_CLASSNAMES}
-              />
+  const openLabel = (group: EventGroup) =>
+    group === 'live' ? 'Dispatch' : group === 'upcoming' ? 'Set up' : group === 'drafts' ? 'Continue' : 'Summary';
 
-              <div className="space-y-3 max-h-[32rem] overflow-y-auto pr-2">
-                {loading && filteredVenues.length === 0 && (
-                  <div className="flex justify-center py-10" data-testid="venues-loading">
-                    <Spinner size="sm" label="Loading venues…" />
-                  </div>
-                )}
-                {filteredVenues.map((venue) => {
-                  const stats = venueStats.byVenue[venue.id] ?? { count: 0, lastUsed: null };
-                  return (
-                    <Card
-                      key={venue.id}
-                      isPressable
-                      onPress={() => setSelectedVenueId(venue.id)}
-                      shadow="none"
-                      classNames={{ base: "rounded-sm bg-surface-deep hover:bg-surface-deeper w-full" }}
-                    >
-                      <CardBody className="p-4">
-                        <div className="flex justify-between items-start w-full">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
-                              <h3 className="font-semibold text-lg truncate min-w-0">{venue.name}</h3>
-                              {venue.isOrgVenue && (
-                                <Chip size="sm" variant="flat" className="bg-accent/20 text-accent flex-shrink-0">
-                                  Org
-                                </Chip>
-                              )}
-                            </div>
-                            <div className="text-sm text-surface-light">
-                              {stats.count} {stats.count === 1 ? 'event' : 'events'}
-                            </div>
-                            <div className="text-xs text-surface-light mt-1">
-                              {formatRelativeDate(stats.lastUsed)}
-                            </div>
-                          </div>
-                          
-                          <div
-                            onClick={(e) => e.stopPropagation()}
-                            onKeyDown={(e) => e.stopPropagation()}
-                          >
-                            <Dropdown placement="bottom-end" offset={6}>
-                              <DropdownTrigger>
-                                <button
-                                  className="p-0 m-0 border-0 bg-transparent text-surface-light hover:text-status-blue transition-colors cursor-pointer flex items-center justify-center"
-                                  aria-label="Venue actions"
-                                  type="button"
-                                >
-                                  <MoreVertical className="w-4 h-4" />
-                                </button>
-                              </DropdownTrigger>
-                              <DropdownMenu aria-label="Venue actions" disabledKeys={canManageVenue(venue) ? [] : ['edit', 'share', 'delete']}>
-                                <DropdownItem
-                                  key="edit"
-                                  startContent={<Edit className="w-4 h-4" />}
-                                  description={canManageVenue(venue) ? undefined : 'Only the owner or an admin can edit'}
-                                  onPress={() => router.push(`/venues/management?venueId=${venue.id}`)}
-                                >
-                                  Edit
-                                </DropdownItem>
-                                <DropdownItem
-                                  key="share"
-                                  startContent={<Share2 className="w-4 h-4" />}
-                                  description={canManageVenue(venue) ? undefined : 'Only the owner or an admin can share'}
-                                  onPress={() => setShareModalData({
-                                    id: venue.id,
-                                    name: venue.name,
-                                    type: 'venues',
-                                    sharedWith: venue.sharedWith || []
-                                  })}
-                                >
-                                  Share
-                                </DropdownItem>
-                                <DropdownItem
-                                  key="delete"
-                                  className="text-danger"
-                                  color="danger"
-                                  startContent={<Trash2 className="w-4 h-4" />}
-                                  description={canManageVenue(venue) ? undefined : 'Only the owner or an admin can delete'}
-                                  onPress={() => handleDeleteVenue(venue.id)}
-                                >
-                                  Delete
-                                </DropdownItem>
-                              </DropdownMenu>
-                            </Dropdown>
-                          </div>
-                        </div>
-                      </CardBody>
-                    </Card>
-                  );
-                })}
-              </div>
-
-              <Button
-                size="lg"
-                radius="full"
-                startContent={<Plus className="w-5 h-5" />}
-                className="bg-accent hover:bg-accent/90 fixed bottom-6 right-6 shadow-lg z-50"
-                onPress={() => router.push('/venues/management')}
+  // Fixed column widths (table-fixed), so the tables keep their shape whatever is in them.
+  const eventsTable = (
+    <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm" data-testid="venue-events-table">
+      <thead>
+        <tr>
+          <th className={`${STICKY_HEAD} h-8 border-b border-surface-liner px-3 md:px-4`}>Event</th>
+          <th className={`${STICKY_HEAD} hidden h-8 w-36 border-b border-surface-liner px-3 md:table-cell`}>Date</th>
+          <th className={`${STICKY_HEAD} hidden h-8 w-20 border-b border-surface-liner px-3 md:table-cell`}>Teams</th>
+          <th className={`${STICKY_HEAD} hidden h-8 w-20 border-b border-surface-liner px-3 xl:table-cell`}>Calls</th>
+          <th className={`${STICKY_HEAD} hidden h-8 w-20 border-b border-surface-liner px-3 2xl:table-cell`}>Posts</th>
+          <th className={`${STICKY_HEAD} h-8 w-32 border-b border-surface-liner px-3 md:px-4`}>
+            <span className="sr-only">Open and actions</span>
+          </th>
+        </tr>
+      </thead>
+      {GROUPS.map(({ key, label, color }) => {
+        const list = eventGroups[key];
+        if (!list.length) return null;
+        return (
+          <tbody key={key} data-testid={`venue-events-${key}`}>
+            <tr>
+              <th
+                colSpan={6}
+                scope="colgroup"
+                className={`sticky top-8 z-[1] border-b border-surface-liner bg-surface-deeper px-3 py-1 text-left text-xs font-semibold uppercase tracking-wider md:px-4 ${color}`}
               >
-                New Venue
-              </Button>
-            </>
-          )}
-
-          {/* Mobile: Event Details View */}
-          {selectedVenueId && (
-            <>
-              <Button
-                variant="flat"
-                radius="full"
-                startContent={<ChevronLeft className="w-4 h-4" />}
-                onPress={() => setSelectedVenueId(null)}
-                className="mb-4 text-md"
-              >
-                Back to Venues
-              </Button>
-
-              <div className="mb-6">
-                <h1 className="text-2xl font-bold mb-2">
-                  {venues.find(v => v.id === selectedVenueId)?.name}
-                </h1>
-                <Button
-                  size="lg"
-                  radius="full"
-                  startContent={<Play className="w-5 h-5" />}
-                  className="w-full bg-accent hover:bg-accent/90 text-surface-light"
-                  onPress={() => handleStartNewEvent(selectedVenueId)}
-                  isLoading={isStartingEvent}
-                  isDisabled={isStartingEvent || !canStartEventAt(venues.find(v => v.id === selectedVenueId))}
+                {label} <span className="font-mono font-normal text-surface-faint">{list.length}</span>
+              </th>
+            </tr>
+            {list.map((event) => {
+              const destination = eventPath(event, nowTick);
+              const teams = event.staff?.length || 0;
+              const calls = event.calls?.length || 0;
+              return (
+                <tr
+                  key={event.id}
+                  className="cursor-pointer transition-colors hover:bg-surface-deep/60 [&>td]:border-b [&>td]:border-surface-liner/60"
+                  onClick={() => router.push(destination)}
                 >
-                  Start New Event
-                </Button>
-                {!isStartingEvent && !canStartEventAt(venues.find(v => v.id === selectedVenueId)) && (
-                  <p className="text-xs text-surface-light/60 mt-1">Only this venue&apos;s owner can start a new event here.</p>
-                )}
-              </div>
+                  <td className="px-3 py-2 md:px-4">
+                    <div className="flex min-w-0 items-baseline gap-2">
+                      <span className="truncate font-semibold">{event.name || 'Untitled Event'}</span>
+                      {event.isOrgEvent && <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-accent">Org</span>}
+                      {event.legalHold && <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-status-yellow">Legal hold</span>}
+                    </div>
+                    {/* Narrow screens: the hidden columns fold into one line. */}
+                    <div className="truncate font-mono text-xs text-surface-faint md:hidden">
+                      {formatEventDate(event.date)} · {teams} teams{calls ? ` · ${calls} calls` : ''}
+                    </div>
+                  </td>
+                  <td className="hidden truncate whitespace-nowrap px-3 py-2 font-mono text-xs text-surface-light md:table-cell">{formatEventDate(event.date)}</td>
+                  <td className="hidden px-3 py-2 font-mono md:table-cell">{teams}</td>
+                  <td className="hidden px-3 py-2 font-mono xl:table-cell">{key === 'upcoming' ? '–' : calls}</td>
+                  <td className="hidden px-3 py-2 font-mono 2xl:table-cell">{event.eventPosts?.length || 0}</td>
+                  <td className="whitespace-nowrap px-3 py-1 text-right md:px-4" onClick={(e) => e.stopPropagation()}>
+                    <span className="inline-flex items-center gap-2">
+                      <button type="button" className={ROW_ACTION} onClick={() => router.push(destination)}>
+                        {openLabel(key)}
+                      </button>
+                      {eventMenu(event, destination, key)}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        );
+      })}
+    </table>
+  );
 
-              <h2 className="text-lg font-semibold mb-3">Recent Events</h2>
-              
-              {selectedVenueEvents.length === 0 ? (
-                <Card classNames={{ base: "rounded-sm bg-surface-deep/50 w-full" }}>
-                  <CardBody className="text-center py-8 text-surface-light">
-                    No events yet. Start your first event at this venue!
-                  </CardBody>
-                </Card>
-              ) : (
-                <div className="space-y-3 max-h-[32rem] overflow-y-auto pr-2">
-                  {selectedVenueEvents.map((event) => {
-                    const ended = isEventEnded(event, nowTick);
-                    const destination = ended ? `/events/${event.id}/summary` : `/events/${event.id}/dispatch`;
-                    return (
-                    <Card
-                      key={event.id}
-                      isPressable
-                      onPress={() => router.push(destination)}
-                      classNames={{
-                        base: "rounded-sm bg-surface-deep/50 backdrop-blur-sm w-full"
-                      }}
-                    >
-                      <CardBody className="p-4">
-                        <div className="flex justify-between items-start w-full">
-                          <div className="flex-1 min-w-0">
-                            <h3 className="font-semibold text-lg mb-2 truncate">{event.name || 'Untitled Event'}</h3>
+  const rowPickClass = (key: string) =>
+    `cursor-pointer transition-colors ${pickKey(picked) === key ? 'bg-accent/10' : 'hover:bg-surface-deep/60'}`;
 
-                            <div className="space-y-1 text-sm text-surface-light">
-                              <div className="flex items-center gap-2">
-                                <Calendar className="w-4 h-4" />
-                                {formatEventDate(event.date)}
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <Users className="w-4 h-4" />
-                                {event.staff?.length || 0} teams
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <Phone className="w-4 h-4" />
-                                {event.calls?.length || 0} calls
-                              </div>
-                            </div>
+  const locationsList = (
+    <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm" data-testid="venue-locations">
+      <thead>
+        <tr>
+          <th className={`${STICKY_HEAD} h-8 border-b border-surface-liner px-3 md:px-4`}>Location</th>
+          <th className={`${STICKY_HEAD} hidden h-8 w-36 border-b border-surface-liner px-3 sm:table-cell`}>Map layer</th>
+          <th className={`${STICKY_HEAD} h-8 w-32 border-b border-surface-liner px-3 text-right md:px-4`}>Kind</th>
+        </tr>
+      </thead>
+      <tbody className="[&>tr>td]:border-b [&>tr>td]:border-surface-liner/60">
+        {shownLocations.map(({ post, layer, layerIdx }, i) => {
+          const standard = isStandardPost(post);
+          const clinic = typeof post !== 'string' && post.isClinic;
+          const pick: MapPick = { kind: 'post', layer: layerIdx, name: postName(post) };
+          return (
+            <tr key={`${postName(post)}-${i}`} data-pick={pickKey(pick)} className={rowPickClass(pickKey(pick))} onClick={() => setPicked(pick)} aria-selected={pickKey(picked) === pickKey(pick)}>
+              <td className="truncate px-3 py-2 font-medium md:px-4">{postName(post)}</td>
+              <td className="hidden truncate px-3 py-2 text-surface-faint sm:table-cell">{layer || '–'}</td>
+              <td className={`px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider md:px-4 ${standard ? 'text-accent' : clinic ? 'text-status-green' : 'text-surface-faint'}`}>
+                {standard ? 'Standard post' : clinic ? 'Clinic' : 'Location'}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
 
-                            {event.status === 'draft' && (
-                              <Chip size="sm" variant="flat" className="mt-2 bg-status-orange/20 text-status-orange">Draft</Chip>
-                            )}
-                            {event.isOrgEvent && (
-                              <Chip size="sm" variant="flat" className="mt-2 bg-accent/20 text-accent">Org</Chip>
-                            )}
-                            {event.legalHold && (
-                              <Chip size="sm" variant="flat" className="mt-2 bg-status-yellow/20 text-status-yellow">Legal hold</Chip>
-                            )}
-                            {ended ? (
-                              <Chip size="sm" variant="flat" className="mt-2 bg-status-red/20 text-status-red">Ended</Chip>
-                            ) : (
-                              <Chip size="sm" variant="flat" className="mt-2 bg-status-green/20 text-status-green">Active</Chip>
-                            )}
-                          </div>
+  const equipmentList = (
+    <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm" data-testid="venue-equipment">
+      <thead>
+        <tr>
+          <th className={`${STICKY_HEAD} h-8 border-b border-surface-liner px-3 md:px-4`}>Equipment</th>
+          <th className={`${STICKY_HEAD} h-8 w-48 border-b border-surface-liner px-3 text-right md:px-4`}>Default location</th>
+        </tr>
+      </thead>
+      <tbody className="[&>tr>td]:border-b [&>tr>td]:border-surface-liner/60">
+        {shownEquipment.map((item) => {
+          const pick: MapPick = { kind: 'equipment', name: item.name };
+          return (
+            <tr key={item.id} data-pick={pickKey(pick)} className={rowPickClass(pickKey(pick))} onClick={() => setPicked(pick)} aria-selected={pickKey(picked) === pickKey(pick)}>
+              <td className="truncate px-3 py-2 font-medium md:px-4">{item.name}</td>
+              <td className="truncate px-3 py-2 text-right text-surface-faint md:px-4">{item.location || '–'}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
 
-                          <div
-                            onClick={(e) => e.stopPropagation()}
-                            onKeyDown={(e) => e.stopPropagation()}
-                          >
-                            <Dropdown placement="bottom-end" offset={6}>
-                              <DropdownTrigger>
-                                <button
-                                  className="p-0 m-0 border-0 bg-transparent text-surface-light hover:text-status-blue transition-colors cursor-pointer flex items-center justify-center"
-                                  aria-label="Event actions"
-                                  type="button"
-                                >
-                                  <MoreVertical className="w-4 h-4" />
-                                </button>
-                              </DropdownTrigger>
-                              <DropdownMenu aria-label="Event actions" disabledKeys={canManageEvent(event) ? (event.legalHold ? ['delete'] : []) : ['share', 'delete']}>
-                                <DropdownItem
-                                  key="resume"
-                                  startContent={<Play className="w-4 h-4" />}
-                                  onPress={() => router.push(destination)}
-                                >
-                                  {ended ? 'View Summary' : 'Resume'}
-                                </DropdownItem>
-                                <DropdownItem
-                                  key="share"
-                                  startContent={<Share2 className="w-4 h-4" />}
-                                  description={canManageEvent(event) ? undefined : 'Only the owner or an admin can share'}
-                                  onPress={() => setShareModalData({
-                                    id: event.id,
-                                    name: event.name || 'Untitled',
-                                    type: 'events',
-                                    sharedWith: event.sharedWith || []
-                                  })}
-                                >
-                                  Share
-                                </DropdownItem>
-                                {isAdmin ? (
-                                  <DropdownItem
-                                    key="org"
-                                    startContent={<Building2 className="w-4 h-4" />}
-                                    onPress={() => handleToggleOrgEvent(event)}
-                                  >
-                                    {event.isOrgEvent ? 'Remove from org events' : 'Designate as org event'}
-                                  </DropdownItem>
-                                ) : null}
-                                <DropdownItem
-                                  key="delete"
-                                  className="text-danger"
-                                  color="danger"
-                                  startContent={<Trash2 className="w-4 h-4" />}
-                                  description={!canManageEvent(event) ? 'Only the owner or an admin can delete' : event.legalHold ? 'On legal hold' : undefined}
-                                  onPress={() => handleDeleteEvent(event.id)}
-                                >
-                                  Delete
-                                </DropdownItem>
-                              </DropdownMenu>
-                            </Dropdown>
-                          </div>
-                        </div>
-                      </CardBody>
-                    </Card>
-                  );})}
-                </div>
-              )}
-            </>
-          )}
+  const emptyNote = (text: string) => <p className="px-4 py-6 text-sm text-surface-faint">{text}</p>;
+
+  const tabs: { key: Tab; label: string; count: number }[] = selectedVenue
+    ? [
+        { key: 'events', label: 'Events', count: venueStats.byVenue[selectedVenue.id]?.count ?? 0 },
+        { key: 'locations', label: 'Locations', count: venueLocations.length },
+        { key: 'equipment', label: 'Equipment', count: venueEquipment.length },
+      ]
+    : [];
+
+  const canStart = canStartEventAt(selectedVenue);
+
+  return (
+    // A fixed-height page: each pane scrolls on its own under its sticky headers, at every width.
+    <main className="flex h-[calc(100dvh-3.5rem)] flex-col bg-surface-deepest px-4 pb-6 pt-8 text-surface-light md:px-8">
+      <div className="mx-auto flex w-full max-w-[1600px] min-h-0 flex-1 flex-col">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <h1 className="text-3xl font-bold">Venues</h1>
+          <Button radius="lg" className="bg-accent text-surface-light" startContent={<Plus className="h-4 w-4" />} onPress={() => router.push('/venues/management')}>
+            New Venue
+          </Button>
         </div>
 
-        {/* Modals */}
-        {shareModalData && (
-        <ShareModal
-          isOpen={!!shareModalData}
-          onClose={() => setShareModalData(null)}
-          resourceId={shareModalData.id}
-          resourceName={shareModalData.name}
-          collectionName={shareModalData.type}
-          currentSharedWith={
-            shareModalData.type === 'venues'
-              ? venues.find(v => v.id === shareModalData.id)?.sharedWith || []
-              : recentEvents.find(e => e.id === shareModalData.id)?.sharedWith || []
-          }
-          onUpdate={() => {
-          }}
-        />
-      )}
-        {confirmDialog}
-      </main>
-    );
-  }
-
-  // Desktop View - Master-Detail Pattern
-  return (
-    <main className="relative bg-surface-deepest text-surface-light h-[calc(100vh-3.5rem)]">
-      <div className="relative z-10 pt-10 px-6">
-        <div className="max-w-[1200px] mx-auto">
-          <div className="mb-8">
-            <h1 className="text-4xl font-bold mb-2">Venue Selection</h1>
-            <p className="text-lg text-surface-light">
-              Select a venue to view past events or start a new one
-            </p>
-          </div>
-
-          <div className="flex gap-6 h-[calc(100vh-360px)]">
-            {/* LEFT SIDEBAR - Venue List */}
-            <div className="w-72 min-w-[200px] flex-shrink flex flex-col min-h-[calc(100vh-16rem)]">
-              <div className="mb-4">
-                <Button
-                  size="lg"
-                  radius="full"
-                  startContent={<Plus className="w-5 h-5" />}
-                  className="w-full bg-accent hover:bg-accent/90 text-surface-light"
-                  onPress={() => router.push('/venues/management')}
-                >
-                  New Venue
-                </Button>
-              </div>
-
+        <div className="flex min-h-0 flex-1 gap-4">
+          {/* Venues: the whole page on a narrow screen until one is picked. */}
+          <section
+            aria-label="Venue list"
+            className={`${selectedVenueId ? 'hidden lg:flex' : 'flex'} w-full flex-col border border-surface-liner bg-surface-deep/50 lg:w-72 lg:shrink-0 xl:w-80`}
+          >
+            <div className="flex flex-col gap-2 border-b border-surface-liner p-3">
               <Input
                 placeholder="Search venues..."
+                aria-label="Search venues"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                startContent={<Search className="w-4 h-4 text-surface-light" />}
+                startContent={<Search className="w-4 h-4 text-surface-faint" />}
                 variant="flat"
-                color="default"
+                size="sm"
                 classNames={LIST_SEARCH_CLASSNAMES}
               />
-
-              <div className="flex-1 space-y-2 overflow-y-auto pr-2">
-                {loading && filteredVenues.length === 0 && (
-                  <div className="flex justify-center py-10" data-testid="venues-loading">
-                    <Spinner size="sm" label="Loading venues…" />
-                  </div>
-                )}
-                {filteredVenues.map((venue) => {
-                  const stats = venueStats.byVenue[venue.id] ?? { count: 0, lastUsed: null };
-                  const isSelected = selectedVenueId === venue.id;
-
-                  return (
-                    <Card
-                      key={venue.id}
-                      shadow="none"
-                      classNames={{
-                        base: `rounded-sm w-full transition-colors ${isSelected ? 'bg-status-blue/20' : 'bg-surface-deep hover:bg-surface-deeper'}`,
-                      }}
-                    >
-                      <div 
-                        className="relative cursor-pointer"
-                        onClick={() => setSelectedVenueId(venue.id)}
-                      >
-                        <CardBody className="pl-3 pr-1 relative">
-                        <div className="pr-8">
-                          <div className="flex items-center gap-2 mb-1">
-                            <h3 className="font-semibold text-sm truncate min-w-0">{venue.name}</h3>
-                            {venue.isOrgVenue && (
-                              <Chip size="sm" variant="flat" className="bg-accent/20 text-accent flex-shrink-0">
-                                Org
-                              </Chip>
-                            )}
-                          </div>
-                          <div className="text-xs text-surface-light">
-                            {stats.count} {stats.count === 1 ? 'event' : 'events'}
-                          </div>
-                          <div className="text-xs text-surface-light mt-1">
-                            {formatRelativeDate(stats.lastUsed)}
-                          </div>
-                        </div>
-                        </CardBody>
-                        
-                        <div 
-                          className="absolute top-3 right-3 z-10"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Dropdown placement="bottom-end" offset={6}>
-                            <DropdownTrigger>
-                              <button
-                                className="p-0 m-0 border-0 bg-transparent text-surface-light hover:text-status-blue transition-colors cursor-pointer flex items-center justify-center"
-                                aria-label="Venue actions"
-                                type="button"
-                              >
-                                <MoreVertical className="w-4 h-4" />
-                              </button>
-                            </DropdownTrigger>
-                            <DropdownMenu aria-label="Venue actions" disabledKeys={canManageVenue(venue) ? [] : ['edit', 'share', 'delete']}>
-                              <DropdownItem
-                                key="edit"
-                                startContent={<Edit className="w-4 h-4" />}
-                                description={canManageVenue(venue) ? undefined : 'Only the owner or an admin can edit'}
-                                onPress={() => router.push(`/venues/management?venueId=${venue.id}`)}
-                              >
-                                Edit
-                              </DropdownItem>
-                              <DropdownItem
-                                key="share"
-                                startContent={<Share2 className="w-4 h-4" />}
-                                description={canManageVenue(venue) ? undefined : 'Only the owner or an admin can share'}
-                                onPress={() => setShareModalData({
-                                  id: venue.id,
-                                  name: venue.name,
-                                  type: 'venues',
-                                  sharedWith: venue.sharedWith || []
-                                })}
-                              >
-                                Share Venue
-                              </DropdownItem>
-                              <DropdownItem
-                                key="delete"
-                                className="text-danger"
-                                color="danger"
-                                startContent={<Trash2 className="w-4 h-4" />}
-                                description={canManageVenue(venue) ? undefined : 'Only the owner or an admin can delete'}
-                                onPress={() => handleDeleteVenue(venue.id)}
-                              >
-                                Delete
-                              </DropdownItem>
-                            </DropdownMenu>
-                          </Dropdown>
-                        </div>
-                      </div>
-                    </Card>
-                  );
-                })}
+              <div className="flex gap-3" role="group" aria-label="Show venues">
+                {ACCESS.map(({ key, label }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={access === key}
+                    onClick={() => setAccess(key)}
+                    className={`text-xs font-semibold uppercase tracking-wider transition-colors ${access === key ? 'text-surface-light underline decoration-accent decoration-2 underline-offset-4' : 'text-surface-faint hover:text-surface-light'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
-
-            {/* RIGHT PANEL - Event Table/Details */}
-            <div className="flex-1 flex flex-col min-h-[calc(100vh-16rem)]">
-              {!selectedVenueId ? (
-                <Card classNames={{ base: "rounded-sm flex-1 bg-surface-deep/50" }}>
-                  <CardBody className="flex items-center justify-center">
-                    <div className="text-center text-surface-light">
-                      <MapPin className="w-16 h-16 mx-auto mb-4 opacity-50" />
-                      <p className="text-lg">Select a venue to view its events</p>
-                      <p className="text-sm mt-2">or create a new venue to get started</p>
-                    </div>
-                  </CardBody>
-                </Card>
-              ) : (
-                <>
-                  <div className="mb-4 flex items-center justify-between">
-                    <div>
-                      <h2 className="text-2xl font-bold">
-                        {venues.find(v => v.id === selectedVenueId)?.name}
-                      </h2>
-                      <p className="text-sm text-surface-light">
-                        {selectedVenueEvents.length} {selectedVenueEvents.length === 1 ? 'event' : 'events'} recorded
-                      </p>
-                    </div>
-                    <div className="flex flex-col items-end gap-1">
-                      <Button
-                        size="lg"
-                        radius="full"
-                        startContent={<Play className="w-5 h-5" />}
-                        className="bg-accent hover:bg-accent/90 text-surface-light"
-                        onPress={() => handleStartNewEvent(selectedVenueId)}
-                        isLoading={isStartingEvent}
-                        isDisabled={isStartingEvent || !canStartEventAt(venues.find(v => v.id === selectedVenueId))}
-                      >
-                        Start New Event
-                      </Button>
-                      {!isStartingEvent && !canStartEventAt(venues.find(v => v.id === selectedVenueId)) && (
-                        <p className="text-xs text-surface-light/60">Only this venue&apos;s owner can start a new event here.</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <Card classNames={{ base: "rounded-sm flex-1 bg-surface-deep/50 overflow-hidden" }}>
-                    <CardBody className="p-0">
-                      {selectedVenueEvents.length === 0 ? (
-                        <div className="flex items-center justify-center h-full text-surface-light">
-                          <div className="text-center">
-                            <Calendar className="w-16 h-16 mx-auto mb-4 opacity-50" />
-                            <p className="text-lg">No events yet</p>
-                            <p className="text-sm mt-2">Start your first event at this venue!</p>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="overflow-auto h-full min-w-[500px]">
-                          <table className="w-full table-fixed border-separate border-spacing-0">
-                            <colgroup>
-                              <col className="w-[30%]" />
-                              <col className="w-[16%]" />
-                              <col className="w-[12%]" />
-                              <col className="w-[12%]" />
-                              <col className="w-[16%]" />
-                              <col className="w-[14%]" />
-                            </colgroup>
-                            <thead className="sticky top-0 bg-surface-deep">
-                              <tr className="border-b border-surface-liner">
-                                <th className="text-left px-4 py-4 text-sm font-semibold uppercase tracking-wide text-surface-light/60">Event Name</th>
-                                <th className="text-left px-4 py-4 text-sm font-semibold uppercase tracking-wide text-surface-light/60">Date</th>
-                                <th className="text-left px-4 py-4 text-sm font-semibold uppercase tracking-wide text-surface-light/60">Teams</th>
-                                <th className="text-left px-4 py-4 text-sm font-semibold uppercase tracking-wide text-surface-light/60">Calls</th>
-                                <th className="text-left px-4 py-4 text-sm font-semibold uppercase tracking-wide text-surface-light/60">Status</th>
-                                <th className="text-right px-4 py-4 text-sm font-semibold uppercase tracking-wide text-surface-light/60">Actions</th>
-                              </tr>
-                            </thead>
-                            <tbody className="[&>tr>td]:border-b [&>tr>td]:border-surface-liner">
-                              {selectedVenueEvents.map((event) => {
-                                const ended = isEventEnded(event, nowTick);
-                                const destination = ended ? `/events/${event.id}/summary` : `/events/${event.id}/dispatch`;
-                                return (
-                                <tr
-                                  key={event.id}
-                                  className="hover:bg-surface-deep cursor-pointer transition-colors"
-                                  onClick={() => router.push(destination)}
-                                >
-                                  <td className="px-4 py-3">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <span className="font-medium truncate">{event.name || 'Untitled Event'}</span>
-                                      {event.isOrgEvent && (
-                                        <Chip size="sm" variant="flat" className="bg-accent/20 text-accent flex-shrink-0">Org</Chip>
-                                      )}
-                                    </div>
-                                  </td>
-                                  <td className="px-4 py-3 text-surface-light">
-                                    <div className="flex items-center gap-2">
-                                      <Calendar className="w-4 h-4 flex-shrink-0" />
-                                      <span className="truncate">{formatEventDate(event.date)}</span>
-                                    </div>
-                                  </td>
-                                  <td className="px-4 py-3 text-surface-light">
-                                    <div className="flex items-center gap-2">
-                                      <Users className="w-4 h-4 flex-shrink-0" />
-                                      {event.staff?.length || 0}
-                                    </div>
-                                  </td>
-                                  <td className="px-4 py-3 text-surface-light">
-                                    <div className="flex items-center gap-2">
-                                      <Phone className="w-4 h-4 flex-shrink-0" />
-                                      {event.calls?.length || 0}
-                                    </div>
-                                  </td>
-                                  <td className="px-4 py-3">
-                                    {ended ? (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          router.push(`/events/${event.id}/summary`);
-                                        }}
-                                        className="text-sm font-medium text-accent hover:text-accent/80 underline underline-offset-2"
-                                      >
-                                        Event Summary
-                                      </button>
-                                    ) : (
-                                      <Chip size="sm" variant="flat" className="bg-status-green/20 text-status-green">
-                                        Active
-                                      </Chip>
-                                    )}
-                                  </td>
-                                  <td className="px-4 py-3 text-right">
-                                    <div
-                                      onClick={(e) => e.stopPropagation()}
-                                      onKeyDown={(e) => e.stopPropagation()}
-                                    >
-                                      <Dropdown placement="bottom-end" offset={6}>
-                                        <DropdownTrigger>
-                                          <button
-                                            className="p-0 m-0 border-0 bg-transparent text-surface-light hover:text-status-blue transition-colors cursor-pointer flex items-center justify-center ml-auto"
-                                            aria-label="Event actions"
-                                            type="button"
-                                          >
-                                            <MoreVertical className="w-4 h-4" />
-                                          </button>
-                                        </DropdownTrigger>
-                                        <DropdownMenu aria-label="Event actions" disabledKeys={canManageEvent(event) ? (event.legalHold ? ['delete'] : []) : ['share', 'delete']}>
-                                          <DropdownItem
-                                            key="resume"
-                                            startContent={<Play className="w-4 h-4" />}
-                                            onPress={() => router.push(destination)}
-                                          >
-                                            {ended ? 'View Summary' : 'Resume Event'}
-                                          </DropdownItem>
-                                          <DropdownItem
-                                            key="share"
-                                            startContent={<Share2 className="w-4 h-4" />}
-                                            description={canManageEvent(event) ? undefined : 'Only the owner or an admin can share'}
-                                            onPress={() => setShareModalData({
-                                              id: event.id,
-                                              name: event.name || 'Untitled',
-                                              type: 'events',
-                                              sharedWith: event.sharedWith || []
-                                            })}
-                                          >
-                                            Share Event
-                                          </DropdownItem>
-                                          {isAdmin ? (
-                                            <DropdownItem
-                                              key="org"
-                                              startContent={<Building2 className="w-4 h-4" />}
-                                              onPress={() => handleToggleOrgEvent(event)}
-                                            >
-                                              {event.isOrgEvent ? 'Remove from org events' : 'Designate as org event'}
-                                            </DropdownItem>
-                                          ) : null}
-                                          <DropdownItem
-                                            key="delete"
-                                            className="text-danger"
-                                            color="danger"
-                                            startContent={<Trash2 className="w-4 h-4" />}
-                                            description={!canManageEvent(event) ? 'Only the owner or an admin can delete' : event.legalHold ? 'On legal hold' : undefined}
-                                            onPress={() => handleDeleteEvent(event.id)}
-                                          >
-                                            Delete
-                                          </DropdownItem>
-                                        </DropdownMenu>
-                                      </Dropdown>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );})}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </CardBody>
-                  </Card>
-                </>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {loading && filteredVenues.length === 0 && (
+                <div className="flex justify-center py-10" data-testid="venues-loading">
+                  <span className="flex flex-col items-center gap-2 text-sm text-surface-faint"><CrowdcadLoader className="h-8 w-8 text-accent" />Loading venues…</span>
+                </div>
+              )}
+              {!loading && filteredVenues.length === 0 && emptyNote(venues.length ? 'No venues match.' : 'No venues yet. Make one with New Venue.')}
+              {liveVenues.length > 0 && (
+                <div>
+                  <div className={`${STICKY_HEAD} border-b border-surface-liner px-3 py-1.5`}>Live now</div>
+                  {liveVenues.map(venueRow)}
+                </div>
+              )}
+              {otherVenues.length > 0 && (
+                <div>
+                  {liveVenues.length > 0 && <div className={`${STICKY_HEAD} border-b border-surface-liner px-3 py-1.5`}>All venues</div>}
+                  {otherVenues.map(venueRow)}
+                </div>
               )}
             </div>
-          </div>
+          </section>
+
+          {/* The picked venue, or what is live and coming up across every venue the viewer can see. */}
+          <section
+            aria-label={selectedVenue ? selectedVenue.name : 'Venue details'}
+            className={`${selectedVenueId ? 'flex' : 'hidden lg:flex'} min-w-0 flex-1 flex-col border border-surface-liner bg-surface-deep/50`}
+          >
+            {!selectedVenue ? (
+              <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-surface-faint" data-testid="venue-detail-empty">
+                {loading
+                  ? 'Loading venues…'
+                  : venues.length === 0
+                    ? 'No venues yet. Make one with New Venue, then start its first event here.'
+                    : filteredVenues.length === 0
+                      ? 'No venues match.'
+                      : 'Pick a venue to see its events, locations and equipment.'}
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-surface-liner px-3 py-3 md:px-4">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedVenueId(null)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-surface-faint hover:text-surface-light lg:hidden"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    Back to Venues
+                  </button>
+                  <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
+                    <div className="flex items-baseline gap-2">
+                      <h2 className="truncate text-2xl font-bold">{selectedVenue.name}</h2>
+                      {selectedVenue.isOrgVenue && <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-accent">Org</span>}
+                    </div>
+                  </div>
+                  <div className="ml-auto flex items-center gap-1">
+                    <Button
+                      radius="lg"
+                      size="sm"
+                      startContent={<Play className="h-4 w-4" />}
+                      className="bg-accent text-surface-light"
+                      onPress={() => handleStartNewEvent(selectedVenue.id)}
+                      isLoading={isStartingEvent}
+                      isDisabled={isStartingEvent || !canStart}
+                      title={canStart ? undefined : "Only this venue's owner can start a new event here."}
+                    >
+                      Start New Event
+                    </Button>
+                    {venueMenu(selectedVenue, 'More venue actions')}
+                  </div>
+                  {!isStartingEvent && !canStart && (
+                    <p className="basis-full text-right text-xs text-surface-faint">Only this venue&apos;s owner can start a new event here.</p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-1 border-b border-surface-liner px-1 md:px-2">
+                  <div className="flex items-center gap-x-1" role="tablist" aria-label="Venue details">
+                  {tabs.map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === t.key}
+                      onClick={() => {
+                        setTab(t.key);
+                        setQuery('');
+                        setPicked(null);
+                      }}
+                      className={`-mb-px h-10 border-b-2 px-2 text-sm font-semibold uppercase tracking-wider transition-colors md:px-3 ${tab === t.key ? 'border-accent text-surface-light' : 'border-transparent text-surface-faint hover:text-surface-light'}`}
+                      data-testid={`venue-tab-${t.key}`}
+                    >
+                      {t.label} <span className="font-mono font-normal text-surface-faint">{t.count}</span>
+                    </button>
+                  ))}
+                  </div>
+                  {(
+                    <Input
+                      key={tab}
+                      placeholder={`Filter ${tab}`}
+                      aria-label={`Filter ${tab}`}
+                      value={query}
+                      onValueChange={setQuery}
+                      size="sm"
+                      variant="flat"
+                      className="my-1.5 ml-auto w-full sm:w-56"
+                      classNames={LIST_SEARCH_CLASSNAMES}
+                    />
+                  )}
+                </div>
+
+                {tab === 'events' ? (
+                  <div className="min-h-0 flex-1 overflow-y-auto" role="tabpanel">
+                    {selectedVenueEvents.length === 0
+                      ? emptyNote(q ? 'No events match.' : 'No events yet. Start the first one here with Start New Event.')
+                      : eventsTable}
+                  </div>
+                ) : (
+                  // Locations and equipment: the list, with the venue's map beside it (above it on a narrow screen).
+                  <div className="flex min-h-0 flex-1 flex-col xl:flex-row" role="tabpanel">
+                    <div ref={listRef} className="order-2 min-h-0 flex-1 overflow-y-auto xl:order-1 xl:w-[26rem] xl:flex-none xl:border-r xl:border-surface-liner">
+                      {tab === 'locations' &&
+                        (venueLocations.length === 0
+                          ? emptyNote('No locations yet. Add them with Edit.')
+                          : shownLocations.length === 0
+                            ? emptyNote('No locations match.')
+                            : locationsList)}
+                      {tab === 'equipment' &&
+                        (venueEquipment.length === 0
+                          ? emptyNote('No equipment yet. Add it with Edit.')
+                          : shownEquipment.length === 0
+                            ? emptyNote('No equipment matches.')
+                            : equipmentList)}
+                    </div>
+                    <div className="order-1 h-56 flex-none border-b border-surface-liner sm:h-72 xl:order-2 xl:h-auto xl:min-w-0 xl:flex-1 xl:border-b-0">
+                      <VenuePreviewMap venue={selectedVenue} picked={picked} onPick={pickFromMap} />
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
         </div>
       </div>
 
-      {/* Modals */}
       {shareModalData && (
         <ShareModal
           isOpen={!!shareModalData}
@@ -1020,8 +860,7 @@ export default function VenueSelection() {
               ? venues.find(v => v.id === shareModalData.id)?.sharedWith || []
               : recentEvents.find(e => e.id === shareModalData.id)?.sharedWith || []
           }
-          onUpdate={() => {
-          }}
+          onUpdate={() => {}}
         />
       )}
       {confirmDialog}

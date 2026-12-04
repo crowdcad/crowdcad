@@ -45,8 +45,10 @@ export default function AppNavbar() {
   const navItems = [
     { label: "Home", href: "/" },
     { label: "Venues", href: "/venues/selection" },
-    // The staff roster is for admins only (src/lib/roster.ts); not on the dispatch page's own menu.
-    ...(isAdmin ? [{ label: "Roster", href: "/roster" }] : []),
+    // Always listed, so they never pop in: everyone sees the calendar and their own roster entry (admins see and
+    // edit all of both, src/lib/roster.ts, src/lib/calendar.ts). Not on the dispatch page's own menu.
+    { label: "Roster", href: "/roster" },
+    { label: "Calendar", href: "/calendar" },
   ];
 
   // Whether the current dispatch event actually has something for these
@@ -128,10 +130,13 @@ export default function AppNavbar() {
   ];
 
   const isActive = (href: string) => pathname === href;
-  const wrapperHeightClass = 'h-14 md:h-14';
-  // Off the dispatch screen the bar's content sits in the same 1440px frame (40px in from its edges on wide
-  // screens, 16px on narrow ones) as the marketing pages' content, so the logo and buttons line up with it.
-  const containerWidthClass = isDispatch ? 'max-w-none' : 'max-w-[1440px] px-4 min-[900px]:px-10';
+  // 56px in all, counting the 1px bottom border off the dispatch screen, so a page sized to 100dvh - 3.5rem
+  // fits without scrolling.
+  const wrapperHeightClass = isDispatch ? 'h-14' : 'h-[calc(3.5rem-1px)]';
+  // Off the dispatch screen the bar's content lines up with the pages' 1600px frame: the same side padding as
+  // the pages (16px, 32px from md), which only pushes the content in once the screen is narrower than the frame.
+  // (The padding is on the bar's wrapper below, as the pages put theirs outside their 1600px frame.)
+  const containerWidthClass = isDispatch ? 'max-w-none' : 'max-w-[1600px]';
   const desktopNavGapClass = 'gap-1 pl-2';
 
   // Optional: You can add logic here to check if the user is actually an admin
@@ -156,7 +161,7 @@ export default function AppNavbar() {
           base:
             `app-navbar sticky top-0 z-[300] ${isDispatch ? 'bg-surface-deep' : 'bg-surface-deepest border-b border-surface-liner'}`,
           wrapper:
-            `${wrapperHeightClass} ${isDispatch ? 'px-4 sm:px-6 md:px-6 lg:px-6 xl:px-6 2xl:px-6' : 'px-0 sm:px-0 md:px-0 lg:px-0 xl:px-0 2xl:px-0'} flex items-center`,
+            `${wrapperHeightClass} ${isDispatch ? 'px-4 sm:px-6 md:px-6 lg:px-6 xl:px-6 2xl:px-6' : 'px-4 sm:px-4 md:px-8 lg:px-8 xl:px-8 2xl:px-8'} flex items-center`,
           item: "text-[16px] leading-6",
           content: "items-center",
           toggle: "lg:hidden",

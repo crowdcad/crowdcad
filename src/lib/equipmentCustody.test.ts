@@ -6,6 +6,7 @@ import {
   assignEquipment,
   custodyOf,
   custodyRunStats,
+  findUnit,
   fleetOf,
   handOffEquipment,
   isDispatchable,
@@ -190,5 +191,14 @@ describe('setupEquipmentHolder', () => {
     const back = setupEquipmentHolder({ ...event, ...given }, 'AED 1', '', 2000);
     expect(back.eventEquipment[0]!.holder).toEqual({ kind: 'post', name: 'Gate A' });
     expect(equipmentHolderUnit(back.eventEquipment[0]!)).toBe('');
+  });
+});
+
+describe('findUnit', () => {
+  it('finds a supervisor as well as a team', () => {
+    const event = { staff: [{ team: 'Alpha', status: 'Available' }], supervisor: [{ team: 'Sup 1', status: RETRIEVING_EQ }] } as unknown as Event;
+    expect(findUnit(event, 'Alpha')?.status).toBe('Available');
+    expect(findUnit(event, 'Sup 1')?.status).toBe(RETRIEVING_EQ);
+    expect(findUnit(event, 'Nobody')).toBeUndefined();
   });
 });

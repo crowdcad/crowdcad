@@ -1,4 +1,5 @@
 import React from 'react';
+import { Pencil } from '@/components/ui/icons';
 
 export interface ReviewField {
   label: string;
@@ -27,7 +28,9 @@ export interface ReviewColumn {
  * horizontal scroll as the overflow behavior instead of illegibly squeezed
  * text.
  */
-export default function ReviewColumns({ columns }: { columns: ReviewColumn[] }) {
+/** `onEdit`: a column's heading goes back to its step (the column's id is the step's), to change what it shows. */
+/** `columnClassName`: each column's width (170px unless a wider wizard panel asks for more). */
+export default function ReviewColumns({ columns, onEdit, columnClassName = 'w-[170px]' }: { columns: ReviewColumn[]; onEdit?: (stepId: string) => void; columnClassName?: string }) {
   return (
     <div className="overflow-x-auto">
       {/* w-max + mx-auto rather than justify-center: centering this way just
@@ -37,8 +40,23 @@ export default function ReviewColumns({ columns }: { columns: ReviewColumn[] }) 
           ends and forcing a scroll left before anything is visible. */}
       <div className="flex divide-x divide-surface-liner/70 w-max mx-auto">
         {columns.map((column) => (
-          <div key={column.id} className="w-[170px] shrink-0 space-y-3 px-5 first:pl-0 last:pr-0">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-surface-faint">{column.label}</h4>
+          <div key={column.id} className={`${columnClassName} shrink-0 space-y-3 px-5 first:pl-0 last:pr-0`}>
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-surface-faint">
+              {onEdit ? (
+                <button
+                  type="button"
+                  onClick={() => onEdit(column.id)}
+                  className="group inline-flex items-center gap-1.5 uppercase tracking-wide transition-colors hover:text-surface-light"
+                  title={`Edit ${column.label}`}
+                  data-testid={`review-edit-${column.id}`}
+                >
+                  {column.label}
+                  <Pencil className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
+                </button>
+              ) : (
+                column.label
+              )}
+            </h4>
             <div className="space-y-3">
               {column.fields.map((field) => (
                 <div key={field.label}>

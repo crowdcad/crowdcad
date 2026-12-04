@@ -98,6 +98,8 @@ export interface PanelTab {
   /** Shown in place of the label, which then names the tab for its tooltip and screen readers. */
   icon?: ReactNode;
   testId?: string;
+  /** On hover, in place of the label (e.g. the label plus a few counts). */
+  tooltip?: ReactNode;
   /** Over the top-right corner of the label or icon, e.g. an unread dot (position it absolutely). */
   badge?: ReactNode;
   /** Opened once by itself, e.g. when its feature becomes active. */
@@ -154,6 +156,8 @@ export interface DispatchContribution {
   statusDetail?: (status: string) => StatusDetail | null;
   /** Fields and a log line written with a status change; `detail` is the picked option key. */
   statusPatch?: (event: Event, unit: Staff, status: string, detail?: string) => { patch: Partial<Staff>; logMessage?: string } | null;
+  /** Fields and a log line written when a unit's Location is changed by hand (e.g. a pack's own place picked as Location). */
+  locationPatch?: (event: Event, unit: Staff, location: string) => { patch: Partial<Staff>; logMessage?: string } | null;
   /** A chip on a unit's card. */
   UnitChip?: ComponentType<{ unit: Staff; event: Event; compact?: boolean }>;
   /** Fields in a unit card's dropdown, under its members, labeled like Team (e.g. where it works during an MCI). */

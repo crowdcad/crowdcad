@@ -27,7 +27,7 @@ Given('I have a venue with location {string} and equipment {string} and am on th
   await page.getByRole('button', { name: /^Review:/ }).click();
   await page.getByRole('button', { name: 'Create Venue' }).click();
   await page.waitForURL('/venues/selection', { timeout: NAV_TIMEOUT });
-  const venueLink = page.getByText(venueName, { exact: true });
+  const venueLink = page.getByRole('region', { name: 'Venue list' }).getByText(venueName, { exact: true });
   await expect(venueLink).toBeVisible();
   await venueLink.click();
   await page.getByRole('button', { name: 'Start New Event' }).click();

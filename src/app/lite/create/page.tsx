@@ -970,7 +970,7 @@ function LiteCreateContent() {
   const reviewStep = (
     <div className="px-6 pt-4 h-full overflow-y-auto space-y-4">
       <h3 className="text-surface-light font-semibold text-xl mb-1">Review</h3>
-      <ReviewColumns columns={reviewColumns} />
+      <ReviewColumns columns={reviewColumns} onEdit={setCurrentStepId} columnClassName="w-[220px]" />
     </div>
   );
 

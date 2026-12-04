@@ -49,7 +49,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { dropdownMotionProps, pinCallPatch } from './trackingcardparts';
 import { textToLog } from '@/lib/logText';
-import { EQUIPMENT_RUN_STATUSES, equipmentOfUnit, fleetOf } from '@/lib/equipmentCustody';
+import { EQUIPMENT_RUN_STATUSES, equipmentOfUnit, findUnit, fleetOf } from '@/lib/equipmentCustody';
 import { hhmmOf } from '@/lib/clock';
 import PinDropModal, { firstGeoLayer } from '@/components/geo/PinDropModal';
 
@@ -462,7 +462,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                               const statusOptions = isEquipmentOnlyTeam
                                 ? EQUIPMENT_RUN_STATUSES
                                 : ['En Route', 'On Scene', 'Unable to Locate', 'Transporting', 'Pending Transport', 'Rolled from Scene', 'Delivered', 'Refusal', 'NMM', 'Treat and Release', 'Detached'];
-                              const currentTeamStatus = teamStatusMap[call.id]?.[team] || event?.staff.find(s => s.team === team)?.status || 'En Route';
+                              const currentTeamStatus = teamStatusMap[call.id]?.[team] || (event && findUnit(event, team)?.status) || 'En Route';
                               const teamStatusColor = getStatusColor(currentTeamStatus);
 
                               // Equipment this team is actually running — used to swap the

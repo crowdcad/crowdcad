@@ -15,3 +15,12 @@ export function getEquipmentIconType(name: string): EquipmentIconType {
   if (lower.includes('radio')) return 'radio';
   return 'briefcase';
 }
+
+/** The order carried equipment is shown in, left to right (a unit's phone comes before all of it). */
+export const EQUIPMENT_ICON_ORDER: EquipmentIconType[] = ['radio', 'briefcase', 'wheelchair', 'stretcher', 'aed'];
+
+/** Equipment sorted into that order (by name within a type). */
+export function sortByIconOrder<T extends { name: string }>(items: T[]): T[] {
+  const rank = (eq: T) => EQUIPMENT_ICON_ORDER.indexOf(getEquipmentIconType(eq.name));
+  return [...items].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+}

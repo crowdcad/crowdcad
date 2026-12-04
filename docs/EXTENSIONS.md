@@ -23,7 +23,7 @@ Packs install after modules load. **Read the registry inside a function, a hook 
   - right-panel `tabs`, the header `strip`, `toolbar` buttons, `mounted` UI (modals);
   - `mapOverlay` and `background` work;
   - `logRows`, with undo;
-  - unit `statusOptions`, `statusDetail` (a detail picked with a status, like the built-in clinic for Transporting) and `statusPatch`;
+  - unit `statusOptions`, `statusDetail` (a detail picked with a status, like the built-in clinic for Transporting), `statusPatch` and `locationPatch` (a unit's Location changed by hand);
   - a `UnitChip` (team cards), `unitFields` (labeled fields in a team card's dropdown, under its members), a `CallChip` (call cards) and extra `locations`;
   - a `CallRowFooter`: a line under a call's row on the desktop table and inside its mobile card. It must render nothing when it has nothing to show, since the row's footer space is hidden only while it is empty.
   - a `UnitAction`: a small button in a unit card's top-right corner;

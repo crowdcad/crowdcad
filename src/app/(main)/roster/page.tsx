@@ -13,11 +13,14 @@ import RosterImportModal from '@/components/modals/rosterimportmodal';
 import { staticSelectorButtonProps } from '@/lib/heroStatic';
 import { useConfirmDialog } from '@/components/ui/confirmdialog';
 import { LIST_SEARCH_CLASSNAMES, MODAL_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
-import { deleteRosterPerson, listRoster, saveRosterPerson, type RosterFields, type RosterPerson } from '@/lib/roster';
+import { deleteRosterPerson, listRoster, myRosterEntry, saveRosterPerson, type RosterFields, type RosterPerson } from '@/lib/roster';
 
 const EMPTY: RosterFields = { name: '', licensure: '', eventsStaffed: 0, region: '', email: '', phone: '', notes: '' };
 
-/** The organization's staff roster: admins only (src/lib/roster.ts). */
+/**
+ * The organization's staff roster (src/lib/roster.ts): admins see and edit everyone; anyone else signed in sees
+ * only their own entry (found by their sign-in email), read-only and without notes.
+ */
 export default function RosterPage() {
   const router = useRouter();
   const { user, ready } = useAuth();
@@ -30,6 +33,10 @@ export default function RosterPage() {
   const [editing, setEditing] = useState<{ id: string | null; fields: RosterFields } | null>(null);
   const [error, setError] = useState('');
   const [importing, setImporting] = useState(false);
+  // The person shown in the side panel on a wide screen.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // A non-admin's own entry: undefined while loading, null when they aren't on the roster.
+  const [mine, setMine] = useState<RosterPerson | null | undefined>(undefined);
 
   useEffect(() => {
     if (ready && !user) {
@@ -47,8 +54,13 @@ export default function RosterPage() {
     }
   }, []);
   useEffect(() => {
+    if (adminLoading || !user) return;
     if (isAdmin) void load();
-  }, [isAdmin, load]);
+    else
+      myRosterEntry(user.email)
+        .then(setMine)
+        .catch(() => setMine(null));
+  }, [isAdmin, adminLoading, user, load]);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -57,13 +69,8 @@ export default function RosterPage() {
   }, [people, search]);
 
   if (!ready || adminLoading) return <LoadingScreen label="Loading…" />;
-  if (!user || !isAdmin) {
-    return (
-      <main className="flex min-h-[calc(100vh-3.5rem)] items-center justify-center bg-surface-deepest px-6 text-surface-light">
-        <p>The roster is available to administrators.</p>
-      </main>
-    );
-  }
+  if (!user) return <LoadingScreen label="Loading…" />;
+  if (!isAdmin) return <OwnRosterEntry person={mine} email={user.email} />;
 
   const set = (patch: Partial<RosterFields>) => setEditing((e) => (e ? { ...e, fields: { ...e.fields, ...patch } } : e));
   const save = async () => {
@@ -96,13 +103,11 @@ export default function RosterPage() {
   };
 
   return (
-    <main className="min-h-[calc(100vh-3.5rem)] bg-surface-deepest px-4 pb-10 pt-8 text-surface-light md:px-8">
-      <div className="mx-auto max-w-[1280px]">
+    // A fixed-height page: the table scrolls under its own sticky header.
+    <main className="flex h-[calc(100dvh-3.5rem)] flex-col bg-surface-deepest px-4 pb-6 pt-8 text-surface-light md:px-8">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-3xl font-bold">Roster</h1>
-            <p className="text-surface-faint">{people.length} {people.length === 1 ? 'person' : 'people'}</p>
-          </div>
+          <h1 className="text-3xl font-bold">Roster</h1>
           <div className="flex gap-2">
             <Button radius="lg" variant="flat" startContent={<Upload className="h-4 w-4" />} onPress={() => setImporting(true)} data-testid="roster-import-open">
               Import CSV
@@ -119,9 +124,10 @@ export default function RosterPage() {
         ) : shown.length === 0 ? (
           <p className="text-surface-faint">{people.length ? 'No one matches.' : 'No one on the roster yet.'}</p>
         ) : (
-          <div className="overflow-x-auto border border-surface-liner" data-testid="roster-list">
-            <table className="w-full min-w-[760px] border-collapse text-left text-sm">
-              <thead className="bg-surface-deep text-xs uppercase tracking-wider text-surface-faint">
+          <div className="flex min-h-0 flex-1 items-start gap-4">
+          <div className="max-h-full min-w-0 flex-1 overflow-auto border border-surface-liner" data-testid="roster-list">
+            <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm [&_td]:border-t [&_td]:border-surface-liner">
+              <thead className="sticky top-0 z-[2] bg-surface-deep text-xs uppercase tracking-wider text-surface-faint">
                 <tr>
                   <th className="w-44 px-3 py-2 font-semibold">Name</th>
                   <th className="w-24 px-3 py-2 font-semibold">Licensure</th>
@@ -134,8 +140,18 @@ export default function RosterPage() {
               </thead>
               <tbody>
                 {shown.map((p) => (
-                  <tr key={p.id} className="border-t border-surface-liner hover:bg-surface-deep/60" data-testid="roster-row">
-                    <td className="px-3 py-2 text-base font-semibold">{p.name}</td>
+                  <tr
+                    key={p.id}
+                    className={`cursor-pointer hover:bg-surface-deep/60 ${selectedId === p.id ? 'bg-accent/10' : ''}`}
+                    onClick={() => setSelectedId(p.id)}
+                    aria-selected={selectedId === p.id}
+                    data-testid="roster-row"
+                  >
+                    <td className="px-3 py-2 text-base font-semibold">
+                      <button type="button" className="text-left hover:underline" onClick={() => setSelectedId(p.id)}>
+                        {p.name}
+                      </button>
+                    </td>
                     <td className="px-3 py-2">{p.licensure}</td>
                     <td className="px-3 py-2 text-right font-mono">{p.eventsStaffed ?? 0}</td>
                     <td className="px-3 py-2">{p.region}</td>
@@ -158,7 +174,7 @@ export default function RosterPage() {
                         {p.notes}
                       </span>
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-1">
                         <Button isIconOnly size="sm" variant="light" aria-label={`Edit ${p.name}`} onPress={() => open(p)}>
                           <Pencil className="h-4 w-4" />
@@ -172,6 +188,9 @@ export default function RosterPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+          {/* Wide screens: the selected person in full (notes are cut short in the table). */}
+          <RosterDetail person={people.find((p) => p.id === selectedId) ?? null} onEdit={open} />
           </div>
         )}
       </div>
@@ -208,6 +227,90 @@ export default function RosterPage() {
       </FormModal>
       <RosterImportModal isOpen={importing} onClose={() => setImporting(false)} roster={people} onImported={() => void load()} />
       {dialog}
+    </main>
+  );
+}
+
+/** The side panel on a wide screen: one person's whole entry, with Edit. */
+function RosterDetail({ person, onEdit }: { person: RosterPerson | null; onEdit: (p: RosterPerson) => void }) {
+  return (
+    <aside className="hidden max-h-full w-80 shrink-0 overflow-y-auto border border-surface-liner bg-surface-deep/50 xl:block" aria-label="Selected person" data-testid="roster-detail">
+      {!person ? (
+        <p className="px-4 py-6 text-sm text-surface-faint">Select someone to see their whole entry.</p>
+      ) : (
+        <>
+          <div className="flex items-start justify-between gap-2 border-b border-surface-liner px-4 py-3">
+            <div className="min-w-0">
+              <div className="truncate text-xl font-bold">{person.name}</div>
+              <div className="text-sm text-surface-faint">{[person.licensure, person.region].filter(Boolean).join(' · ') || 'No licensure or region'}</div>
+            </div>
+            <Button size="sm" variant="flat" radius="lg" startContent={<Pencil className="h-3.5 w-3.5" />} onPress={() => onEdit(person)}>
+              Edit
+            </Button>
+          </div>
+          <div className="grid grid-cols-2 gap-px border-b border-surface-liner bg-surface-liner">
+            <div className="bg-surface-deepest px-4 py-2">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-surface-faint">Events staffed</div>
+              <div className="font-mono text-2xl font-bold">{person.eventsStaffed ?? 0}</div>
+            </div>
+            <div className="bg-surface-deepest px-4 py-2">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-surface-faint">Licensure</div>
+              <div className="truncate text-lg font-semibold">{person.licensure || '–'}</div>
+            </div>
+          </div>
+          <dl className="flex flex-col gap-2 px-4 py-3 text-sm">
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-[0.1em] text-surface-faint">Email</dt>
+              <dd>{person.email ? <a className="text-accent" href={`mailto:${person.email}`}>{person.email}</a> : '–'}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-[0.1em] text-surface-faint">Phone</dt>
+              <dd>{person.phone ? <a className="text-accent" href={`tel:${person.phone}`}>{person.phone}</a> : '–'}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-[0.1em] text-surface-faint">Notes</dt>
+              <dd className="whitespace-pre-wrap text-surface-light">{person.notes || '–'}</dd>
+            </div>
+          </dl>
+        </>
+      )}
+    </aside>
+  );
+}
+
+/** What a non-admin sees: their own entry, read-only (no notes; only an admin can change it). */
+function OwnRosterEntry({ person, email }: { person: RosterPerson | null | undefined; email: string | null | undefined }) {
+  const rows: [string, React.ReactNode][] = person
+    ? [
+        ['Name', person.name],
+        ['Licensure', person.licensure || '–'],
+        ['Events staffed', String(person.eventsStaffed ?? 0)],
+        ['City / region', person.region || '–'],
+        ['Email', person.email || '–'],
+        ['Phone', person.phone || '–'],
+      ]
+    : [];
+  return (
+    <main className="min-h-[calc(100vh-3.5rem)] bg-surface-deepest px-4 pb-10 pt-8 text-surface-light md:px-8">
+      <div className="mx-auto max-w-[720px]">
+        <h1 className="mb-4 text-3xl font-bold">Roster</h1>
+        {person === undefined ? (
+          <p className="text-surface-faint">Loading…</p>
+        ) : person === null ? (
+          <p className="text-surface-faint" data-testid="roster-own-missing">
+            No one on the roster has your email{email ? ` (${email})` : ''}.
+          </p>
+        ) : (
+          <dl className="grid grid-cols-[10rem_1fr] border border-surface-liner text-sm" data-testid="roster-own">
+            {rows.map(([label, value]) => (
+              <React.Fragment key={label}>
+                <dt className="border-t border-surface-liner bg-surface-deep px-3 py-2 text-xs uppercase tracking-wider text-surface-faint first:border-t-0">{label}</dt>
+                <dd className="border-t border-surface-liner px-3 py-2 [&:nth-child(2)]:border-t-0">{value}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+        )}
+      </div>
     </main>
   );
 }

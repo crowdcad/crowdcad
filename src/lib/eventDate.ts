@@ -20,6 +20,12 @@ export function todayCalendarDay(now = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** The event's calendar day as "YYYY-MM-DD", or '' if unparseable. */
+export function eventCalendarDay(value: string | undefined | null): string {
+  const d = parseEventDate(value);
+  return d ? todayCalendarDay(d) : '';
+}
+
 /** Locale-formatted event day ("9/27/2026"), or `fallback` when missing/invalid. */
 export function formatEventDate(value: string | undefined | null, fallback = ''): string {
   return parseEventDate(value)?.toLocaleDateString() ?? fallback;

@@ -59,6 +59,7 @@ export default function LiteLandingPage() {
 
   return (
     <main className="h-[calc(100dvh-3.5rem)] w-full max-w-full overflow-x-hidden overflow-y-auto relative flex flex-col text-surface-light bg-surface-deepest">
+
       {/* Main content */}
       <div className="relative z-10 flex flex-col items-center justify-center flex-1 px-6 gap-12 py-12">
         {/* Header and tagline */}

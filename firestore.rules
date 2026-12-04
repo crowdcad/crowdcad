@@ -160,9 +160,25 @@ service cloud.firestore {
     // default-deny the preset list read failed (custom presets vanished from
     // the UI) and creating one was rejected.
     // Staff roster (src/lib/roster.ts): names, licensure and contact details
-    // of the organization's staff. Admins only, to read as well as write.
+    // of the organization's staff. Admins read and write everything; anyone
+    // else signed in reads only the entry with their own sign-in email.
+    // Notes are kept apart (rosterNotes), for admins only.
     match /roster/{personId} {
+      allow read: if isRequestingUserAdmin() ||
+        (signedIn() && request.auth.token.email != null &&
+         resource.data.get('email', '') == request.auth.token.email.lower());
+      allow write: if isRequestingUserAdmin();
+    }
+    match /rosterNotes/{personId} {
       allow read, write: if isRequestingUserAdmin();
+    }
+
+    // The calendar (src/lib/calendar.ts): one small entry per event (name,
+    // day, venue, status), never the event itself, so everyone signed in can
+    // see what is on. Only admins add, change or remove entries.
+    match /calendar/{eventId} {
+      allow read: if signedIn();
+      allow write: if isRequestingUserAdmin();
     }
 
     match /dispatchVocabularyPresets/{presetId} {

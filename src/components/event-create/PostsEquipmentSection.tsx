@@ -6,6 +6,7 @@ import { randomId } from '@/lib/utils';
 import { equipmentHolderUnit, setupEquipmentHolder } from '@/lib/equipmentCustody';
 import EquipmentTeamSelect from './EquipmentTeamSelect';
 import TutorialTip from '@/components/ui/TutorialTip';
+import { isStandardPost, isStandardSelection } from '@/lib/standardPosts';
 import { SMALL_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 
 type FlattenedPost = {
@@ -32,6 +33,24 @@ type Props = {
   /** A tutorial callout under the post picker (Lite mode). */
   postsHint?: string;
 };
+
+/** Standard posts (the venue's default set) or a hand-picked set, when the venue has standard posts. */
+function PostSetChoice({ allPosts, selected, onStandard, onChoose }: { allPosts: Post[]; selected: Post[]; onStandard: (posts: Post[]) => void; onChoose: () => void }) {
+  const standard = allPosts.filter(isStandardPost);
+  if (standard.length === 0) return null;
+  const usingStandard = isStandardSelection(selected, standard);
+  const option = (on: boolean) => `h-9 flex-1 border px-3 text-sm font-semibold ${on ? 'border-accent bg-accent/20 text-surface-light' : 'border-surface-liner text-surface-faint hover:text-surface-light'}`;
+  return (
+    <div className="flex gap-0" role="radiogroup" aria-label="Which posts" data-testid="event-post-set">
+      <button type="button" role="radio" aria-checked={usingStandard} className={option(usingStandard)} onClick={() => onStandard(standard)} data-testid="event-post-set-standard">
+        Standard posts ({standard.length})
+      </button>
+      <button type="button" role="radio" aria-checked={!usingStandard} className={`${option(!usingStandard)} -ml-px`} onClick={onChoose} data-testid="event-post-set-choose">
+        Choose posts
+      </button>
+    </div>
+  );
+}
 
 export function PostsSelectionSection({
   hasVenue,
@@ -70,6 +89,13 @@ export function PostsSelectionSection({
 
       <div className="space-y-3">
         <div className={`space-y-3 ${!postsEnabled ? 'opacity-40 pointer-events-none' : ''}`}>
+          <PostSetChoice
+            allPosts={allPosts}
+            selected={eventData.eventPosts || []}
+            onStandard={(posts) => setEventData((prev) => ({ ...prev, eventPosts: posts }))}
+            // Choosing starts from the standard set, which the picker below then changes.
+            onChoose={() => setEventData((prev) => ({ ...prev, eventPosts: (prev.eventPosts || []).length ? prev.eventPosts : allPosts.filter(isStandardPost) }))}
+          />
           <div className="relative flex items-end gap-2">
             <div className="flex-1 min-w-0">
               <Select
@@ -253,7 +279,7 @@ export function EquipmentSelectionSection({
       placeholder="Default Location"
       selectedKeys={equip.defaultLocation ? [equip.defaultLocation] : []}
       onSelectionChange={(keys) => setCustomEquipmentLocation(equip.id, Array.from(keys)[0] as string)}
-      classNames={{ ...selectClassNames, base: 'w-48' }}
+      classNames={{ ...selectClassNames, base: 'w-44' }}
       size="sm"
     >
       {locationNames.map((name) => (
@@ -262,11 +288,15 @@ export function EquipmentSelectionSection({
     </Select>
   );
 
-  const cell = 'px-3 py-1.5';
+  const cell = 'px-2 py-1.5';
+  // Location and Team shrink to their selects; Equipment takes the rest of the width.
+  const fit = 'w-px whitespace-nowrap';
   return (
-    <div className="flex-1 min-h-0 py-3 flex flex-col">
+    <div className="flex-1 min-h-0 pb-3 flex flex-col">
       {hasVenue && (
-        <ScrollShadow className="flex-1 min-h-0 border border-surface-liner" hideScrollBar style={{ overflow: 'auto' }}>
+        // The add box sits under the scrolling table (not inside it), so the scroll shadow never covers it.
+        <div className="flex-1 min-h-0 flex flex-col border border-surface-liner">
+        <ScrollShadow className="flex-1 min-h-0" hideScrollBar style={{ overflow: 'auto' }}>
           <table className="w-full border-collapse text-left text-sm" data-testid="event-equipment-table">
             <thead className="sticky top-0 z-10 bg-surface-deep text-xs uppercase tracking-wider text-surface-faint">
               <tr>
@@ -282,10 +312,10 @@ export function EquipmentSelectionSection({
                     />
                   )}
                 </th>
-                <th className="px-3 py-2 font-semibold">Equipment</th>
-                <th className="px-3 py-2 font-semibold">Default Location</th>
-                {units.length > 0 && <th className="px-3 py-2 font-semibold">Team</th>}
-                <th className="w-10 px-3 py-2" />
+                <th className="px-2 py-2 font-semibold">Equipment</th>
+                <th className={`${fit} px-2 py-2 font-semibold`}>Default Location</th>
+                {units.length > 0 && <th className={`${fit} px-2 py-2 font-semibold`}>Team</th>}
+                <th className="w-8 py-2 pl-0 pr-2" />
               </tr>
             </thead>
             <tbody>
@@ -297,9 +327,9 @@ export function EquipmentSelectionSection({
                       <Checkbox aria-label={`Use ${equip.name}`} size="sm" isSelected={!!selected} classNames={{ wrapper: 'after:bg-accent' }} onValueChange={(checked) => setVenueSelected([equip], checked)} />
                     </td>
                     <td className={`${cell} font-medium`}>{equip.name}</td>
-                    <td className={cell}>{selected && locationSelect(selected)}</td>
-                    {units.length > 0 && <td className={cell}>{selected && teamSelect(selected)}</td>}
-                    <td className={cell} />
+                    <td className={`${cell} ${fit}`}>{selected && locationSelect(selected)}</td>
+                    {units.length > 0 && <td className={`${cell} ${fit}`}>{selected && teamSelect(selected)}</td>}
+                    <td className="py-1.5 pl-0 pr-2" />
                   </tr>
                 );
               })}
@@ -314,43 +344,40 @@ export function EquipmentSelectionSection({
                       </span>
                     </Tooltip>
                   </td>
-                  <td className={cell}>{locationSelect(equip)}</td>
-                  {units.length > 0 && <td className={cell}>{teamSelect(equip)}</td>}
-                  <td className={cell}>
+                  <td className={`${cell} ${fit}`}>{locationSelect(equip)}</td>
+                  {units.length > 0 && <td className={`${cell} ${fit}`}>{teamSelect(equip)}</td>}
+                  <td className="py-1.5 pl-0 pr-2">
                     <button type="button" onClick={() => removeCustomEquipment(equip.id)} className="p-1 bg-transparent" aria-label={`Remove ${equip.name}`}>
                       <Trash2 className="h-4 w-4 text-status-red" />
                     </button>
                   </td>
                 </tr>
               ))}
-              <tr className="border-t border-surface-liner">
-                <td className={cell} />
-                <td className={cell} colSpan={units.length > 0 ? 3 : 2}>
-                  <Input
-                    placeholder="Add equipment for this event"
-                    aria-label="Add equipment for this event"
-                    value={newEquipName}
-                    onValueChange={setNewEquipName}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        addCustomEquipment();
-                      }
-                    }}
-                    variant="flat"
-                    size="sm"
-                    classNames={SMALL_FIELD_CLASSNAMES}
-                  />
-                </td>
-                <td className={cell}>
-                  <Button isIconOnly size="sm" onPress={addCustomEquipment} aria-label="Add equipment" className="bg-accent text-surface-light hover:bg-accent/90" isDisabled={!newEquipName.trim()}>
-                    <Plus className="h-4 w-4" />
-                  </Button>
-                </td>
-              </tr>
             </tbody>
           </table>
         </ScrollShadow>
+                  <div className="flex flex-none items-center gap-2 border-t border-surface-liner bg-surface-deep py-1.5 pl-2">
+                    <Input
+                      placeholder="Add equipment for this event"
+                      aria-label="Add equipment for this event"
+                      value={newEquipName}
+                      onValueChange={setNewEquipName}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addCustomEquipment();
+                        }
+                      }}
+                      variant="flat"
+                      size="sm"
+                      className="flex-1"
+                      classNames={SMALL_FIELD_CLASSNAMES}
+                    />
+                    <Button isIconOnly size="sm" onPress={addCustomEquipment} aria-label="Add equipment" className="mr-2 h-8 w-8 min-w-8 flex-none bg-accent p-0 text-surface-light hover:bg-accent/90" isDisabled={!newEquipName.trim()}>
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+        </div>
       )}
     </div>
   );
