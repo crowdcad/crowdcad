@@ -9,6 +9,8 @@ export interface PostPoint {
     y: number | null; // percentage of height
     isClinic?: boolean;
     clinicId?: string; // stable id, set once when isClinic first becomes true
+    /** One of the venue's standard posts: selected by default for a new event (src/lib/standardPosts.ts). */
+    standard?: boolean;
     // Real coordinates. On a geo layer (aligned image or drawn area, see src/lib/geo/layers.ts) they are the
     // post's position, and x/y are set only when the post is inside the image. On an image layer they are
     // provenance from a GIS import and rendering uses x/y.
@@ -95,7 +97,8 @@ export interface Event {
   supervisor: Supervisor[];
   userId: string;
   calls: Call[];
-  status?: 'draft' | 'active';
+  /** 'scheduled': set up ahead of its day (the calendar) and not launched yet; Launch makes it 'active'. */
+  status?: 'draft' | 'active' | 'scheduled';
   createdAt?: string | number;
   pendingAssignments?: {
     [team: string]: { post: string; time: string };

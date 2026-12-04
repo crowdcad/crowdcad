@@ -20,7 +20,7 @@ export async function createEventAndOpenDispatch(page: Page, onBasics?: () => Pr
   await page.waitForURL('/venues/selection', { timeout: NAV_TIMEOUT });
 
   // Select the venue and start a new event
-  const venueLink = page.getByText(venueName, { exact: true });
+  const venueLink = page.getByRole('region', { name: 'Venue list' }).getByText(venueName, { exact: true });
   await expect(venueLink).toBeVisible();
   await venueLink.click();
   await page.getByRole('button', { name: 'Start New Event' }).click();

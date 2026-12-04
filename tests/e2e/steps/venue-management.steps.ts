@@ -62,7 +62,7 @@ When('I create a venue with a unique name', async ({ page, scenarioState }) => {
 });
 
 Then('the newly created venue should be visible', async ({ page, scenarioState }) => {
-  await expect(page.getByText(scenarioState.createdVenueName, { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.createdVenueName, { exact: true })).toBeVisible();
 });
 
 // ── Two-venue search filter scenario ──────────────────────────────────────────
@@ -83,8 +83,8 @@ When('I create two venues with unique names', async ({ page, scenarioState }) =>
 });
 
 Then('both created venues should be visible', async ({ page, scenarioState }) => {
-  await expect(page.getByText(scenarioState.createdVenueNameA, { exact: true })).toBeVisible();
-  await expect(page.getByText(scenarioState.createdVenueNameB, { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.createdVenueNameA, { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.createdVenueNameB, { exact: true })).toBeVisible();
 });
 
 When('I search for the first venue', async ({ page, scenarioState }) => {
@@ -92,8 +92,8 @@ When('I search for the first venue', async ({ page, scenarioState }) => {
 });
 
 Then('only the first venue should be visible', async ({ page, scenarioState }) => {
-  await expect(page.getByText(scenarioState.createdVenueNameA, { exact: true })).toBeVisible();
-  await expect(page.getByText(scenarioState.createdVenueNameB, { exact: true })).not.toBeVisible();
+  await expect(page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.createdVenueNameA, { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.createdVenueNameB, { exact: true })).not.toBeVisible();
 });
 
 When('I clear the search', async ({ page }) => {
@@ -105,8 +105,8 @@ When('I search for {string}', async ({ page }, term: string) => {
 });
 
 Then('neither created venue should be visible', async ({ page, scenarioState }) => {
-  await expect(page.getByText(scenarioState.createdVenueNameA, { exact: true })).not.toBeVisible();
-  await expect(page.getByText(scenarioState.createdVenueNameB, { exact: true })).not.toBeVisible();
+  await expect(page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.createdVenueNameA, { exact: true })).not.toBeVisible();
+  await expect(page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.createdVenueNameB, { exact: true })).not.toBeVisible();
 });
 
 // ── Location and equipment item addition ───────────────────────────────────────

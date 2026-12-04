@@ -21,6 +21,8 @@ export interface DispatchExtras {
   statusDetail: (status: string) => StatusDetail | null;
   /** Every pack's fields and log lines for a status change, combined. */
   statusPatch: (event: Event, unit: Staff, status: string, detail?: string) => { patch: Partial<Staff>; logMessages: string[] };
+  /** Every pack's fields and log lines for a Location changed by hand, combined. */
+  locationPatch: (event: Event, unit: Staff, location: string) => { patch: Partial<Staff>; logMessages: string[] };
   UnitChips: ComponentType<{ unit: Staff; event: Event; compact?: boolean }>[];
   unitFields: (unit: Staff) => UnitField[];
   UnitActions: ComponentType<{ unit: Staff; event: Event }>[];
@@ -34,6 +36,15 @@ export interface DispatchExtras {
 
 const first = <T,>(values: (T | null | undefined)[]): T | null => values.find((v) => v !== null && v !== undefined) ?? null;
 
+type UnitPatch = { patch: Partial<Staff>; logMessage?: string };
+const combinePatches = (results: (UnitPatch | null | undefined)[]): { patch: Partial<Staff>; logMessages: string[] } => {
+  const given = results.filter((r): r is UnitPatch => !!r);
+  return {
+    patch: Object.assign({}, ...given.map((r) => r.patch)),
+    logMessages: given.flatMap((r) => (r.logMessage ? [r.logMessage] : [])),
+  };
+};
+
 export function mergeDispatch(parts: DispatchContribution[]): DispatchExtras {
   return {
     tabs: parts.flatMap((p) => p.tabs ?? []),
@@ -45,16 +56,8 @@ export function mergeDispatch(parts: DispatchContribution[]): DispatchExtras {
     logRows: parts.flatMap((p) => p.logRows ?? []),
     statusOptions: (unit) => first(parts.map((p) => p.statusOptions?.(unit))),
     statusDetail: (status) => first(parts.map((p) => p.statusDetail?.(status))),
-    statusPatch: (event, unit, status, detail) => {
-      const results = parts.flatMap((p) => {
-        const r = p.statusPatch?.(event, unit, status, detail);
-        return r ? [r] : [];
-      });
-      return {
-        patch: Object.assign({}, ...results.map((r) => r.patch)),
-        logMessages: results.flatMap((r) => (r.logMessage ? [r.logMessage] : [])),
-      };
-    },
+    statusPatch: (event, unit, status, detail) => combinePatches(parts.map((p) => p.statusPatch?.(event, unit, status, detail))),
+    locationPatch: (event, unit, location) => combinePatches(parts.map((p) => p.locationPatch?.(event, unit, location))),
     UnitChips: parts.flatMap((p) => (p.UnitChip ? [p.UnitChip] : [])),
     unitFields: (unit) => parts.flatMap((p) => p.unitFields?.(unit) ?? []),
     UnitActions: parts.flatMap((p) => (p.UnitAction ? [p.UnitAction] : [])),

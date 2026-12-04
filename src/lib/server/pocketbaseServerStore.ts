@@ -8,7 +8,9 @@ import { ServerAuthError, ServerConfigError, type ServerDoc, type ServerStore, t
  *
  * PocketBase has no read-write transactions. A transaction here holds a lock per key in this process,
  * reads, then commits its writes in one batch request (all or nothing). Self-hosted PocketBase runs one
- * Next.js server, so every change that goes through the routes is serialized.
+ * Next.js server, so every change that goes through the routes is serialized. A browser's own writes don't
+ * take the lock, so before committing a transaction checks that what it read is unchanged, and runs again
+ * if not (as the browser's transactions do, PocketbaseDbService).
  */
 
 const SYSTEM_FIELDS = ['collectionId', 'collectionName', 'created', 'updated', 'expand'];
@@ -46,6 +48,11 @@ async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
     if (locks.get(key) === mine) locks.delete(key);
   }
 }
+
+const MAX_ATTEMPTS = 8;
+
+/** A document as read, to tell later whether it changed. */
+const printOf = (doc: ServerDoc<Record<string, unknown>>) => (doc.exists ? JSON.stringify(doc.data) : 'missing');
 
 function tokenPayload(token: string): { id?: string; collectionId?: string; type?: string } {
   try {
@@ -221,21 +228,35 @@ export async function createPocketbaseServerStore(): Promise<ServerStore> {
 
     runTransaction(lockKey, fn) {
       return withLock(lockKey, async () => {
-        const known = new Map<string, ServerDoc<Record<string, unknown>>>();
-        const writes: Write[] = [];
-        const tx: ServerTx = {
-          async get<T>(path: string) {
-            const { doc } = await read(path);
-            known.set(path, doc);
-            return doc as ServerDoc<T>;
-          },
-          set: (path, data, options) => void writes.push({ kind: 'set', path, data: data as Record<string, unknown>, merge: !!options?.merge }),
-          update: (path, patch) => void writes.push({ kind: 'update', path, patch }),
-          add: (col, data) => void writes.push({ kind: 'add', col, data: data as Record<string, unknown> }),
-        };
-        const result = await fn(tx);
-        await commit(writes, known);
-        return result;
+        for (let attempt = 1; ; attempt++) {
+          const known = new Map<string, ServerDoc<Record<string, unknown>>>();
+          const seen = new Map<string, string>();
+          const writes: Write[] = [];
+          const tx: ServerTx = {
+            async get<T>(path: string) {
+              const { doc } = await read(path);
+              known.set(path, doc);
+              if (!seen.has(path)) seen.set(path, printOf(doc));
+              return doc as ServerDoc<T>;
+            },
+            set: (path, data, options) => void writes.push({ kind: 'set', path, data: data as Record<string, unknown>, merge: !!options?.merge }),
+            update: (path, patch) => void writes.push({ kind: 'update', path, patch }),
+            add: (col, data) => void writes.push({ kind: 'add', col, data: data as Record<string, unknown> }),
+          };
+          const result = await fn(tx);
+          // The lock keeps out the routes, not a browser writing straight to PocketBase: a document read
+          // here that changed since runs the transaction again on what's there now.
+          if (writes.length && seen.size) {
+            const now = await Promise.all([...seen.keys()].map(async (path) => printOf((await read(path)).doc)));
+            if ([...seen.values()].some((print, i) => print !== now[i])) {
+              if (attempt >= MAX_ATTEMPTS) throw new Error('The documents kept changing; the transaction gave up.');
+              await new Promise((r) => setTimeout(r, 20 * attempt + Math.random() * 50));
+              continue;
+            }
+          }
+          await commit(writes, known);
+          return result;
+        }
       });
     },
 

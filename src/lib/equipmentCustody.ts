@@ -76,6 +76,11 @@ export function changedFleet(before: Fleet, after: Fleet): Partial<Fleet> {
   };
 }
 
+/** A team or supervisor by name. */
+export function findUnit(event: Pick<Event, 'staff' | 'supervisor'>, name: string): Staff | Supervisor | undefined {
+  return (event.staff || []).find((s) => s.team === name) ?? (event.supervisor || []).find((s) => s.team === name);
+}
+
 export function unitNames(event: Pick<Event, 'staff' | 'supervisor'>): Set<string> {
   return new Set([...(event.staff || []).map((s) => s.team), ...(event.supervisor || []).map((s) => s.team)]);
 }

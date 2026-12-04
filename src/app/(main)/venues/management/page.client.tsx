@@ -12,6 +12,7 @@ import type { Post, Venue, Equipment, EquipmentStatus, Layer, GeoBounds, Zone, V
 import { isPointWithinRect, pixelToPercent } from '@/lib/markerUtils';
 import { hasDuplicateClinicName, isClinicPost } from '@/lib/clinics';
 import { hasDuplicateZoneName } from '@/lib/zones';
+import { isStandardPost, withStandard } from '@/lib/standardPosts';
 import { getNextZoneColor } from '@/lib/zoneColors';
 import { randomId, stripUndefined } from '@/lib/utils';
 import { newEventCreatePath } from '@/lib/newEvent';
@@ -43,6 +44,7 @@ import { geoEquipmentPins } from '@/components/dispatch/geoPins';
 import { WizardShell, StepProgress, ReviewColumns, type WizardStep, type ReviewColumn } from '@/components/wizard';
 import {
   Button,
+  Checkbox,
   Input,
   Card,
   ScrollShadow,
@@ -152,6 +154,8 @@ export default function VenueManagementPageClient() {
   // Inputs
   const [equipmentInput, setEquipmentInput] = useState('');
   const [locationInput, setLocationInput] = useState('');
+  // Locations added by name are also standard posts while this is on (it stays on between adds).
+  const [addAsPost, setAddAsPost] = useState(false);
 
   // File upload (optional map)
   const [mapFile, setMapFile] = useState<File | null>(null);
@@ -484,6 +488,7 @@ export default function VenueManagementPageClient() {
       name: val,
       x: null,
       y: null,
+      ...(addAsPost ? { standard: true } : {}),
     };
     setVenueData((prev) => {
       const newLayers = [...prev.layers];
@@ -676,6 +681,7 @@ export default function VenueManagementPageClient() {
           name,
           isClinic: markerIsClinicInput,
           ...(clinicId ? { clinicId } : {}),
+          ...(addAsPost && !markerIsClinicInput ? { standard: true } : {}),
         };
       }
       newLayers[pendingMarker.layerIdx] = { ...newLayers[pendingMarker.layerIdx], posts: copy };
@@ -706,6 +712,17 @@ export default function VenueManagementPageClient() {
       };
       return { ...prev, layers: newLayers };
     });
+  };
+
+  /** Marks locations as standard posts (selected by default for a new event here), or unmarks them. */
+  const setStandard = (targets: { layerIdx: number; postIdx: number }[], standard: boolean) => {
+    setVenueData((prev) => ({
+      ...prev,
+      layers: prev.layers.map((layer, layerIdx) => ({
+        ...layer,
+        posts: layer.posts.map((post, postIdx) => (targets.some((t) => t.layerIdx === layerIdx && t.postIdx === postIdx) ? withStandard(post, standard) : post)),
+      })),
+    }));
   };
 
   const renamePost = (layerIdx: number, postIdx: number) => {
@@ -1303,6 +1320,7 @@ export default function VenueManagementPageClient() {
                           onClose={i === 0 && pendingZone.points.length >= MIN_AREA_POINTS ? completePendingZone : undefined}
                           onSelect={() => zoneDraft.select(i)}
                           selected={zoneDraft.selected === i}
+                          placing
                         />
                       </div>
                     ))}
@@ -1310,7 +1328,8 @@ export default function VenueManagementPageClient() {
               </>
             )}
             <div className="absolute inset-0 pointer-events-none">
-              <div className="relative w-full h-full pointer-events-auto">
+              {/* While placing a marker or a zone's points, the markers let clicks through to the map. */}
+              <div className={`relative w-full h-full ${isAddMarkerMode || isAddAreaMode ? 'pointer-events-none [&_*]:!pointer-events-none' : 'pointer-events-auto'}`}>
                 {renderMarkers()}
               </div>
             </div>
@@ -1632,7 +1651,7 @@ export default function VenueManagementPageClient() {
     <div className="flex flex-col h-full">
       <h3 className="mb-2 flex-shrink-0 text-surface-light font-semibold text-xl inline-flex items-center gap-1.5">
         Locations
-        <Tooltip content="Posts or areas teams can be assigned to and dispatched between during an event (e.g., Main Entrance, First Aid Tent). Pin them on the map, or add by name below." placement="top">
+        <Tooltip content="Places teams can be assigned to and dispatched between during an event (e.g., Main Entrance, First Aid Tent). Pin them on the map, or add by name below. Mark the ones teams are usually posted at as standard posts: a new event here starts with them selected." placement="top">
           <CircleHelp className="w-3.5 h-3.5 text-surface-faint" />
         </Tooltip>
       </h3>
@@ -1653,10 +1672,27 @@ export default function VenueManagementPageClient() {
         <Button
           isIconOnly
           onPress={addTextLocation}
+          aria-label="Add location"
           className="flex-shrink-0 bg-accent hover:bg-accent/90 text-surface-light"
         >
           <Plus className="h-4 w-4" />
         </Button>
+      </div>
+      <div className="mt-2 flex flex-shrink-0 flex-wrap items-center justify-between gap-2">
+        <Checkbox size="sm" isSelected={addAsPost} onValueChange={setAddAsPost} data-testid="location-add-as-post">
+          <span className="text-sm normal-case tracking-normal text-surface-light">Also a standard post</span>
+        </Checkbox>
+        {allPosts.length > 0 && (
+          <span className="flex items-center gap-2 text-xs text-surface-faint" data-testid="standard-posts-summary">
+            {allPosts.filter((p) => isStandardPost(p.post)).length} of {allPosts.length} are standard posts
+            <Button size="sm" variant="light" className="h-6 min-w-0 px-2 text-xs" onPress={() => setStandard(allPosts, true)} data-testid="standard-posts-all">
+              All
+            </Button>
+            <Button size="sm" variant="light" className="h-6 min-w-0 px-2 text-xs" onPress={() => setStandard(allPosts, false)} data-testid="standard-posts-none">
+              None
+            </Button>
+          </span>
+        )}
       </div>
       {allPosts.length > 0 && (
         <ScrollShadow className="mt-3 space-y-2 pr-2 flex-1 min-h-0 scrollbar-hide">
@@ -1685,6 +1721,18 @@ export default function VenueManagementPageClient() {
                     )}
                   </div>
                   <div className="flex items-center gap-1">
+                    {/* Location or standard post: a post is selected by default for a new event here. */}
+                    <button
+                      type="button"
+                      aria-pressed={isStandardPost(post)}
+                      aria-label={`${label}: ${isStandardPost(post) ? 'standard post' : 'location only'}. Toggle`}
+                      title={isStandardPost(post) ? 'Standard post: selected for new events' : 'Location only. Make it a standard post'}
+                      onClick={() => setStandard([item], !isStandardPost(post))}
+                      className={`h-6 border px-2 text-[11px] font-semibold uppercase tracking-wide ${isStandardPost(post) ? 'border-accent bg-accent/20 text-accent' : 'border-surface-liner text-surface-faint hover:text-surface-light'}`}
+                      data-testid="location-standard-toggle"
+                    >
+                      {isStandardPost(post) ? 'Post' : 'Location'}
+                    </button>
                     {typeof post !== 'string' && (
                       <Button
                         isIconOnly
@@ -1833,7 +1881,10 @@ export default function VenueManagementPageClient() {
     {
       id: 'locations',
       label: 'Locations',
-      fields: [{ label: 'Locations', value: `${allPosts.length} location${allPosts.length === 1 ? '' : 's'}` }],
+      fields: [
+        { label: 'Locations', value: `${allPosts.length} location${allPosts.length === 1 ? '' : 's'}` },
+        { label: 'Standard posts', value: String(allPosts.filter((p) => isStandardPost(p.post)).length) },
+      ],
     },
     {
       id: 'equipment',
@@ -1849,7 +1900,7 @@ export default function VenueManagementPageClient() {
   const reviewStep = (
     <div className="h-full overflow-y-auto space-y-4">
       <h3 className="text-surface-light font-semibold text-xl mb-1">Review</h3>
-      <ReviewColumns columns={reviewColumns} />
+      <ReviewColumns columns={reviewColumns} onEdit={setCurrentStepId} />
     </div>
   );
 

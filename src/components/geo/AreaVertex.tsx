@@ -26,6 +26,7 @@ export default function AreaVertex({
   onClose,
   onSelect,
   selected = false,
+  placing = false,
 }: {
   color: string;
   first: boolean;
@@ -33,6 +34,8 @@ export default function AreaVertex({
   onClose?: () => void;
   /** Selects this point (usePolygonDraft). Without it, only the first point is clickable. */
   onSelect?: () => void;
+  /** Points are being placed: only the open circle that completes the area takes clicks; the rest let them through. */
+  placing?: boolean;
   selected?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement | null>(null);
@@ -40,7 +43,7 @@ export default function AreaVertex({
   closeRef.current = onClose;
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
-  const interactive = first || !!onSelect;
+  const interactive = placing ? !!onClose : first || !!onSelect;
 
   // A native listener, so the click stops here before the map underneath sees
   // it: MapLibre listens on its own container (below React's root), and an
@@ -73,7 +76,7 @@ export default function AreaVertex({
         aria-pressed={onSelect ? selected : undefined}
         title={onSelect ? (selected ? 'Press Delete to remove this point' : 'Click to select this point') : undefined}
         // Padding widens the click target around the small dot.
-        className={`block p-1 ${onSelect ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`}
+        className={`block p-1 ${onSelect && !placing ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`}
       >
         <span
           className={`block rounded-circle border-2 border-white transition-transform ${selected ? 'h-3.5 w-3.5' : 'h-2.5 w-2.5'} ${onSelect ? 'hover:scale-125' : ''}`}
@@ -90,7 +93,9 @@ export default function AreaVertex({
       role={closable || onSelect ? 'button' : undefined}
       aria-label={closable ? 'Complete the area' : selected ? 'Selected first point (press Delete to remove)' : 'First point'}
       title={closable ? 'Click to complete the area' : onSelect ? (selected ? 'Press Delete to remove this point' : 'Click to select this point') : undefined}
-      className={`pointer-events-auto block h-5 w-5 rounded-circle transition-transform ${closable || onSelect ? 'cursor-pointer hover:scale-125' : 'cursor-default'}`}
+      // The live map lets clicks through its markers while placing (basemap.module.css), except this target.
+      data-placing-target={closable ? '' : undefined}
+      className={`${interactive ? 'pointer-events-auto' : 'pointer-events-none'} block h-5 w-5 rounded-circle transition-transform ${closable || (onSelect && !placing) ? 'cursor-pointer hover:scale-125' : 'cursor-default'}`}
       style={{
         border: `3px solid ${color}`,
         boxShadow: ring ?? '0 0 0 1.5px white, 0 1px 3px rgb(0 0 0 / 0.6)',

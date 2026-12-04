@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, CardBody, Input, Spinner, Switch } from '@heroui/react';
+import { Button, Card, CardBody, Input, Switch } from '@heroui/react';
 import { RefreshCw, Trash2 } from '@/components/ui/icons';
 import { auditLog, dbService, isPocketbaseBackend } from '@/lib/services';
 import type { Event } from '@/app/types';
@@ -9,6 +9,7 @@ import { deleteEvent } from '@/lib/records/client';
 import type { UserDoc } from '@/lib/userDoc';
 import type { ServiceUser } from '@/lib/services';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
+import CrowdcadLoader from '@/components/ui/crowdcad-loader';
 
 interface UserRow {
   id: string;
@@ -140,7 +141,7 @@ export default function AdminUsersSection({ currentUser }: { currentUser: Servic
         />
 
         {loading ? (
-          <Spinner size="sm" classNames={{ circle1: 'border-b-accent', circle2: 'border-b-accent' }} />
+          <CrowdcadLoader className="h-6 w-6 text-accent" />
         ) : (
           <div className="space-y-2 max-h-96 overflow-y-auto pr-2">
             {filtered.map((row) => (

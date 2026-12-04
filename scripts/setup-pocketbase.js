@@ -508,9 +508,11 @@ async function main() {
   );
 
   // Staff roster (src/lib/roster.ts): names, licensure and contact details of
-  // the organization's staff. Admins only, to read as well as write. Mirrors
-  // firestore.rules.
+  // the organization's staff. Admins read and write everything; anyone else
+  // signed in reads only the entry with their own sign-in email. Notes are
+  // kept apart (rosterNotes), for admins only. Mirrors firestore.rules.
   const ROSTER_RULE = `${AUTH_RULE} && @request.auth.isAdmin = true`;
+  const ROSTER_READ_RULE = `${AUTH_RULE} && (@request.auth.isAdmin = true || (email != "" && email = @request.auth.email))`;
   await ensureCollection(
     headers,
     'roster',
@@ -525,7 +527,32 @@ async function main() {
       { name: 'notes', type: 'text', max: 1000 },
       { name: 'updatedAt', type: 'number' },
     ],
+    { listRule: ROSTER_READ_RULE, viewRule: ROSTER_READ_RULE, createRule: ROSTER_RULE, updateRule: ROSTER_RULE, deleteRule: ROSTER_RULE },
+  );
+  await ensureCollection(
+    headers,
+    'rosterNotes',
+    [{ name: 'notes', type: 'text', max: 1000 }],
     { listRule: ROSTER_RULE, viewRule: ROSTER_RULE, createRule: ROSTER_RULE, updateRule: ROSTER_RULE, deleteRule: ROSTER_RULE },
+  );
+
+  // The calendar (src/lib/calendar.ts): one small entry per event, so everyone
+  // signed in sees what is on; only admins write. Mirrors firestore.rules.
+  await ensureCollection(
+    headers,
+    'calendar',
+    [
+      { name: 'eventId', type: 'text' },
+      { name: 'name', type: 'text', max: 200 },
+      { name: 'day', type: 'text', max: 10 },
+      { name: 'venueId', type: 'text' },
+      { name: 'venueName', type: 'text', max: 200 },
+      { name: 'status', type: 'text', max: 20 },
+      { name: 'scheduleStart', type: 'number' },
+      { name: 'scheduleEnd', type: 'number' },
+      { name: 'updatedAt', type: 'number' },
+    ],
+    { listRule: AUTH_RULE, viewRule: AUTH_RULE, createRule: ROSTER_RULE, updateRule: ROSTER_RULE, deleteRule: ROSTER_RULE },
   );
 
   await ensureCollection(headers, '_storage', [

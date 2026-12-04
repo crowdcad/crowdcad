@@ -25,7 +25,7 @@ import {
   type MapSymbolKind,
   type MapSymbolProps,
 } from '@/components/geo/mapSymbol';
-import { equipmentLayout, unitGroups, type MapAnchor } from '@/lib/mapLayout';
+import { equipmentLayout, findPlacedPost, unitGroups, type MapAnchor } from '@/lib/mapLayout';
 import { vehicleOfUnit } from '@/lib/vehicles';
 
 function StatusTimer({ since }: { since: number }) {
@@ -235,10 +235,12 @@ interface PostMarkerProps {
   isSelected?: boolean;
   /** Clicking the pin toggles a small "Add Call" button above it; provided only where a Call actually makes sense (the dispatch board). */
   onAddCall?: (postName: string) => void;
+  /** Clicking the pin picks the post (a list beside the map selects it); used where there is no Add Call. */
+  onSelect?: (postName: string) => void;
 }
 
 /** A venue location: a flag whose tip is the spot, so it grows upward on hover and the spot never moves. */
-export function PostMarker({ post, at, scale, isSelected, onAddCall }: PostMarkerProps) {
+export function PostMarker({ post, at, scale, isSelected, onAddCall, onSelect }: PostMarkerProps) {
   const m = useMarkerState();
   if (!isPostObject(post)) return null;
   const { kind, glyph } = postSymbol(post, isClinicPost(post));
@@ -251,7 +253,7 @@ export function PostMarker({ post, at, scale, isSelected, onAddCall }: PostMarke
       grow={m.hovered || m.expanded}
       z={isSelected || m.expanded || m.hovered ? 999 : 12}
       onHover={m.setHovered}
-      onClick={onAddCall ? () => m.setExpanded((v) => !v) : undefined}
+      onClick={onAddCall ? () => m.setExpanded((v) => !v) : onSelect ? () => onSelect(post.name) : undefined}
       testId={`post-marker-${post.name}`}
     >
       <MapSymbol kind={kind} fill={MAP_INK.place} glyph={glyph} searched={isSelected} title={post.name} />
@@ -984,6 +986,8 @@ export interface VenueMapWithPostsProps {
   selectedEquipmentName?: string | null;
   /** Clicking a post pin shows a small "Add Call" button above it prefilled with that location; omit to disable (event creation/venue management have no Calls). */
   onAddCallAtPost?: (postName: string) => void;
+  /** Clicking a post pin picks it instead (the venues page's map beside its Locations list). */
+  onSelectPost?: (postName: string) => void;
   /** Same, but from clicking a team marker — prefills the assigned team instead of the location. */
   onAddCallForTeam?: (teamName: string) => void;
   /** Clicking a piece of equipment shows it in the board's Equipment list. */
@@ -1030,6 +1034,7 @@ export function VenueMapWithPosts({
   selectedSupervisorName,
   selectedEquipmentName,
   onAddCallAtPost,
+  onSelectPost,
   onAddCallForTeam,
   onOpenEquipment,
   showPosts = true,
@@ -1169,8 +1174,8 @@ export function VenueMapWithPosts({
   }, [shouldRenderMarkers]);
 
   const postByName = (name: string) => {
-    const post = posts.find((p) => typeof p !== 'string' && p.name === name);
-    return post && isPostObject(post) ? post : undefined;
+    const objects = posts.filter(isPostObject);
+    return objects.find((p) => p.name === name) ?? findPlacedPost(objects, name);
   };
   const markers = shouldRenderMarkers
     ? layoutMarkers({
@@ -1304,6 +1309,7 @@ export function VenueMapWithPosts({
                   scale={scale}
                   isSelected={!!selectedPostName && post.name === selectedPostName}
                   onAddCall={onAddCallAtPost}
+                  onSelect={onSelectPost}
                 />
               )
             ))}

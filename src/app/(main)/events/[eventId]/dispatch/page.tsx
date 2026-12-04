@@ -66,6 +66,7 @@ import { keepTrackedLocations } from '@/lib/teamLocationGuard';
 import { arrivalKey, arrivalQuestion, equipmentArrivals, type EquipmentArrival } from '@/lib/equipmentArrivals';
 import {
   custodyOf,
+  findUnit,
   EQUIPMENT_RUN_STATUSES,
   fleetOf,
   handOffEquipment,
@@ -278,7 +279,16 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   const [showAddTeamModal, setShowAddTeamModal] = useState(false);
   const [showEditTeamModal, setShowEditTeamModal] = useState(false);
   const [showAddEquipmentModal, setShowAddEquipmentModal] = useState(false);
-  const [quickCall, setQuickCall] = useState({
+  const [quickCall, setQuickCall] = useState<{
+    location: string;
+    source: string;
+    age: string;
+    gender: string;
+    chiefComplaint: string;
+    assignedTeam: string;
+    locationPoint?: { lat: number; lng: number };
+    locationSuggested?: boolean;
+  }>({
     location: '',
     source: '',
     age: '',
@@ -1024,7 +1034,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
     if (!event) return '';
 
     const statuses = call.assignedTeam
-      .map(t => event?.staff.find(s => s.team === t)?.status)
+      .map(t => findUnit(event, t)?.status)
       .filter((status): status is string => status !== undefined);
 
     return getRowStatusClass(statuses);
@@ -1056,7 +1066,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   }
 
 
-  const handleSupervisorStatusChange = useCallback((supervisor: Staff, newStatus: string, detail?: string) => {
+  const handleSupervisorStatusChange = useCallback(async (supervisor: Staff, newStatus: string, detail?: string) => {
     // Same as handleStatusChange: equipment-run statuses go through the call flow.
     const equipmentCall = EQUIPMENT_RUN_STATUSES.includes(newStatus)
       ? event?.calls.find(c => c.equipmentTeams?.includes(supervisor.team) && !RESOLVED_CALL_STATUSES.includes(c.status))
@@ -1065,67 +1075,51 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       handleTeamStatusChangeRef.current(equipmentCall.id, supervisor.team, newStatus);
       return;
     }
-    // "at <location>" gives the log entry real context (which call this
-    // status change belongs to) without needing a separate call reference.
-    const activeCall = event?.calls?.find(c =>
-      c.assignedTeam?.includes(supervisor.team) && !['Resolved', 'Available'].includes(c.status)
-    );
-    const now = new Date();
-    const hhmm = hhmmOf(now);
-    const logMessage = `${hhmm} - status changed to ${newStatus}${activeCall ? ` at ${activeCall.location}` : ''}`;
-
-    // Extension packs' fields and log lines for this change (e.g. an MCI zone).
-    const extra = event ? extrasRef.current.statusPatch(event, supervisor, newStatus, detail) : null;
-    const updatedSupervisors = event?.supervisor.map(s =>
-      s.team === supervisor.team
-        ? {
-            ...s,
-            ...extra?.patch,
-            status: newStatus,
-            log: [
-              ...(s.log || []),
-              { timestamp: now.getTime(), message: logMessage },
-              ...(extra?.logMessages ?? []).map((m) => ({ timestamp: now.getTime(), message: `${hhmm} - ${m}` }))
-            ]
-          }
-        : s
-    );
-    // Available after 'Returning Eq': what it was bringing back is at its staging location.
-    const returned = event && supervisor.status === RETURNING_EQ && newStatus === 'Available' && updatedSupervisors
-      ? returnAllFromUnit({ ...fleetOf(event), supervisor: updatedSupervisors }, event, supervisor.team, now.getTime())
-      : null;
-    updateEvent({ 
-      supervisor: updatedSupervisors,
-      ...(returned && { eventEquipment: returned.eventEquipment }),
-      postAssignments
+    // Read the event as it is now (not this render's copy), so a status change and a location
+    // change made together (e.g. Available, which moves the unit back to its post) both land.
+    await updateEvent((currentEvent) => {
+      const now = Date.now();
+      const { supervisor: updatedSupervisors = currentEvent.supervisor || [], calls } = teamStatusChange(currentEvent, supervisor.team, newStatus, {
+        now,
+        detail,
+        extra: (unit) => extrasRef.current.statusPatch(currentEvent, unit as Staff, newStatus, newStatus === 'Transporting' ? undefined : detail),
+      });
+      // Available after 'Returning Eq': what it was bringing back is at its staging location.
+      const current = (currentEvent.supervisor || []).find(s => s.team === supervisor.team);
+      const returned = current?.status === RETURNING_EQ && newStatus === 'Available'
+        ? returnAllFromUnit({ ...fleetOf(currentEvent), supervisor: updatedSupervisors }, currentEvent, supervisor.team, now)
+        : null;
+      return {
+        supervisor: returned ? returned.supervisor : updatedSupervisors,
+        ...(calls && { calls }),
+        ...(returned && { eventEquipment: returned.eventEquipment }),
+      };
     });
-  }, [event, updateEvent, postAssignments]);
+  }, [event?.calls, updateEvent]);
 
   const handleSupervisorLocationChange = useCallback(async (supervisor: Staff, newLocation: string) => {
-    // A tracked unit's Location is where it is, never its post, and never sets a status (D66).
+    // A tracked unit's Location is where it is, never its post (D66). Location never sets a status:
+    // a supervisor can be Available in the clinic.
     const tracked = trackedUnitsRef.current.has(supervisor.team);
-    const updatedSupervisors = event?.supervisor.map(s =>
-      s.team === supervisor.team
-        ? {
-            ...s,
-            location: newLocation,
-            status: !tracked && newLocation === 'Clinic' && s.status === 'Available' ? 'In Clinic' : s.status, // Changed from 'Available'
-            log: [
-              ...(s.log || []),
-              {
-                timestamp: Date.now(),
-                message: `${new Date().getHours().toString().padStart(2, '0')}${new Date().getMinutes().toString().padStart(2, '0')} - ${tracked ? 'Location' : 'Post'} changed to ${newLocation}`
-              }
-            ]
-          }
-        : s
-    );
-    // await updateEvent({ supervisor: updatedSupervisors });
-    await updateEvent({ 
-      supervisor: updatedSupervisors,
-      postAssignments
-    }, { locationEdits: [supervisor.team] });
-  }, [event, updateEvent, postAssignments]);
+    await updateEvent((currentEvent) => ({
+      supervisor: (currentEvent.supervisor || []).map(s => {
+        if (s.team !== supervisor.team) return s;
+        const now = Date.now();
+        // Extension packs' fields for this change (e.g. a pack's own place picked as Location).
+        const extra = extrasRef.current.locationPatch(currentEvent, s as unknown as Staff, newLocation);
+        return {
+          ...s,
+          ...extra.patch,
+          location: newLocation,
+          log: [
+            ...(s.log || []),
+            { timestamp: now, message: `${hhmmOf(now)} - ${tracked ? 'Location' : 'Post'} changed to ${newLocation}` },
+            ...extra.logMessages.map((m) => ({ timestamp: now, message: `${hhmmOf(now)} - ${m}` })),
+          ],
+        };
+      }),
+    }), { locationEdits: [supervisor.team] });
+  }, [updateEvent]);
 
   // Helper to convert equipment data to EquipmentItem format
   const getEquipmentItems = (): EquipmentItem[] => {
@@ -1461,7 +1455,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
     // Status the team held immediately before this change, captured here (before teamStatusMap
     // is overwritten above) so a later revert can restore it.
     const priorTeamStatus = teamStatusMap[callId]?.[team];
-    const priorTeamLocation = event?.staff.find(s => s.team === team)?.location;
+    const priorTeamLocation = event ? findUnit(event, team)?.location : undefined;
 
     const updatedCalls = (event?.calls || []).map(c => {
       console.log('call updated');
@@ -1520,7 +1514,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
         if (isResolvingCascade) {
           otherAssignedTeams.forEach(otherTeam => {
             if (updatedDetachedTeams.some(t => t.team === otherTeam)) return;
-            const otherStaff = event?.staff.find(s => s.team === otherTeam);
+            const otherStaff = event ? findUnit(event, otherTeam) : undefined;
             updatedDetachedTeams.push({
               team: otherTeam,
               reason: 'Auto-detached',
@@ -2276,6 +2270,11 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
             router.push('/?login=true&error=unauthorized');
             return;
           }
+          // A scheduled event isn't running yet: its own page launches it (src/lib/calendar.ts).
+          if (eventData.status === 'scheduled') {
+            router.replace(`/events/${eventId}/scheduled`);
+            return;
+          }
           if (packDocMode) for (const store of eventDataStores()) store.onServerEvent?.(eventId, eventData);
           setEvent(prev => {
             const incoming = freshenSnapshot(prev, packDocMode ? withPackDocs(eventData) : eventData);
@@ -2340,65 +2339,43 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   }, [event, updateEvent]);
 
   const handleRemoveTeamFromCall = async (callId: string, teamToRemove: string) => {
-    if (!event) return;
-    
-    // Find the call and team objects
-    const call = event.calls.find(c => c.id === callId);
-    const team = event.staff.find(t => t.team === teamToRemove);
-    
-    if (!call || !team) return;
-  
-    const now = new Date();
-    const hhmm = hhmmOf(now);
-  
-    // Update call log
-    const callLogEntry: CallLogEntry = {
-      timestamp: now.getTime(),
-      message: `${hhmm} - ${teamToRemove} detached from call.`
-    };
-  
-    // Update team log
-    const teamLogEntry: TeamLogEntry = {
-      timestamp: now.getTime(),
-      message: `${hhmm} - detached from call #${callDisplayNumberMap.get(callId)} (${callId}); back to post at ${team.location}`
-    };
-  
-    // Update call: remove team and add log
-    const updatedCall: Call = {
-      ...call,
-      assignedTeam: (call.assignedTeam || []).filter(t => t !== teamToRemove),
-      equipmentTeams: (call.equipmentTeams || []).filter(t => t !== teamToRemove),
-      status: (call.assignedTeam || []).length <= 1 ? 'Pending' : call.status,
-      log: [...(call.log || []), callLogEntry]
-    };
-  
-    // Update team: reset status and add log
-    const updatedTeam: Staff = {
-      ...team,
-      status: 'Available',
-      log: [...(team.log || []), teamLogEntry]
-    };
-  
-    // Create updated arrays
-    const updatedCalls = event.calls.map(c => 
-      c.id === callId ? updatedCall : c
-    );
-    
-    const updatedStaff = event.staff.map(t => 
-      t.team === teamToRemove ? updatedTeam : t
-    );
-
-    // Equipment it hadn't picked up stays put; anything it has, it brings back ('Returning Eq').
-    const fleet = releaseEquipment({ ...fleetOf(event), staff: updatedStaff }, event, [teamToRemove], now.getTime());
-  
-    // Save to Firestore
-    await updateEvent({ 
-      calls: updatedCalls, 
-      staff: fleet.staff,
-      eventEquipment: fleet.eventEquipment,
-      postAssignments
+    // A team or a supervisor (e.g. one sent to bring equipment), read from the event as it is now.
+    await updateEvent((current) => {
+      const call = (current.calls || []).find(c => c.id === callId);
+      const unit = findUnit(current, teamToRemove);
+      if (!call || !unit) return {};
+      const now = Date.now();
+      const hhmm = hhmmOf(now);
+      const updatedCall: Call = {
+        ...call,
+        assignedTeam: (call.assignedTeam || []).filter(t => t !== teamToRemove),
+        equipmentTeams: (call.equipmentTeams || []).filter(t => t !== teamToRemove),
+        status: (call.assignedTeam || []).length <= 1 ? 'Pending' : call.status,
+        log: [...(call.log || []), { timestamp: now, message: `${hhmm} - ${teamToRemove} detached from call.` }]
+      };
+      const detach = <U extends Staff | Supervisor>(u: U): U =>
+        u.team !== teamToRemove
+          ? u
+          : {
+              ...u,
+              status: 'Available',
+              log: [...(u.log || []), { timestamp: now, message: `${hhmm} - detached from call #${callDisplayNumberMap.get(callId)} (${callId}); back to post at ${u.location}` }]
+            };
+      // Equipment it hadn't picked up stays put; anything it has, it brings back ('Returning Eq').
+      const fleet = releaseEquipment(
+        { ...fleetOf(current), staff: (current.staff || []).map(detach), supervisor: (current.supervisor || []).map(detach) },
+        current,
+        [teamToRemove],
+        now
+      );
+      return {
+        calls: current.calls.map(c => (c.id === callId ? updatedCall : c)),
+        staff: fleet.staff,
+        supervisor: fleet.supervisor,
+        eventEquipment: fleet.eventEquipment,
+      };
     });
-  };  
+  };
 
   // const handlePostAssignment = async (time: string, postKey: string, team: string) => {
   //   const updatedAssignments = {
@@ -2650,23 +2627,19 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   const handleLocationChange = useCallback(async (staff: Staff, newLocation: string) => {
     // A tracked team's Location is where it is, never its post, and never sets a status (D66).
     const tracked = trackedUnitsRef.current.has(staff.team);
-    const updatedStaff = event?.staff.map(t =>
-      t.team === staff.team
-        ? addTeamLog(
-            {
-              ...t,
-              location: newLocation,
-              status: !tracked && newLocation === 'Clinic' && t.status === 'Available' ? 'In Clinic' : t.status,
-            },
-            `${tracked ? 'Location' : 'Post'} changed to ${newLocation}`
-          )
-        : t
-    );
-    await updateEvent({ 
-      staff: updatedStaff,
-      postAssignments // Explicitly preserve postAssignments
-    }, { locationEdits: [staff.team] });
-  }, [event, updateEvent, addTeamLog, postAssignments]); // Add postAssignments dependency
+    // Location never sets a status: a team can be Available in the clinic.
+    await updateEvent((currentEvent) => ({
+      staff: (currentEvent.staff || []).map(t => {
+        if (t.team !== staff.team) return t;
+        // Extension packs' fields for this change (e.g. a pack's own place picked as Location).
+        const extra = extrasRef.current.locationPatch(currentEvent, t, newLocation);
+        return extra.logMessages.reduce(
+          (u, m) => addTeamLog(u, m),
+          addTeamLog({ ...t, ...extra.patch, location: newLocation }, `${tracked ? 'Location' : 'Post'} changed to ${newLocation}`)
+        );
+      }),
+    }), { locationEdits: [staff.team] });
+  }, [updateEvent, addTeamLog]);
 
   const handleAddTeamToCall = async (callId: string, team: string) => {
     if (!team || !event) return;
@@ -3076,6 +3049,13 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   }, []);
 
   const eventEnded = useMemo(() => (event ? isEventEnded(event, nowTick) : false), [event, nowTick]);
+  // The map draws every piece of the event's equipment, including ones still only in the venue's list (at their
+  // default location) before anything has moved them.
+  const mapEquipment = useMemo(
+    () => (event ? materializeEquipment({ eventEquipment: event.eventEquipment, venue: event.venue }) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the equipment lists matter
+    [event?.eventEquipment, event?.venue?.equipment]
+  );
 
   // Only the event's creator or a site admin can end it.
   const canEndEvent = isLiteMode || isOrgAdmin || (!!user && !!event && event.userId === user.uid);
@@ -3394,7 +3374,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   const getCallPrimaryStatus = (call: Call): 'Pending' | 'Transporting' | 'On Scene' | 'Other' => {
     if (!Array.isArray(call.assignedTeam) || call.assignedTeam.length === 0) return 'Pending';
     const statuses = call.assignedTeam
-      .map(team => event?.staff.find(s => s.team === team)?.status)
+      .map(team => (event ? findUnit(event, team)?.status : undefined))
       .filter((status): status is string => status !== undefined);
     if (statuses.includes('Transporting')) return 'Transporting';
     if (statuses.includes('On Scene')) return 'On Scene';
@@ -4027,9 +4007,9 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
         </span>
       </PanelTab>
     );
-    // An icon tab names itself in the same tooltip as the Map tab.
-    return tab.icon ? (
-      <Tooltip key={tab.id} content={tab.label} placement="top">
+    // An icon tab names itself in the same tooltip as the Map tab (or shows the pack's own hover text).
+    return tab.icon || tab.tooltip ? (
+      <Tooltip key={tab.id} content={tab.tooltip ?? tab.label} placement="top">
         {button}
       </Tooltip>
     ) : (
@@ -4246,13 +4226,15 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
               layers={venueLayers}
               staff={event.staff || []}
               supervisor={event.supervisor || []}
-              equipment={event.eventEquipment || []}
+              equipment={mapEquipment}
               teamTimers={teamTimers}
               calls={event.calls || []}
               clinics={clinics}
               showPosts={hasPostingSchedule(event)}
               onAddCallAtPost={(location) => openAddCallModal({ location })}
               onAddCallForTeam={(assignedTeam) => openAddCallModal({ assignedTeam })}
+              onAddCall={() => openAddCallModal()}
+              onAddCallAtPoint={(locationPoint, location) => openAddCallModal({ location, locationPoint, locationSuggested: true })}
               focusTeamRequest={mapTeamFocusRequest}
               focusSupervisorRequest={mapSupervisorFocusRequest}
               focusEquipmentRequest={mapEquipmentFocusRequest}
@@ -4409,16 +4391,21 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       {/* Main Layout */}
       <div className={`relative w-full bg-surface-deepest ${focusedPane ? 'h-screen' : 'h-[calc(100vh-72px)]'}`}>
         {eventEnded && (
-          // Fixed from below the navbar (h-14) to the screen's bottom edge, so it also covers the
-          // mobile tab bar and anything scrolled below; the page container stops short of both.
-          <div className="fixed inset-x-0 top-14 bottom-0 z-[100] flex flex-col items-center justify-center gap-3 bg-neutral-700/70 text-center px-6">
+          // The whole screen, navbar (z-[300], its menu z-[350]) and mobile tab bar included: the event is over,
+          // so the only ways on are its summary or home.
+          <div className="fixed inset-0 z-[400] flex flex-col items-center justify-center gap-3 bg-neutral-800/80 px-6 text-center backdrop-blur-sm" data-testid="event-ended-overlay">
             <p className="text-xl font-semibold text-surface-light">{t('This event has ended')}</p>
             <p className="text-sm text-surface-light/80 max-w-sm">
               {t('Data collection is locked. Go to the Event Summary for a read-only record.')}
             </p>
-            <Button onPress={goToSummary} className="mt-1 bg-accent hover:bg-accent/90 text-surface-light">
-              {t('Go to Event Summary')}
-            </Button>
+            <div className="mt-1 flex flex-wrap justify-center gap-2">
+              <Button onPress={goToSummary} className="bg-accent hover:bg-accent/90 text-surface-light" data-testid="event-ended-summary">
+                {t('Go to Event Summary')}
+              </Button>
+              <Button variant="flat" onPress={() => router.push('/')} className="text-surface-light" data-testid="event-ended-home">
+                {t('Go to Home')}
+              </Button>
+            </div>
           </div>
         )}
         <div className={`${focusedPane ? 'max-w-none' : 'max-w-[1750px]'} mx-auto px-2 sm:px-4 h-full`}>
@@ -4622,13 +4609,15 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
                       layers={venueLayers}
                       staff={event.staff || []}
                       supervisor={event.supervisor || []}
-                      equipment={event.eventEquipment || []}
+                      equipment={mapEquipment}
                       teamTimers={teamTimers}
                       calls={event.calls || []}
                       clinics={clinics}
                       showPosts={hasPostingSchedule(event)}
                       onAddCallAtPost={(location) => openAddCallModal({ location })}
                       onAddCallForTeam={(assignedTeam) => openAddCallModal({ assignedTeam })}
+                      onAddCall={() => openAddCallModal()}
+                      onAddCallAtPoint={(locationPoint, location) => openAddCallModal({ location, locationPoint, locationSuggested: true })}
                       focusTeamRequest={mapTeamFocusRequest}
                       focusSupervisorRequest={mapSupervisorFocusRequest}
                       focusEquipmentRequest={mapEquipmentFocusRequest}

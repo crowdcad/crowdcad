@@ -30,6 +30,9 @@ await seed('audit/a2', { t: 2, uid: 'admin1', actor: 'admin@x.org', action: 'adm
 await seed('settings/certs', { key: 'certifications', list: ['CPR'] });
 await seed('dispatchVocabularyPresets/p1', { createdBy: 'owner1', name: 'Mine' });
 await seed('roster/r1', { name: 'Jane Doe', licensure: 'EMT', phone: '555-0100' });
+await seed('roster/rown', { name: 'Owner One', email: 'owner@x.org' });
+await seed('rosterNotes/rown', { notes: 'Admins only' });
+await seed('calendar/e1', { eventId: 'e1', name: 'Game', day: '2026-12-01', status: 'scheduled' });
 
 const patch = (path, data, mask) =>
   [path + (mask ? `?${mask.map((f) => `updateMask.fieldPaths=${f}`).join('&')}` : ''), fields(data)];
@@ -98,6 +101,21 @@ for (const [who, auth] of [['owner', owner], ['org member', member], ['stranger'
   expect(`${who} can't read`, await call(auth, 'GET', 'roster/r1'), false);
   expect(`${who} can't write`, await update(auth, 'roster/r1', { name: 'x' }), false);
 }
+expect('a person reads their own entry', await call(owner, 'GET', 'roster/rown'), true);
+expect('a person finds their own entry by email', await query(owner, 'roster', 'email', 'owner@x.org'), true);
+expect("a person can't list someone else's", await query(owner, 'roster', 'email', 'stranger@x.org'), false);
+expect("a person can't edit their own entry", await update(owner, 'roster/rown', { name: 'x' }), false);
+expect("a person can't read the notes", await call(owner, 'GET', 'rosterNotes/rown'), false);
+expect('admin reads the notes', await call(admin, 'GET', 'rosterNotes/rown'), true);
+expect('admin writes the notes', await update(admin, 'rosterNotes/rown', { notes: 'x' }), true);
+
+section('calendar');
+for (const [who, auth] of [['owner', owner], ['stranger', stranger], ['admin', admin]])
+  expect(`${who} reads`, await call(auth, 'GET', 'calendar/e1'), true);
+expect("signed out can't read", await call(null, 'GET', 'calendar/e1'), false);
+expect('admin writes', await update(admin, 'calendar/e1', { name: 'Final' }), true);
+expect("owner can't write", await update(owner, 'calendar/e1', { name: 'x' }), false);
+expect("stranger can't add", await update(stranger, 'calendar/x1', { name: 'x' }), false);
 
 section('settings');
 expect('anyone signed in reads', await call(stranger, 'GET', 'settings/certs'), true);

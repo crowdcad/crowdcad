@@ -22,7 +22,7 @@ Given('I have a venue ready for event creation', async ({ page, scenarioState })
 });
 
 Given('I have started a new draft event from that venue', async ({ page, scenarioState }) => {
-  const venueLink = page.getByText(scenarioState.eventVenueName, { exact: true });
+  const venueLink = page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.eventVenueName, { exact: true });
   await expect(venueLink).toBeVisible();
   await venueLink.click();
   await page.getByRole('button', { name: 'Start New Event' }).click();

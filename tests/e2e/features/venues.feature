@@ -10,7 +10,7 @@ Feature: Venue selection page
     Then the URL should be "/venues/selection"
 
   Scenario: Page heading is shown
-    Then I should see the "Venue Selection" or "Your Venues" heading
+    Then I should see the "Venues" heading
 
   Scenario: New Venue button is rendered
     Then I should see a "New Venue" button

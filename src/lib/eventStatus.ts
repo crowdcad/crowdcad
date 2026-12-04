@@ -114,10 +114,23 @@ export function getEffectiveEndTime(event: Event): number | null {
  */
 export function isEventEnded(event: Event, now: number = Date.now()): boolean {
   if (event.ended) return true;
+  // A scheduled event hasn't started, whatever its day: it waits to be launched.
+  if (isEventScheduled(event)) return false;
 
   const endTime = getEventEndTime(event);
   if (endTime === null || now < endTime) return false;
 
   const lastActivity = getLastActivityTimestamp(event) ?? endTime;
   return now - lastActivity >= HOUR_MS;
+}
+
+/** Set up ahead of its day and not launched yet (src/lib/calendar.ts). */
+export function isEventScheduled(event: Pick<Event, 'status'>): boolean {
+  return event.status === 'scheduled';
+}
+
+/** Where opening an event goes: a scheduled one to its Launch page, an ended one to its summary, else dispatch. */
+export function eventPath(event: Event, now: number = Date.now()): string {
+  if (isEventScheduled(event)) return `/events/${event.id}/scheduled`;
+  return isEventEnded(event, now) ? `/events/${event.id}/summary` : `/events/${event.id}/dispatch`;
 }

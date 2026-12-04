@@ -3,9 +3,7 @@ import { Page, Locator } from '@playwright/test';
 /**
  * Page Object Model for /venues/selection.
  *
- * selection/page.tsx renders different headings for mobile and desktop:
- * - Desktop (≥768px): "Venue Selection"
- * - Mobile (<768px):  "Your Venues"
+ * The page's heading is "Venues" at every width.
  */
 export class VenueSelectionPage {
   readonly page: Page;
@@ -15,7 +13,7 @@ export class VenueSelectionPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.heading = page.getByRole('heading', { name: /Venue Selection|Your Venues/ });
+    this.heading = page.getByRole('heading', { name: 'Venues', exact: true, level: 1 });
     this.newVenueButton = page.getByRole('button', { name: 'New Venue' });
     this.venueSearchInput = page.getByPlaceholder('Search venues...');
   }

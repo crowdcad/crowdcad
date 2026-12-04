@@ -4,9 +4,9 @@ import { test } from '../fixtures';
 
 const { Then } = createBdd(test);
 
-Then('I should see the "Venue Selection" or "Your Venues" heading', async ({ page }) => {
+Then('I should see the "Venues" heading', async ({ page }) => {
   await expect(
-    page.getByRole('heading', { name: /Venue Selection|Your Venues/ })
+    page.getByRole('heading', { name: 'Venues', exact: true, level: 1 })
   ).toBeVisible();
 });
 

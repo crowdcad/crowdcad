@@ -11,6 +11,8 @@ import {
   ModalFooter,
   Button,
   Input,
+  Autocomplete,
+  AutocompleteItem,
   Select,
   SelectItem,
   Checkbox,
@@ -20,6 +22,7 @@ import { Role } from "@/app/types";
 import { useDispatchTerms } from "@/lib/dispatchVocabulary/context";
 import { LABELED_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import { findRosterPerson, type RosterPerson } from '@/lib/roster';
+import { staticSelectorButtonProps } from '@/lib/heroStatic';
 
 export type TeamMemberDraft = { name: string; cert: string; lead: boolean };
 export type TeamDraft = { name: string; members: TeamMemberDraft[] };
@@ -99,6 +102,22 @@ export default function AddTeamModal({
   const nameInputRefs = React.useRef<Record<number, HTMLInputElement | null>>({});
   const focusMemberIdRef = React.useRef<number | null>(null);
   const wasOpenRef = React.useRef(false);
+  // The member row whose roster suggestions are showing: Enter there picks a name, not a new row.
+  const suggestingRowRef = React.useRef<number | null>(null);
+
+  // Roster names for a member box: none until something is typed, then the closest few.
+  const suggestionsFor = (typed: string) => {
+    const q = typed.trim().toLowerCase();
+    if (!q) return [];
+    const starts = roster.filter((p) => p.name.toLowerCase().startsWith(q));
+    const contains = roster.filter((p) => !p.name.toLowerCase().startsWith(q) && p.name.toLowerCase().includes(q));
+    return [...starts, ...contains].filter((p) => p.name.toLowerCase() !== q).slice(0, 8);
+  };
+  const setMemberName = (id: number, name: string) => {
+    const person = findRosterPerson(roster, name);
+    const role = person?.licensure && roles.find((r) => r.name.toLowerCase() === person.licensure!.toLowerCase());
+    updateRow(id, { name, ...(role ? { cert: role.name } : {}) });
+  };
 
   const defaultCert = () => stickyCertRef.current || roles[0]?.name || "";
 
@@ -146,7 +165,7 @@ export default function AddTeamModal({
   };
 
   const handleNameKeyDown = (row: Row, idx: number) => (e: React.KeyboardEvent) => {
-    if (e.key !== "Enter") return;
+    if (e.key !== "Enter" || suggestingRowRef.current === row.id) return;
     e.preventDefault();
     const isLast = idx === rows.length - 1;
     if (isLast) {
@@ -195,14 +214,14 @@ export default function AddTeamModal({
 
   const inputClassNames = LABELED_FIELD_CLASSNAMES;
 
+  // The trigger matches the name box; the list is HeroUI's own.
   const selectClassNames = {
     trigger:
       "rounded-large px-3 hover:bg-surface-deep data-[focus=true]:outline-none",
     value: "text-surface-light",
-    popover: "bg-surface-deepest border border-surface-liner rounded-large",
-    listbox:
-      "p-1 [&_[data-hover=true]]:bg-surface-deep [&_[data-selected=true]]:bg-surface-deep",
   } as const;
+  // Name, certification, then Lead and remove close together.
+  const rowGrid = "grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem_1.75rem] items-center gap-x-2";
 
   const title = titleOverride ?? (isEdit ? t("Edit Team") : t("Add New Team"));
 
@@ -248,10 +267,10 @@ export default function AddTeamModal({
               />
 
               <div className="flex flex-col gap-2 mt-3">
-                <div className="grid grid-cols-[1fr_10rem_3.5rem_2rem] gap-2 px-1 text-xs text-surface-faint">
+                <div className={`${rowGrid} px-1 text-xs text-surface-faint`}>
                   <span>{t("Member name")}</span>
                   <span>{t("Certification")}</span>
-                  <span className="inline-flex items-center gap-1">
+                  <span className="inline-flex items-center justify-end gap-1">
                     {t("Lead")}
                     <Tooltip content="Marks this member as the team's point of contact for radio/dispatch communication." placement="top">
                       <CircleHelp className="w-3 h-3 text-surface-faint" />
@@ -261,11 +280,9 @@ export default function AddTeamModal({
                 </div>
 
                 {rows.map((row, idx) => (
-                  <div
-                    key={row.id}
-                    className="grid grid-cols-[1fr_10rem_3.5rem_2rem] gap-2 items-center"
-                  >
-                    <Input
+                  <div key={row.id} className={rowGrid}>
+                    {/* Roster names drop down once something is typed; any other name is kept as typed. */}
+                    <Autocomplete
                       ref={(el: HTMLInputElement | null) => {
                         nameInputRefs.current[row.id] = el;
                       }}
@@ -273,16 +290,32 @@ export default function AddTeamModal({
                       variant="flat"
                       size="md"
                       radius="lg"
-                      classNames={inputClassNames}
-                      value={row.name}
-                      list={roster.length ? "roster-member-names" : undefined}
-                      onValueChange={(v) => {
-                        const person = findRosterPerson(roster, v);
-                        const role = person?.licensure && roles.find((r) => r.name.toLowerCase() === person.licensure!.toLowerCase());
-                        updateRow(row.id, { name: v, ...(role ? { cert: role.name } : {}) });
+                      allowsCustomValue
+                      menuTrigger="input"
+                      inputValue={row.name}
+                      onInputChange={(v) => setMemberName(row.id, v)}
+                      onSelectionChange={(key) => {
+                        const picked = key !== null ? roster.find((p) => p.id === String(key)) : undefined;
+                        if (picked) setMemberName(row.id, picked.name);
                       }}
+                      onOpenChange={(open) => {
+                        if (open) suggestingRowRef.current = row.id;
+                        else if (suggestingRowRef.current === row.id) suggestingRowRef.current = null;
+                      }}
+                      items={suggestionsFor(row.name)}
+                      inputProps={{ classNames: inputClassNames }}
+                      selectorButtonProps={staticSelectorButtonProps}
+                      classNames={{ selectorButton: "hidden" }}
+                      isClearable={false}
+                      listboxProps={{ emptyContent: null }}
                       onKeyDown={handleNameKeyDown(row, idx)}
-                    />
+                    >
+                      {(p) => (
+                        <AutocompleteItem key={p.id} textValue={p.name} description={p.licensure || undefined}>
+                          {p.name}
+                        </AutocompleteItem>
+                      )}
+                    </Autocomplete>
 
                     <Select
                       aria-label={t("Certification")}
@@ -312,6 +345,7 @@ export default function AddTeamModal({
                       isSelected={row.lead}
                       onValueChange={(v) => updateRow(row.id, { lead: v })}
                       aria-label={t("Lead")}
+                      className="m-0 justify-self-end p-0"
                       classNames={{ wrapper: "after:bg-accent" }}
                     />
 
@@ -321,23 +355,13 @@ export default function AddTeamModal({
                       variant="light"
                       radius="full"
                       aria-label={t("Remove member")}
-                      className="text-surface-faint hover:text-status-red"
+                      className="h-7 w-7 min-w-7 text-surface-faint hover:text-status-red"
                       onPress={() => removeRow(row.id)}
                     >
                       <X className="h-4 w-4" />
                     </Button>
                   </div>
                 ))}
-
-                {roster.length > 0 && (
-                  <datalist id="roster-member-names">
-                    {roster.map((p) => (
-                      <option key={p.id} value={p.name}>
-                        {p.licensure}
-                      </option>
-                    ))}
-                  </datalist>
-                )}
 
                 <div className="flex items-center gap-3 pt-1">
                   <div className="flex-1 h-px bg-surface-liner" />

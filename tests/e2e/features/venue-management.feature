@@ -41,7 +41,7 @@ Feature: Venue management
     When I fill the venue name with "Unfinished Venue"
     And I click the "Cancel" button
     Then the URL should be "/venues/selection"
-    And I should see the "Venue Selection" or "Your Venues" heading
+    And I should see the "Venues" heading
 
   Scenario: Submitting a venue name saves it and redirects to selection
     When I create a venue with a unique name

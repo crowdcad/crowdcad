@@ -21,10 +21,11 @@ import { getVenueLocationOptions } from "@/lib/clinics";
 import { staticSelectorButtonProps } from "@/lib/heroStatic";
 import { newCall } from '@/lib/newCall';
 import PinDropModal, { firstGeoLayer } from '@/components/geo/PinDropModal';
-import { callPoint, placePoint } from '@/lib/unitDistance';
+import { byDistance, callPoint, placePoint } from '@/lib/unitDistance';
 import { distanceM, formatMeters } from '@/lib/geo/distance';
 import { getEventVenueLayers } from '@/lib/zones';
 import { MapPin } from '@/components/ui/icons';
+import { typedOverSuggestion } from '@/lib/typedOverSuggestion';
 
 type QuickCallState = {
   location: string;
@@ -35,7 +36,10 @@ type QuickCallState = {
   assignedTeam: string; // single select
   /** A point dropped on the map (PinDropModal) for a place that isn't a venue location. */
   locationPoint?: { lat: number; lng: number };
+  /** `location` is a suggestion (words for a point on the map): the first thing typed replaces it. */
+  locationSuggested?: boolean;
 };
+
 
 type Props = {
   isOpen: boolean;
@@ -71,10 +75,20 @@ export default function QuickCallModal({
   const [pinOpen, setPinOpen] = React.useState(false);
   // How far each unit is from the call being typed: its pin, else the typed location (when the venue places it).
   const callAt = callPoint({ location: quickCall.location, locationPoint: quickCall.locationPoint }, venueLayers);
-  const away = (unit: { team: string; location?: string }) => {
+  const metersAway = (unit: { location?: string }) => {
     const at = placePoint(unit.location, venueLayers);
-    return callAt && at ? ` · ${formatMeters(distanceM(callAt, at))}` : '';
+    return callAt && at ? distanceM(callAt, at) : undefined;
   };
+  const away = (unit: { team: string; location?: string }) => {
+    const m = metersAway(unit);
+    return m !== undefined ? ` · ${formatMeters(m)}` : '';
+  };
+  // Nearest to the call first (byDistance); units with no distance after them, by name.
+  const nearestFirst = <U extends { team: string; location?: string }>(units: U[]) =>
+    units
+      .map((u) => ({ u, distance: metersAway(u) }))
+      .sort((a, b) => byDistance(a, b) || a.u.team.localeCompare(b.u.team, undefined, { numeric: true }))
+      .map(({ u }) => u);
 
   // Replace the postedTeams useMemo
   const { availableTeams, inactiveTeams } = React.useMemo(() => {
@@ -86,9 +100,7 @@ export default function QuickCallModal({
         !['Resolved', 'Delivered', 'Refusal', 'NMM', 'Treat and Release', 'Rolled'].includes(c.status)
       );
       return !isAssignedToActiveCall && staff.status === 'Available';
-    }).sort((a: Staff, b: Staff) =>
-      a.team.localeCompare(b.team, undefined, { numeric: true })
-    );
+    });
     
     const inactive = allTeams.filter((staff: Staff) => {
       const isAssignedToActiveCall = event?.calls?.some((c: Call) => 
@@ -96,12 +108,11 @@ export default function QuickCallModal({
         !['Resolved', 'Delivered', 'Refusal', 'NMM', 'Treat and Release', 'Rolled'].includes(c.status)
       );
       return !isAssignedToActiveCall && ['In Clinic', 'On Break'].includes(staff.status || '');
-    }).sort((a: Staff, b: Staff) =>
-      a.team.localeCompare(b.team, undefined, { numeric: true })
-    );
+    });
     
-    return { availableTeams: available, inactiveTeams: inactive };
-  }, [event?.staff, event?.calls]);
+    return { availableTeams: nearestFirst(available), inactiveTeams: nearestFirst(inactive) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nearestFirst reads callAt and venueLayers
+  }, [event?.staff, event?.calls, callAt?.lat, callAt?.lon, venueLayers]);
 
   // Supervisors can also be dispatched to initiate a call — same
   // available/inactive split as teams, offered alongside them in the same
@@ -116,15 +127,14 @@ export default function QuickCallModal({
       );
 
     const available = allSupervisors
-      .filter((s) => !isAssignedToActiveCall(s) && s.status === 'Available')
-      .sort((a, b) => a.team.localeCompare(b.team, undefined, { numeric: true }));
+      .filter((s) => !isAssignedToActiveCall(s) && s.status === 'Available');
 
     const inactive = allSupervisors
-      .filter((s) => !isAssignedToActiveCall(s) && ['In Clinic', 'On Break'].includes(s.status || ''))
-      .sort((a, b) => a.team.localeCompare(b.team, undefined, { numeric: true }));
+      .filter((s) => !isAssignedToActiveCall(s) && ['In Clinic', 'On Break'].includes(s.status || ''));
 
-    return { availableSupervisors: available, inactiveSupervisors: inactive };
-  }, [event?.supervisor, event?.calls]);
+    return { availableSupervisors: nearestFirst(available), inactiveSupervisors: nearestFirst(inactive) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nearestFirst reads callAt and venueLayers
+  }, [event?.supervisor, event?.calls, callAt?.lat, callAt?.lon, venueLayers]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -239,12 +249,23 @@ export default function QuickCallModal({
                   variant="flat"
                   size="lg"
                   radius="lg"
-                  inputProps={{ classNames: inputClassNames }}
+                  inputProps={{
+                    classNames: quickCall.locationSuggested ? { ...inputClassNames, input: `${inputClassNames.input} !text-surface-faint italic` } : inputClassNames,
+                    title: quickCall.locationSuggested ? 'Suggested from the map: type to replace it' : undefined,
+                  }}
                   selectorButtonProps={staticSelectorButtonProps}
                   inputValue={quickCall.location}
-                  onInputChange={(v) => setQuickCall((p) => ({ ...p, location: v }))}
+                  onInputChange={(v) =>
+                    setQuickCall((p) =>
+                      p.locationSuggested
+                        ? v === p.location
+                          ? p
+                          : { ...p, location: typedOverSuggestion(p.location, v), locationSuggested: false }
+                        : { ...p, location: v }
+                    )
+                  }
                   onSelectionChange={(key) => {
-                    if (key) setQuickCall((p) => ({ ...p, location: key as string }));
+                    if (key) setQuickCall((p) => ({ ...p, location: key as string, locationSuggested: false }));
                   }}
                   allowsCustomValue
                 >
@@ -277,7 +298,11 @@ export default function QuickCallModal({
                 layers={venueLayers}
                 initial={quickCall.locationPoint}
                 onPick={(pin) =>
-                  setQuickCall((p) => ({ ...p, locationPoint: pin.point, location: p.location.trim() && p.location !== 'Unknown' ? p.location : pin.label }))
+                  setQuickCall((p) =>
+                    p.location.trim() && p.location !== 'Unknown' && !p.locationSuggested
+                      ? { ...p, locationPoint: pin.point }
+                      : { ...p, locationPoint: pin.point, location: pin.label, locationSuggested: true }
+                  )
                 }
               />
               <div className="flex gap-2">

@@ -4,7 +4,7 @@ import React, { useMemo } from 'react';
 import { Tooltip } from '@heroui/react';
 import type { Event } from '@/app/types';
 import { fleetOf, heldBy } from '@/lib/equipmentCustody';
-import { getEquipmentIconType } from '@/lib/equipmentIcon';
+import { getEquipmentIconType, sortByIconOrder } from '@/lib/equipmentIcon';
 import EquipmentTypeIcon from './equipmenttypeicon';
 
 /**
@@ -13,7 +13,7 @@ import EquipmentTypeIcon from './equipmenttypeicon';
  * the responding team carries. A tooltip names each item.
  */
 export default function HeldEquipmentIcons({ event, unit }: { event: Event; unit: string }) {
-  const held = useMemo(() => heldBy(fleetOf(event), event, unit), [event, unit]);
+  const held = useMemo(() => sortByIconOrder(heldBy(fleetOf(event), event, unit)), [event, unit]);
   if (!held.length) return null;
   return (
     <Tooltip content={held.map((eq) => eq.name).join(', ')} placement="top">

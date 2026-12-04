@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Card, CardBody, Input, Spinner, Switch } from '@heroui/react';
+import { Card, CardBody, Input, Switch } from '@heroui/react';
 import { dbService } from '@/lib/services';
 import type { Venue } from '@/app/types';
 import type { ServiceUser } from '@/lib/services';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
+import CrowdcadLoader from '@/components/ui/crowdcad-loader';
 
 export default function AdminVenuesSection({ currentUser }: { currentUser: ServiceUser }) {
   const [venues, setVenues] = useState<Venue[]>([]);
@@ -64,7 +65,7 @@ export default function AdminVenuesSection({ currentUser }: { currentUser: Servi
         />
 
         {loading ? (
-          <Spinner size="sm" classNames={{ circle1: 'border-b-accent', circle2: 'border-b-accent' }} />
+          <CrowdcadLoader className="h-6 w-6 text-accent" />
         ) : (
           <div className="space-y-2 max-h-96 overflow-y-auto pr-2">
             {filtered.map((venue) => (

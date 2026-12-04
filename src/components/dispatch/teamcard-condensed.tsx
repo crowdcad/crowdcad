@@ -45,8 +45,9 @@ export default function TeamCardCondensed(props: TeamCardProps) {
           <span className="text-sm font-semibold text-surface-light truncate">
             {staff.team}
           </span>
-          <TeamCarrying staff={staff} event={event} />
+          {/* The phone first, then what the unit carries. */}
           <TeamExtensionChips staff={staff} event={event} compact />
+          <TeamCarrying staff={staff} event={event} />
           <span className={`text-sm font-bold truncate flex items-center gap-1 min-w-0 ${model.statusTone.textClass}`}>
             <TeamStatusText status={staff.status} iconType={model.teamEquipmentIconType} />
           </span>

@@ -38,7 +38,7 @@ import { unitOptions } from '@/lib/unitDistance';
 import { getEventVenueLayers } from '@/lib/zones';
 import type { UnitTracking } from '@/lib/unitTracking';
 import AddEquipmentSubmenu from './addequipmentmenu';
-import { EQUIPMENT_RUN_STATUSES, equipmentOfUnit, fleetOf } from '@/lib/equipmentCustody';
+import { EQUIPMENT_RUN_STATUSES, equipmentOfUnit, findUnit, fleetOf } from '@/lib/equipmentCustody';
 import { dropdownMotionProps, pinCallPatch, useCallTimer, useSyncedLocationInput, CallAgeSexComplaintRow, CallNotesAndLog, cardFieldClassNames, blurOnEnter } from './trackingcardparts';
 import TrackingCardShell, { type TrackingCardAction } from './trackingcardshell';
 import PinDropModal, { firstGeoLayer } from '@/components/geo/PinDropModal';
@@ -207,7 +207,7 @@ export default function CallTrackingCard({
             // override (teamStatusMap) takes priority over the team's own
             // current status, so the pill reflects and resets exactly like
             // the real call does.
-            const currentStatus = teamStatusMap[call.id]?.[team] || event?.staff.find(s => s.team === team)?.status || 'En Route';
+            const currentStatus = teamStatusMap[call.id]?.[team] || (event && findUnit(event, team)?.status) || 'En Route';
             const teamStatusColor = getStatusColor(currentStatus);
 
             // Equipment this team is actually running — used to swap the

@@ -48,6 +48,8 @@ export async function deleteEventRecords(
     if (note) notes.push(note);
   }
   await store.deleteTree(`events/${eventId}`);
+  // Its calendar entry (src/lib/calendar.ts) goes too.
+  await store.deleteWhere('calendar', 'eventId', eventId);
 
   const detail = [how.detail, ...notes].filter(Boolean).join('; ');
   const row: AuditEntry = { t: how.now ?? Date.now(), uid: by.uid, actor: by.actor, action: how.action, eventId };

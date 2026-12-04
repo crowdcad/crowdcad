@@ -76,6 +76,7 @@ export default function PinDropModal({
                   setPlace(null);
                 }}
                 onPostClick={pickPost}
+                postsClickableWhilePlacing
                 selectedPostName={place}
                 extraPins={
                   point

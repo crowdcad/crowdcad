@@ -18,7 +18,7 @@ Given('I have a venue on the selection page', async ({ page, scenarioState }) =>
   await page.getByRole('button', { name: /^Review:/ }).click();
   await page.getByRole('button', { name: 'Create Venue' }).click();
   await page.waitForURL('/venues/selection', { timeout: NAV_TIMEOUT });
-  await expect(page.getByText(scenarioState.deletionVenueName, { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.deletionVenueName, { exact: true })).toBeVisible();
 });
 
 When('I open the venue actions menu', async ({ page, scenarioState }) => {
@@ -73,9 +73,9 @@ When('I cancel venue deletion', async ({ page, scenarioState }) => {
 });
 
 Then('the venue should no longer be visible', async ({ page, scenarioState }) => {
-  await expect(page.getByText(scenarioState.deletionVenueName, { exact: true })).not.toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.deletionVenueName, { exact: true })).not.toBeVisible({ timeout: 5_000 });
 });
 
 Then('the venue should still be visible', async ({ page, scenarioState }) => {
-  await expect(page.getByText(scenarioState.deletionVenueName, { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.deletionVenueName, { exact: true })).toBeVisible();
 });

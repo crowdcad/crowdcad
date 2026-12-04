@@ -47,8 +47,9 @@ export default function TeamCard(props: TeamCardProps) {
             <div className="text-[15px] sm:text-base font-semibold text-surface-light truncate">
               {staff.team}
             </div>
-            <TeamCarrying staff={staff} event={event} />
+            {/* The phone first, then what the unit carries. */}
             <TeamExtensionChips staff={staff} event={event} compact />
+            <TeamCarrying staff={staff} event={event} />
           </div>
         </div>
 

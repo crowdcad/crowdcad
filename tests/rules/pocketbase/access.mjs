@@ -114,6 +114,20 @@ try {
   await sees("non-admin doesn't list it", owner.token, 'roster', r1, false);
   await allowed("non-admin can't view", api(owner.token, 'GET', `/api/collections/roster/records/${r1}`), false);
   await allowed("non-admin can't add", api(owner.token, 'POST', '/api/collections/roster/records', { name: 'X' }), false);
+  const rOwn = await create('roster', { name: 'Owner One', email: 'owner@x.org' });
+  await sees('a person lists their own entry', owner.token, 'roster', rOwn, true);
+  await sees("a person doesn't list someone else's", stranger.token, 'roster', rOwn, false);
+  await allowed("a person can't edit their own entry", api(owner.token, 'PATCH', `/api/collections/roster/records/${rOwn}`, { name: 'x' }), false);
+  const notes = await create('rosterNotes', { notes: 'Admins only' });
+  await sees('admin lists notes', admin.token, 'rosterNotes', notes, true);
+  await sees("non-admin doesn't list notes", owner.token, 'rosterNotes', notes, false);
+
+  section('calendar');
+  const day = await create('calendar', { eventId: 'e1', name: 'Game', day: '2026-12-01', status: 'scheduled' });
+  await sees('anyone signed in lists it', stranger.token, 'calendar', day, true);
+  await allowed('admin adds an entry', api(admin.token, 'POST', '/api/collections/calendar/records', { name: 'Final', day: '2026-12-02' }), true);
+  await allowed("non-admin can't add", api(owner.token, 'POST', '/api/collections/calendar/records', { name: 'X' }), false);
+  await allowed("non-admin can't edit", api(owner.token, 'PATCH', `/api/collections/calendar/records/${day}`, { name: 'x' }), false);
 
   section('settings');
   await sees('signed-in account lists settings', stranger.token, 'settings', (await api(su, 'GET', '/api/collections/settings/records')).json.items[0].id, true);

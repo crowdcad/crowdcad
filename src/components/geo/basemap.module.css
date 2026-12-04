@@ -41,3 +41,13 @@
 .crosshair :global(.maplibregl-canvas-container.maplibregl-interactive:active) {
   cursor: grabbing;
 }
+/* While placing, the markers already on the map let clicks through to it, so a point can go right beside (or on)
+   one. Only what placing itself needs stays clickable (data-placing-target: closing an area on its first point). */
+.crosshair :global(.maplibregl-marker),
+.crosshair :global(.maplibregl-marker *) {
+  pointer-events: none !important;
+}
+.crosshair :global(.maplibregl-marker [data-placing-target]),
+.crosshair :global(.maplibregl-marker [data-placing-target] *) {
+  pointer-events: auto !important;
+}

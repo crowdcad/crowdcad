@@ -207,6 +207,7 @@ const CROWDCAD_FRENCH_TERMS: Record<string, string> = {
   'Data collection is locked. Go to the Event Summary for a read-only record.':
     'La collecte de données est verrouillée. Consultez le résumé de l\'événement pour un enregistrement en lecture seule.',
   'Go to Event Summary': "Consulter le résumé de l'événement",
+  'Go to Home': "Retour à l'accueil",
 };
 
 export const BUILTIN_PRESETS: Record<BuiltinPresetId, DispatchVocabularyPresetSummary> = {

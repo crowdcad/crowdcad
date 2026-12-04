@@ -48,6 +48,8 @@ export interface GeoLayerMapProps {
   /** Makes posts draggable. */
   onPostMove?: (postIdx: number, p: LatLng) => void;
   onPostClick?: (postIdx: number) => void;
+  /** Posts stay clickable while placing (crosshair), e.g. the pin drop's "tap a labeled location". */
+  postsClickableWhilePlacing?: boolean;
   /** A zone being drawn (AreaVertex points; `onClose` completes it, `onSelect` selects a point), or completed and awaiting a name. */
   draftZone?: { coords: LatLng[]; color: string; closed?: boolean; onClose?: () => void; selected?: number | null; onSelect?: (index: number) => void } | null;
   /** More pins (team and equipment markers on the dispatch map). */
@@ -73,6 +75,7 @@ export default function GeoLayerMap({
   onMapClick,
   onPostMove,
   onPostClick,
+  postsClickableWhilePlacing = false,
   draftZone,
   extraPins,
   selectedPostName,
@@ -130,6 +133,7 @@ export default function GeoLayerMap({
           <button
             type="button"
             className="flex flex-col items-center"
+            data-placing-target={postsClickableWhilePlacing ? '' : undefined}
             onClick={(e) => {
               e.stopPropagation();
               onPostClick?.(idx);

@@ -4,11 +4,11 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
+import { CrowdcadIcon } from '@/components/brand/brandlogo';
 import LoginModal from '@/components/modals/auth/loginmodal';
 import { useAuth } from '@/hooks/useauth';
 import { Button } from '@heroui/react';
 import { Github, ExternalLink } from '@/components/ui/icons';
-import { CrowdcadIcon } from '@/components/brand/brandlogo';
 
 function AuthQueryEffects({
   onOpen,
@@ -41,6 +41,7 @@ export default function LandingPage() {
 
   return (
     <main className="h-[calc(100dvh-3.5rem)] w-full max-w-full overflow-hidden relative flex flex-col text-surface-light bg-surface-deepest">
+
       {/* ===== MAIN CONTENT ===== */}
       <div className="relative z-10 flex flex-col items-center justify-center flex-1 px-6 gap-10">
         {/* Title */}

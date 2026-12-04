@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Event } from '@/app/types';
-import { cleanRosterFields, findRosterPerson, memberName, staffedNames, staffedUpdates, type RosterPerson } from './roster';
+import { cleanRosterFields, findRosterPerson, memberName, rosterUpdateFields, staffedNames, staffedUpdates, type RosterPerson } from './roster';
 
 const roster: RosterPerson[] = [
   { id: 'a', name: 'Jane Doe', eventsStaffed: 2, staffedEventIds: ['e0'] },
@@ -31,5 +31,19 @@ describe('roster', () => {
 
   it('trims fields and drops empty ones', () => {
     expect(cleanRosterFields({ name: '  Jane   Doe ', licensure: ' EMT ', email: '', eventsStaffed: -3 })).toEqual({ name: 'Jane Doe', licensure: 'EMT', eventsStaffed: 0 });
+  });
+});
+
+describe('rosterUpdateFields', () => {
+  it('writes a cleared optional field as empty, so an edit can remove it', () => {
+    expect(rosterUpdateFields({ name: 'Jane', notes: '   ', licensure: 'EMT' })).toEqual({
+      name: 'Jane',
+      licensure: 'EMT',
+      region: '',
+      email: '',
+      phone: '',
+      notes: '',
+      eventsStaffed: 0,
+    });
   });
 });

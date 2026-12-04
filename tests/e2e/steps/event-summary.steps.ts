@@ -23,7 +23,7 @@ Given('I have ended an event and am on the summary page', async ({ page }) => {
   await page.waitForURL('/venues/selection', { timeout: NAV_TIMEOUT });
 
   // 2. Select venue and start event
-  await page.getByText(venueName, { exact: true }).click();
+  await page.getByRole('region', { name: 'Venue list' }).getByText(venueName, { exact: true }).click();
   await page.getByRole('button', { name: 'Start New Event' }).click();
   await page.waitForURL(/\/events\/.*\/create/, { timeout: 10_000 });
 

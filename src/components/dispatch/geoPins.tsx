@@ -3,6 +3,7 @@
 import type { Equipment, Layer, Post, Vehicle } from '@/app/types';
 import { postLatLng } from '@/lib/geo/positions';
 import type { GeoPin } from '@/components/geo/BasemapView';
+import { findPlacedPost } from '@/lib/mapLayout';
 import { AT_PIN, layoutMarkers, type MarkerContext, type PlacedMarker } from '@/components/modals/event/venuemapmodal';
 
 /**
@@ -32,7 +33,7 @@ export function geoPlacement(placed: ReturnType<typeof placedPosts>): Pick<Marke
     canShow: () => true,
     place: (anchor) => {
       if (anchor.kind === 'point') return { at: AT_PIN, lat: anchor.lat, lng: anchor.lon };
-      const p = placed.get(anchor.post);
+      const p = placed.get(anchor.post) ?? findPlacedPost([...placed.values()].map((v) => ({ ...v, name: v.post.name, isClinic: v.post.isClinic })), anchor.post);
       return p ? { at: AT_PIN, lat: p.at.lat, lng: p.at.lng } : null;
     },
     headingOnScreen: (_lat, _lon, heading) => heading,

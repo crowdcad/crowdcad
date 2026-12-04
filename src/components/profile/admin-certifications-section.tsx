@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Card, CardBody, Chip, Input, Spinner } from '@heroui/react';
+import { Button, Card, CardBody, Chip, Input } from '@heroui/react';
 import { useCertifications } from '@/hooks/useCertifications';
 import { DEFAULT_CERTIFICATIONS } from '@/lib/certificationsService';
 import { PROFILE_ACTION_BUTTON } from './buttonStyles';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
+import CrowdcadLoader from '@/components/ui/crowdcad-loader';
 
 export default function AdminCertificationsSection() {
   const { certifications, loading, save } = useCertifications();
@@ -56,7 +57,7 @@ export default function AdminCertificationsSection() {
         </p>
 
         {loading ? (
-          <Spinner size="sm" classNames={{ circle1: 'border-b-accent', circle2: 'border-b-accent' }} />
+          <CrowdcadLoader className="h-6 w-6 text-accent" />
         ) : (
           <div className="flex flex-wrap gap-2 mb-4">
             {certifications.map((cert) => (
