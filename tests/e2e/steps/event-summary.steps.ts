@@ -37,7 +37,7 @@ Given('I have ended an event and am on the summary page', async ({ page }) => {
   // 4. Add a team
   await page.getByRole('button', { name: 'Add Team or Supervisor' }).first().click();
   await page.getByRole('menuitem', { name: 'Add Team' }).click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', { name: 'Add New Team' });
   await dialog.getByLabel('Team name').fill('SummaryTeam');
   await dialog.getByLabel('Member name').fill('Test User');
   await dialog.locator('[aria-label="Certification"]').click();
@@ -69,8 +69,9 @@ Given('I have ended an event and am on the summary page', async ({ page }) => {
 
   // 7. Open the event summary modal and navigate to the full summary page
   await page.getByRole('button', { name: 'Event Summary' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.getByRole('dialog').getByRole('button', { name: 'View Full Summary' }).click();
+  const summary = page.getByRole('dialog', { name: 'Event Summary' });
+  await expect(summary).toBeVisible();
+  await summary.getByRole('button', { name: 'View Full Summary' }).click();
   await page.waitForURL(/\/events\/.*\/summary/, { timeout: NAV_TIMEOUT });
 });
 
@@ -109,4 +110,45 @@ Then('clicking {string} should trigger a CSV download', async ({ page }, buttonN
     page.getByRole('button', { name: buttonName }).click(),
   ]);
   expect(download.suggestedFilename()).toContain('_Summary.csv');
+});
+
+// Attendance and chief complaint categories (src/lib/complaintCategories.ts).
+When('I enter an attendance of {string}', async ({ page }, value: string) => {
+  const input = page.getByTestId('attendance-input');
+  await input.fill(value);
+  await input.press('Enter');
+});
+
+Then('calls per 1,000 attendees should show {string}', async ({ page }, value: string) => {
+  await expect(page.getByTestId('calls-per-thousand')).toHaveText(value);
+});
+
+Then('after a reload calls per 1,000 attendees should show {string}', async ({ page }, value: string) => {
+  await page.reload();
+  await expect(page.getByTestId('calls-per-thousand')).toHaveText(value, { timeout: 15_000 });
+});
+
+When('I open the chief complaint review', async ({ page }) => {
+  await page.getByTestId('complaint-review-toggle').click();
+  await expect(page.getByTestId('complaint-review')).toBeVisible();
+});
+
+When('I set the category of {string} to {string}', async ({ page }, complaint: string, category: string) => {
+  await page.getByLabel(`Category for ${complaint}`).selectOption({ label: category });
+});
+
+const expectSet = async (page: import('@playwright/test').Page, complaint: string, category: string) => {
+  const select = page.getByLabel(`Category for ${complaint}`);
+  await expect(select.locator('option:checked')).toHaveText(category, { timeout: 15_000 });
+  await expect(page.getByTestId('complaint-review').getByText('Set · undo')).toBeVisible();
+};
+
+Then('the review should show {string} as set to {string}', async ({ page }, complaint: string, category: string) => {
+  await expectSet(page, complaint, category);
+});
+
+Then('after a reload the review should show {string} as set to {string}', async ({ page }, complaint: string, category: string) => {
+  await page.reload();
+  await page.getByTestId('complaint-review-toggle').click();
+  await expectSet(page, complaint, category);
 });

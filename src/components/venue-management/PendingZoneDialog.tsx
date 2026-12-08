@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, Input } from '@heroui/react';
+import { Button, Checkbox, Input } from '@heroui/react';
 import { ZONE_COLOR_PALETTE } from '@/lib/zoneColors';
 import DispatchZoneCheckbox from './DispatchZoneCheckbox';
 
@@ -13,6 +13,10 @@ interface PendingZoneDialogProps {
   setZoneIsDispatchZoneInput: (value: boolean) => void;
   onConfirm: () => void;
   onCancel: () => void;
+  /** "Keep out of other zones": shown when the layer has other zones (src/lib/zoneClip.ts). */
+  noOverlap?: { on: boolean; set: (on: boolean) => void };
+  /** Why the last Confirm was refused (e.g. the shape lies inside other zones). */
+  error?: string | null;
 }
 
 export default function PendingZoneDialog({
@@ -25,6 +29,8 @@ export default function PendingZoneDialog({
   setZoneIsDispatchZoneInput,
   onConfirm,
   onCancel,
+  noOverlap,
+  error,
 }: PendingZoneDialogProps) {
   // An area needs a name: Confirm without one flags the field instead of adding (or dropping) the area.
   const [nameMissing, setNameMissing] = useState(false);
@@ -92,6 +98,13 @@ export default function PendingZoneDialog({
         ))}
       </div>
       <DispatchZoneCheckbox isSelected={zoneIsDispatchZoneInput} onValueChange={setZoneIsDispatchZoneInput} />
+      {noOverlap && (
+        // The new area's outline goes around the others instead of covering them.
+        <Checkbox isSelected={noOverlap.on} onValueChange={noOverlap.set} size="sm" classNames={{ label: 'text-surface-light text-xs' }} data-testid="zone-no-overlap">
+          Keep out of other areas
+        </Checkbox>
+      )}
+      {error && <p className="mt-1 text-[11px] text-status-red">{error}</p>}
       <div className="flex gap-2 mt-2">
         <Button size="sm" radius="full" variant="flat" onPress={onCancel} className="flex-1">
           Cancel

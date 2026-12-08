@@ -45,6 +45,7 @@ import { saveCalendarEntry } from '@/lib/calendar';
 import { venueStandardPosts } from '@/lib/standardPosts';
 
 import { withMember } from '@/extensions';
+import { useMapFocus } from '@/hooks/useMapFocus';
 
 // Helper to get post name regardless of type
 const getPostName = (post: Post): string => {
@@ -128,6 +129,9 @@ export default function EventCreation() {
   // saves them itself for an existing event).
   const [pendingByExtension, setPendingByExtension] = useState<Record<string, unknown>>({});
 
+  // Rows in the Locations and Equipment lists point their item out on the map, as the dispatch map does.
+  const postFocus = useMapFocus();
+  const equipmentFocus = useMapFocus();
   // Pan/zoom for the map panel (VenueMapWithPosts), with the dispatch map modal's limits.
   const { scale, position, isPanning, handleWheel, handleMouseDown, handleMouseMove, handleMouseUp, zoomIn, zoomOut, resetZoom } = useZoomPan({
     minScale: 0.5,
@@ -520,6 +524,7 @@ export default function EventCreation() {
         allPosts={allPosts}
         getPostName={getPostName}
         vehicleNames={eventVehicles(eventData).map((v) => v.name)}
+        rowFocus={equipmentFocus}
       />
     </div>
   );
@@ -553,6 +558,7 @@ export default function EventCreation() {
           lastSelectedPostIndex={lastSelectedPostIndex}
           setLastSelectedPostIndex={setLastSelectedPostIndex}
           selectClassNames={selectClassNames}
+          rowFocus={postFocus}
         />
         <PostingScheduleSection
           postsEnabled={postsEnabled}
@@ -731,7 +737,8 @@ export default function EventCreation() {
             <GeoLayerMap
               className="absolute inset-0"
               layer={currentVenueLayer}
-              extraPins={geoEquipmentPins(currentVenueLayer, (eventData.eventEquipment || []).map((e) => ({ ...e, location: e.defaultLocation })), eventVehicles(eventData))}
+              extraPins={geoEquipmentPins(currentVenueLayer, (eventData.eventEquipment || []).map((e) => ({ ...e, location: e.defaultLocation })), eventVehicles(eventData), equipmentFocus.name)}
+              selectedPostName={postFocus.name}
             />
           </div>
           ) : (
@@ -743,6 +750,8 @@ export default function EventCreation() {
               equipment={(eventData.eventEquipment || []).map((e) => ({ ...e, location: e.defaultLocation }))}
               vehicles={eventVehicles(eventData)}
               teamTimers={{}}
+              selectedPostName={postFocus.name}
+              selectedEquipmentName={equipmentFocus.name}
               calls={eventData.calls || []}
               clinics={eventData.clinics || []}
               scale={scale}
@@ -874,6 +883,7 @@ export default function EventCreation() {
         memberCert={samCert}
         setMemberCert={setSamCert}
         roles={certifications.map(name => ({ name, fullName: name }))}
+        roster={roster}
       />
 
       <BulkImportModal

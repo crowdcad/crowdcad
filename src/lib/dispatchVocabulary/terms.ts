@@ -46,6 +46,8 @@ const LABEL_OVERRIDES: Record<string, string> = {
   'Rolled from Scene': 'Transferred to',
   Transported: 'Transferred to',
   'Pending Transport': 'Pending',
+  'On Break': 'Unavailable',
+  'On Break/Clinic': 'Unavailable/Clinic',
 };
 
 export const DISPATCH_TERMS: DispatchTerm[] = [
@@ -240,6 +242,9 @@ export const DISPATCH_TERMS: DispatchTerm[] = [
     'Data collection is locked. Go to the Event Summary for a read-only record.',
     'Go to Event Summary',
     'Go to Home',
+    'Its end time passed an hour ago with nothing logged since. Resume it if it is still running.',
+    'Resume event',
+    "This event has ended. That change wasn't saved.",
     'Log',
     'Undo',
     'Zone',

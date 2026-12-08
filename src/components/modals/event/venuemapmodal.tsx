@@ -27,6 +27,7 @@ import {
 } from '@/components/geo/mapSymbol';
 import { equipmentLayout, findPlacedPost, unitGroups, type MapAnchor } from '@/lib/mapLayout';
 import { vehicleOfUnit } from '@/lib/vehicles';
+import { useDispatchTerms } from '@/lib/dispatchVocabulary/context';
 
 function StatusTimer({ since }: { since: number }) {
   const [elapsed, setElapsed] = React.useState(0);
@@ -98,7 +99,7 @@ export const SLOTS = {
 const plus = (a: Offset, b: Offset): Offset => ({ dx: a.dx + b.dx, dy: a.dy + b.dy });
 
 /** How much a marker grows on hover, about the spot it marks (a post's tip, anything else's center). */
-const MARKER_ENLARGE = 1.3;
+export const MARKER_ENLARGE = 1.3;
 
 const MARKER_BUTTON =
   'rounded-full bg-surface-deepest/95 px-3 py-1 text-xs font-semibold text-surface-light shadow-lg hover:bg-surface-deep disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-surface-deepest/95';
@@ -171,8 +172,9 @@ function MarkerBox({ at, scale, offset = AT_ANCHOR, grow, z, boxRef, onHover, on
       }}
       onPointerEnter={onHover ? () => onHover(true) : undefined}
       // A press on a marker can start a map pan, which takes the pointer away mid-click: keep the hover through it,
-      // so clicking doesn't shrink and regrow the marker.
-      onPointerLeave={onHover ? (e) => e.buttons === 0 && onHover(false) : undefined}
+      // so clicking doesn't shrink and regrow the marker. A finger "leaves" as it lifts: on touch a tap shows the
+      // marker's card until the next tap elsewhere (useCloseOnOutsidePointer), so a phone can find out what it is.
+      onPointerLeave={onHover ? (e) => e.buttons === 0 && e.pointerType !== 'touch' && onHover(false) : undefined}
       onClick={
         onClick
           ? (e) => {
@@ -193,7 +195,7 @@ function MarkerBox({ at, scale, offset = AT_ANCHOR, grow, z, boxRef, onHover, on
  * zooms. `grown` undoes the marker's hover enlarge so the card stays its
  * normal size.
  */
-function MarkerCard({ children, grown = true }: { children: React.ReactNode; grown?: boolean }) {
+export function MarkerCard({ children, grown = true }: { children: React.ReactNode; grown?: boolean }) {
   return (
     <div
       className="pointer-events-none absolute whitespace-nowrap rounded-md bg-surface-deepest/95 px-2 py-1 text-xs text-surface-light shadow-lg"
@@ -204,7 +206,7 @@ function MarkerCard({ children, grown = true }: { children: React.ReactNode; gro
   );
 }
 
-function MarkerCardTitle({ children }: { children: React.ReactNode }) {
+export function MarkerCardTitle({ children }: { children: React.ReactNode }) {
   return <div style={{ fontWeight: 'bold', fontSize: '15px', marginBottom: 4 }}>{children}</div>;
 }
 
@@ -272,7 +274,13 @@ export function PostMarker({ post, at, scale, isSelected, onAddCall, onSelect }:
           </button>
         </AboveSymbol>
       )}
-      {m.hovered && <MarkerCard>{post.name}</MarkerCard>}
+      {m.hovered && (
+        <MarkerCard>
+          <MarkerCardTitle>{post.name}</MarkerCardTitle>
+          {/* What kind of place it is: the flag and the briefcase pin aren't obvious at a glance. */}
+          {kind === 'clinic' ? 'Clinic' : glyph === 'briefcase' ? 'Treatment location' : 'Post'}
+        </MarkerCard>
+      )}
     </MarkerBox>
   );
 }
@@ -446,12 +454,16 @@ function CarriedFan({ items, selectedName, onOpen }: { items: Equipment[]; selec
 
 function CarriedItem({ item, offset, searched, onOpen }: { item: Equipment; offset: Offset; searched: boolean; onOpen?: (equipmentName: string) => void }) {
   const [hovered, setHovered] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useCloseOnOutsidePointer(ref, hovered, setHovered);
   return (
     <div
+      ref={ref}
       data-testid={`carried-equipment-${item.name}`}
       style={{ position: 'absolute', left: offset.dx, top: offset.dy, width: SYMBOL_BOX, height: SYMBOL_BOX, pointerEvents: 'none', cursor: onOpen ? 'pointer' : 'default', zIndex: hovered ? 3 : 1 }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerEnter={() => setHovered(true)}
+      // On touch the card stays after the tap, until a tap elsewhere.
+      onPointerLeave={(e) => e.pointerType !== 'touch' && setHovered(false)}
       onClick={(e) => {
         e.stopPropagation();
         onOpen?.(item.name);
@@ -655,6 +667,7 @@ interface StackMember {
  * clicking the spot or anywhere else closes it.
  */
 function StackMarker({ at, scale, offset = AT_ANCHOR, symbol, members, z }: { at: MarkerAt; scale: number; offset?: Offset; symbol: MapSymbolProps; members: StackMember[]; z: number }) {
+  const { t } = useDispatchTerms();
   const [hovered, setHovered] = useState(false);
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -694,7 +707,7 @@ function StackMarker({ at, scale, offset = AT_ANCHOR, symbol, members, z }: { at
               <MarkerCardTitle>{members.length} here</MarkerCardTitle>
               {members.map((mb) => (
                 <div key={mb.key}>
-                  {mb.name} · {mb.status}
+                  {mb.name} · {t(mb.status)}
                 </div>
               ))}
             </MarkerCard>
@@ -1227,6 +1240,7 @@ export function VenueMapWithPosts({
       <div
         ref={imgContainerRef}
         className={`relative overflow-hidden h-full w-full ${imageRadiusClassName}`}
+        data-map-surface
         onWheel={onWheel}
         style={{
           cursor: isPanning ? 'grabbing' : 'grab',

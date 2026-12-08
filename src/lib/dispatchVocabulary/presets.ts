@@ -208,6 +208,10 @@ const CROWDCAD_FRENCH_TERMS: Record<string, string> = {
     'La collecte de données est verrouillée. Consultez le résumé de l\'événement pour un enregistrement en lecture seule.',
   'Go to Event Summary': "Consulter le résumé de l'événement",
   'Go to Home': "Retour à l'accueil",
+  'Its end time passed an hour ago with nothing logged since. Resume it if it is still running.':
+    "Son heure de fin est passée depuis une heure sans aucune entrée. Reprenez-le s'il est toujours en cours.",
+  'Resume event': "Reprendre l'événement",
+  "This event has ended. That change wasn't saved.": "Cet événement est terminé. Cette modification n'a pas été enregistrée.",
 };
 
 export const BUILTIN_PRESETS: Record<BuiltinPresetId, DispatchVocabularyPresetSummary> = {

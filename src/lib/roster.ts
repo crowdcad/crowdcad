@@ -63,6 +63,15 @@ export function findRosterPerson(roster: RosterPerson[], name: string): RosterPe
   return hits.length === 1 ? hits[0] : undefined;
 }
 
+/** Roster names for a name box: none until something is typed, then the closest few (starting with it first). */
+export function rosterSuggestions(roster: RosterPerson[], typed: string, limit = 8): RosterPerson[] {
+  const q = norm(typed);
+  if (!q) return [];
+  const starts = roster.filter((p) => norm(p.name).startsWith(q));
+  const contains = roster.filter((p) => !norm(p.name).startsWith(q) && norm(p.name).includes(q));
+  return [...starts, ...contains].filter((p) => norm(p.name) !== q).slice(0, limit);
+}
+
 /** The count updates for people on this event who haven't been counted for it yet. */
 export function staffedUpdates(roster: RosterPerson[], eventId: string, names: string[]): { id: string; eventsStaffed: number; staffedEventIds: string[] }[] {
   const out: { id: string; eventsStaffed: number; staffedEventIds: string[] }[] = [];

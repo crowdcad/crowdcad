@@ -1,7 +1,7 @@
 // components/modals/ClinicWalkupModal.tsx
 "use client";
 import { MODAL_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
-import FormModal from '@/components/modals/formmodal';
+import FormModal from '@/components/ui/overlay/FormPanel';
 
 import * as React from "react";
 import {

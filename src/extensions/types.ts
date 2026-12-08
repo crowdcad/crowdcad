@@ -14,7 +14,7 @@
  * AppEvents instead of adding a member.
  */
 import type { ComponentType, ReactNode } from 'react';
-import type { Call, Event, Layer, PostPoint, Staff } from '@/app/types';
+import type { Call, Event, Layer, PostPoint, Staff, Venue } from '@/app/types';
 import type { TransactionContext as Tx } from '@/lib/services/types';
 import type { MapOverlay } from '@/components/modals/event/venuemapmodal';
 import type { HeatPoint } from '@/components/geo/BasemapView';
@@ -144,6 +144,8 @@ export interface DispatchContribution {
   toolbar?: ReactNode;
   /** Modals and other always-mounted UI. */
   mounted?: ReactNode;
+  /** A compact item in the app navbar while the page is open, before its end buttons (one line; icon only on phones). */
+  navbar?: ReactNode;
   /** Map additions (underlay, toolbar, side panel). */
   mapOverlay?: MapOverlay;
   /** Work that runs while the page is open, rendering nothing (e.g. a tracking agent). */
@@ -243,6 +245,14 @@ export interface CrowdcadExtension {
   /** Called on every render of the summary page. `sectionClassName` lays a section out like the built-in ones. */
   useSummary?: (eventId: string, event: Event | null, ui: { sectionClassName: string; formatTimestamp: (t: number) => string }) => SummaryContribution;
   /** Event creation: extra settings on the basics step, and what to save once the event exists. */
+  /**
+   * Venue setup: settings shown on its first step, and whole steps of the pack's own (shown before Review). Both
+   * are saved with the venue; a step's own fields are listed in `fields` so they load and save with it.
+   */
+  venueCreate?: {
+    Settings?: ComponentType<VenueSettingsProps>;
+    steps?: VenueSetupStep[];
+  };
   eventCreate?: {
     Settings?: ComponentType<{
       /** null while the event doesn't exist yet. */
@@ -282,4 +292,22 @@ export interface CrowdcadExtension {
     /** Steps that point into the TrackingPanel (checked by the module tests like any module's steps). */
     panelSteps?: TrainingStep[];
   };
+}
+
+/** What a pack's venue setup settings or step get: the venue being set up, a way to change it, and its map layers. */
+export interface VenueSettingsProps {
+  venue: Partial<Venue> & Record<string, unknown>;
+  setVenue: (update: (prev: Partial<Venue> & Record<string, unknown>) => Record<string, unknown>) => void;
+  layers: Layer[];
+}
+
+/** A step a pack adds to venue setup, before Review. */
+export interface VenueSetupStep {
+  id: string;
+  label: string;
+  Step: ComponentType<VenueSettingsProps>;
+  /** Venue fields this step owns (besides the venue's own, such as defaultHospitals): loaded and saved with the venue. */
+  fields?: string[];
+  /** Its column on the Review step. */
+  review?: (venue: Partial<Venue> & Record<string, unknown>) => { label: string; value: string }[];
 }

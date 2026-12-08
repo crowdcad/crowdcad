@@ -132,3 +132,20 @@ export function isCallResolved(call: Call): boolean {
   return RESOLVED_CALL_STATUSES.includes(call.status);
 }
 
+
+/**
+ * Whether another location on the venue (any layer, clinic or not) already has this name, ignoring case and spaces
+ * at the ends. Teams are dispatched to locations by name, so two with one name can't be told apart.
+ */
+export function hasDuplicateLocationName(
+  name: string,
+  allPosts: { post: Post; layerIdx: number; postIdx: number }[],
+  exclude?: { layerIdx: number; postIdx: number }
+): boolean {
+  const trimmed = name.trim().toLowerCase();
+  if (!trimmed) return false;
+  return allPosts.some(({ post, layerIdx, postIdx }) => {
+    if (exclude && layerIdx === exclude.layerIdx && postIdx === exclude.postIdx) return false;
+    return (typeof post === 'string' ? post : post.name).trim().toLowerCase() === trimmed;
+  });
+}

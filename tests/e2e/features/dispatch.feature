@@ -31,6 +31,16 @@ Feature: Dispatch board
     And I search the Log view for "alpha created"
     Then the Log view should show "created" from "Alpha"
 
+  Scenario: A call logged with no connection shows at once and is saved once the connection is back
+    When the browser goes offline
+    And I open the quick call modal
+    And I log a call with location "Offline Gate" and complaint "Dizzy"
+    Then the call should appear in the call list
+    And the offline bar should say "No connection"
+    When the browser goes back online
+    Then the offline bar should go away
+    And after a reload the call should still be in the call list
+
   Scenario: A call without a team assigned shows Pending status
     When I open the quick call modal
     And I log a call with location "Parking Lot" and complaint "Laceration"

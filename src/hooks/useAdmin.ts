@@ -1,11 +1,11 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from './useauth';
 import { dbService } from '@/lib/services';
 import type { UserDoc } from '@/lib/userDoc';
 
-// The last answer for each user, so a navbar mounted on the next page (or after a reload) starts from it instead
-// of "not admin" until the subscription answers: admin-only links don't blink out. `loading` still waits for the
+// The last answer for each user, so after a reload the navbar starts from it instead of "not admin" until the
+// subscription answers: admin-only links don't blink out. `loading` still waits for the
 // real answer, and access itself is decided by the database rules, never by this.
 const CACHE_KEY = 'ccad-is-admin';
 const lastKnown = new Map<string, boolean>();
@@ -28,47 +28,61 @@ function remember(uid: string, isAdmin: boolean) {
   }
 }
 
-export function useAdmin() {
+type AdminState = { uid: string | null; isAdmin: boolean; loading: boolean };
+
+// One subscription to the signed-in user's doc for the whole tab, shared by every useAdmin(): a page you navigate
+// to already has the answer. It is a live subscription rather than a one-time get(): right after sign-in the ID
+// token Firestore uses may not have propagated yet, so the first read can fail with permission-denied even though
+// the user really is signed in; the SDK retries a subscription on its own. If it errors anyway, the next page that
+// mounts useAdmin() subscribes again.
+let state: AdminState = { uid: null, isAdmin: false, loading: true };
+let unsubscribe: (() => void) | null = null;
+const listeners = new Set<() => void>();
+
+function emit(next: AdminState) {
+  state = next;
+  listeners.forEach((l) => l());
+}
+
+function follow(uid: string | null) {
+  if (uid === state.uid && (unsubscribe || !uid)) return;
+  unsubscribe?.();
+  unsubscribe = null;
+  if (!uid) return emit({ uid: null, isAdmin: false, loading: false });
+  if (uid !== state.uid) emit({ uid, isAdmin: cachedIsAdmin(uid), loading: true });
+  unsubscribe = dbService.subscribeToDocument<UserDoc>(
+    'users',
+    uid,
+    (snap) => {
+      const isAdmin = Boolean(snap.exists && snap.data?.isAdmin);
+      remember(uid, isAdmin);
+      emit({ uid, isAdmin, loading: false });
+    },
+    () => {
+      unsubscribe = null;
+      emit({ uid, isAdmin: false, loading: false });
+    },
+  );
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useAdmin(): { isAdmin: boolean; loading: boolean } {
   const { user, ready } = useAuth();
-  const [isAdmin, setIsAdmin] = useState(() => cachedIsAdmin(user?.uid));
-  const [loading, setLoading] = useState(true);
-
+  const uid = user?.uid ?? null;
+  const s = useSyncExternalStore(subscribe, () => state, () => state);
   useEffect(() => {
-    if (!ready) return;
-    if (!user) {
-      setIsAdmin(false);
-      setLoading(false);
-      return;
-    }
+    if (ready) follow(uid);
+  }, [ready, uid]);
 
-    setLoading(true);
-    setIsAdmin(cachedIsAdmin(user.uid));
-    // A live subscription rather than a one-time get(): right after sign-in
-    // there's a window where the ID token Firestore uses hasn't finished
-    // propagating yet, so the very first read can fail with
-    // permission-denied even though the user really is signed in. A
-    // one-time fetch has no way to recover from that (it resolves to "not
-    // admin" and just stays that way until something re-triggers the
-    // effect, e.g. a full page reload) — a subscription keeps the
-    // connection open and the SDK retries automatically, so it corrects
-    // itself within the same page load once the token is ready.
-    const unsubscribe = dbService.subscribeToDocument<UserDoc>(
-      'users',
-      user.uid,
-      (snap) => {
-        const admin = Boolean(snap.exists && snap.data?.isAdmin);
-        remember(user.uid, admin);
-        setIsAdmin(admin);
-        setLoading(false);
-      },
-      () => {
-        setIsAdmin(false);
-        setLoading(false);
-      }
-    );
-
-    return unsubscribe;
-  }, [user, ready]);
-
-  return { isAdmin, loading };
+  if (!ready) return { isAdmin: cachedIsAdmin(user?.uid), loading: true };
+  if (!uid) return { isAdmin: false, loading: false };
+  // Until the shared subscription has switched to this user, start from their last known answer.
+  if (s.uid !== uid) return { isAdmin: cachedIsAdmin(uid), loading: true };
+  return { isAdmin: s.isAdmin, loading: s.loading };
 }

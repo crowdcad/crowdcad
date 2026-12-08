@@ -38,7 +38,7 @@ const orientation: TrainingModule = {
       id: 'availability',
       section: 'Read the board',
       title: 'Look at the availability bar',
-      body: "This bar counts teams that are **Available**, **On Break or in the Clinic**, and **On Calls**. It turns red when a pre-designated percentage of teams are on calls.",
+      body: "This bar counts teams that are **Available**, **Unavailable or in the Clinic**, and **On Calls**. It turns red when a pre-designated percentage of teams are on calls.",
       anchor: 'availability-surge-strip',
       placement: 'right',
       estSec: 20,

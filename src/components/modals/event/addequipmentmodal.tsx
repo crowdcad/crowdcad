@@ -3,13 +3,17 @@
 
 import * as React from "react";
 import {
-  Modal, ModalContent, ModalHeader, ModalBody, ModalFooter,
-  Button, Input, Autocomplete, AutocompleteItem, Tooltip,
-} from "@heroui/react";
+  Button,
+  Input,
+  Autocomplete,
+  AutocompleteItem,
+  Tooltip,
+} from '@heroui/react';
 import { CircleHelp } from "@/components/ui/icons";
 import { useDispatchTerms } from "@/lib/dispatchVocabulary/context";
 import { staticSelectorButtonProps } from "@/lib/heroStatic";
 import { LABELED_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
+import DropPanel, { PanelBody, PanelFooter, PanelHeader } from '@/components/ui/overlay/DropPanel';
 
 type Props = {
   isOpen: boolean;
@@ -60,28 +64,14 @@ export default function AddEquipmentModal({ isOpen, onClose, onSubmit, locations
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenChange={(open) => { if (!open) onClose(); }}
-      placement="top-center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      classNames={{
-        base: "rounded-lg bg-surface-deepest text-surface-light mt-20",
-        header: "pb-0",
-        body: "py-4",
-        footer: "pt-0",
-      }}
-    >
-      <ModalContent>
+    <DropPanel isOpen={isOpen} onClose={onClose} width="lg">
         {(close) => (
           <>
-            <ModalHeader className="text-2xl font-bold text-surface">
+            <PanelHeader>
               {t(`Add ${noun}`)}
-            </ModalHeader>
+            </PanelHeader>
 
-            <ModalBody className="space-y-3">
+            <PanelBody className="space-y-3">
               <Input
                 label={
                   <span className="inline-flex items-center gap-1">
@@ -124,9 +114,9 @@ export default function AddEquipmentModal({ isOpen, onClose, onSubmit, locations
                   <AutocompleteItem key={loc}>{t(loc)}</AutocompleteItem>
                 ))}
               </Autocomplete>
-            </ModalBody>
+            </PanelBody>
 
-            <ModalFooter className="flex justify-end gap-2">
+            <PanelFooter className="flex justify-end gap-2">
               <Button
                 onPress={() => { close(); onClose(); }}
                 className="px-4 py-2 hover:bg-status-red/10 border border-status-red text-status-red"
@@ -143,10 +133,9 @@ export default function AddEquipmentModal({ isOpen, onClose, onSubmit, locations
               >
                 {t(`Add ${noun}`)}
               </Button>
-            </ModalFooter>
+            </PanelFooter>
           </>
         )}
-      </ModalContent>
-    </Modal>
+    </DropPanel>
   );
 }

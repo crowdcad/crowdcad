@@ -68,7 +68,9 @@ export default function TrainingCard({
 
   const position =
     layout === 'floating'
-      ? 'fixed bottom-4 right-4 w-[min(380px,calc(100vw-2rem))]'
+      ? // While a sheet is open at the right (adding a call, the schedule), the card moves to the left corner,
+        // clear of the sheet's buttons.
+        'fixed bottom-4 right-4 w-[min(380px,calc(100vw-2rem))] [body:has([data-sheet])_&]:left-4 [body:has([data-sheet])_&]:right-auto'
       : layout === 'top'
         ? 'relative w-full shrink-0 max-h-[40dvh] overflow-y-auto !rounded-none border-x-0'
         : 'relative w-[min(380px,100%)]';

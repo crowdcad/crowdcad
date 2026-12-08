@@ -1,4 +1,4 @@
-import type { Event } from '@/app/types';
+import type { Event, TeamLogEntry } from '@/app/types';
 import { parseEventDate } from '@/lib/eventDate';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -122,6 +122,21 @@ export function isEventEnded(event: Event, now: number = Date.now()): boolean {
 
   const lastActivity = getLastActivityTimestamp(event) ?? endTime;
   return now - lastActivity >= HOUR_MS;
+}
+
+/**
+ * Ended by the backstop alone (past its end time and an hour with nothing logged), not by a dispatcher: such an
+ * event can be resumed, since one Log entry is new activity and reopens it for another hour.
+ */
+export function isEventAutoEnded(event: Event, now: number = Date.now()): boolean {
+  return !event.ended && isEventEnded(event, now);
+}
+
+/** The Log note that resumes an auto-ended event ("HHMM - Event resumed"). */
+export function resumeLogEntry(now: number = Date.now()): TeamLogEntry {
+  const d = new Date(now);
+  const hhmm = `${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+  return { timestamp: now, message: `${hhmm} - Event resumed` };
 }
 
 /** Set up ahead of its day and not launched yet (src/lib/calendar.ts). */

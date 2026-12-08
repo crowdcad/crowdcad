@@ -84,8 +84,16 @@ Then('I should not see a {string} button', async ({ page }, name: string) => {
   await expect(page.getByRole('button', { name })).not.toBeVisible();
 });
 
+Then('I should not see a {string} link', async ({ page }, name: string) => {
+  await expect(page.getByRole('link', { name, exact: true })).toHaveCount(0);
+});
+
 Then('I should see the {string} placeholder', async ({ page }, placeholder: string) => {
   await expect(page.getByPlaceholder(placeholder)).toBeVisible();
+});
+
+Then('I should not see the {string} placeholder', async ({ page }, placeholder: string) => {
+  await expect(page.getByPlaceholder(placeholder)).toHaveCount(0);
 });
 
 Then('I should see a link {string}', async ({ page }, name: string) => {

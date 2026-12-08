@@ -3,11 +3,6 @@
 
 import * as React from "react";
 import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
   Button,
   Input,
   Autocomplete,
@@ -25,6 +20,7 @@ import { byDistance, callPoint, placePoint } from '@/lib/unitDistance';
 import { distanceM, formatMeters } from '@/lib/geo/distance';
 import { getEventVenueLayers } from '@/lib/zones';
 import { MapPin } from '@/components/ui/icons';
+import Sheet from '@/components/ui/overlay/Sheet';
 import { typedOverSuggestion } from '@/lib/typedOverSuggestion';
 
 type QuickCallState = {
@@ -216,30 +212,48 @@ export default function QuickCallModal({
 
 
   return (
-    <Modal
+    <Sheet
       isOpen={isOpen}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      placement="top-center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      classNames={{
-        base: "rounded-lg bg-surface-deepest text-surface-light mt-20",
-        header: "pb-0",
-        body: "py-4",
-        footer: "pt-0",
-      }}
+      onClose={onClose}
+      title={t("Add Call")}
+      width="md"
+      testId="quick-call-sheet"
+      bodyClassName="flex flex-col gap-3"
+      wrap={(inner) => (
+        <form ref={quickCallRef} onSubmit={handleSubmit} data-testid="quick-call-modal" className="flex min-h-0 flex-1 flex-col">
+          {inner}
+        </form>
+      )}
+      footer={
+        <>
+          <Button
+            onPress={() => {
+              setQuickCall({
+                location: "",
+                source: "",
+                age: "",
+                gender: "",
+                chiefComplaint: "",
+                assignedTeam: "",
+              });
+              onClose();
+            }}
+            className="px-4 py-2 hover:bg-status-red/10 border border-status-red text-status-red"
+            variant="bordered"
+          >
+            {t("Cancel")}
+          </Button>
+          <Button
+            type="submit"
+            data-testid="quick-call-submit"
+            className="px-4 py-2 bg-accent hover:bg-accent/90 text-surface-light"
+            isDisabled={submitting}
+          >
+            {t("Submit")}
+          </Button>
+        </>
+      }
     >
-      <ModalContent>
-        {(close) => (
-          <form ref={quickCallRef} onSubmit={handleSubmit} data-testid="quick-call-modal">
-            <ModalHeader className="text-2xl font-bold text-surface">
-              {t("Add Call")}
-            </ModalHeader>
-
-            <ModalBody>
               <div className="flex gap-2">
                 <Autocomplete
                   className="flex-1"
@@ -406,43 +420,6 @@ export default function QuickCallModal({
                 ))
               ]}
             </Select>
-            </ModalBody>
-
-            <ModalFooter className="flex justify-end gap-2">
-              <Button
-                onPress={() => {
-                  // Only reset fields when Cancel is clicked (not when clicking off)
-                  setQuickCall({
-                    location: "",
-                    source: "",
-                    age: "",
-                    gender: "",
-                    chiefComplaint: "",
-                    assignedTeam: "",
-                  });
-                  close();
-                  onClose();
-                }}
-                className="px-4 py-2 hover:bg-status-red/10 border border-status-red text-status-red"
-                variant="bordered"
-                radius="lg"
-              >
-                {t("Cancel")}
-              </Button>
-
-              <Button
-                type="submit"
-                radius="lg"
-                data-testid="quick-call-submit"
-                className="px-4 py-2 bg-accent hover:bg-accent/90 text-surface-light"
-                isDisabled={submitting}
-              >
-                {t("Submit")}
-              </Button>
-            </ModalFooter>
-          </form>
-        )}
-      </ModalContent>
-    </Modal>
+    </Sheet>
   );
 }

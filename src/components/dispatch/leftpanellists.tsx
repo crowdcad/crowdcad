@@ -12,7 +12,7 @@ import EquipmentCard from '@/components/dispatch/equipmentcard';
 import VehicleCard from '@/components/dispatch/vehiclecard';
 import { eventVehicles, throughVehicle } from '@/lib/vehicles';
 import { materializeEventEquipment } from '@/lib/equipmentCustody';
-import { sortTeams, type TeamSortMode } from '@/lib/teamSort';
+import { sortEquipment, sortTeams, type TeamSortMode } from '@/lib/teamSort';
 import type { UnitTracking } from '@/lib/unitTracking';
 
 type SharedTeamListProps = {
@@ -27,6 +27,8 @@ type SharedTeamListProps = {
   unitTracking?: UnitTracking | null;
   onRefreshTeamPost: (team: string) => void;
   onNewCall: (team: string) => void;
+  /** The teams' sort, which the supervisors and equipment follow too. */
+  sortMode: TeamSortMode;
 };
 
 function EmptyListText({ children }: { children: React.ReactNode }) {
@@ -34,7 +36,6 @@ function EmptyListText({ children }: { children: React.ReactNode }) {
 }
 
 export type TeamListProps = SharedTeamListProps & {
-  sortMode: TeamSortMode;
   onStatusChange: (staff: Staff, newStatus: string, detail?: string) => void;
   onLocationChange: (staff: Staff, newLocation: string) => void;
   onEditTeam: (staff: Staff) => void;
@@ -91,7 +92,7 @@ export function SupervisorList({
 }: SupervisorListProps & { emptyText: React.ReactNode }) {
   const supervisors = shared.event.supervisor;
   // Copy before sorting — this used to sort event.supervisor in place.
-  const sorted = useMemo(() => sortTeams(supervisors || [], 'asc'), [supervisors]);
+  const sorted = useMemo(() => sortTeams(supervisors || [], shared.sortMode), [supervisors, shared.sortMode]);
   return (
     <div className="dispatch-shell-list">
       {sorted.map(supervisor => (
@@ -116,6 +117,8 @@ export function SupervisorList({
 
 export type EquipmentListProps = {
   event: Event;
+  /** The teams' sort. */
+  sortMode: TeamSortMode;
   items: EquipmentItem[];
   updateEvent: (updates: Partial<Event>) => Promise<void>;
   hasVenueMap: boolean;
@@ -136,15 +139,11 @@ export type EquipmentListProps = {
 };
 
 export function EquipmentList({
-  event, items, knownMapLocations, unitTracked, equipmentTracked, arrivals, emptyText, ...cardProps
+  event, items, sortMode, knownMapLocations, unitTracked, equipmentTracked, arrivals, emptyText, ...cardProps
 }: EquipmentListProps & { emptyText: React.ReactNode }) {
   const hasEquipment = !!(event.venue?.equipment?.length || event.eventEquipment?.length);
   const vehicles = eventVehicles(event);
-  // Available first, anything out on a call at the bottom (stable otherwise).
-  const sorted = useMemo(
-    () => [...items].sort((a, b) => Number(a.status !== 'Available') - Number(b.status !== 'Available')),
-    [items]
-  );
+  const sorted = useMemo(() => sortEquipment(items, sortMode), [items, sortMode]);
   if (!hasEquipment) return <EmptyListText>{emptyText}</EmptyListText>;
   return (
     <div className="dispatch-shell-list">

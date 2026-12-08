@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Event } from '@/app/types';
-import { getEventEndTime, getLastActivityTimestamp, getScheduleBounds, isEventEnded } from './eventStatus';
+import { getEventEndTime, getLastActivityTimestamp, getScheduleBounds, isEventAutoEnded, isEventEnded, resumeLogEntry } from './eventStatus';
 import { scheduleTimesToWindow } from './scheduleUtils';
 import { Time } from '@internationalized/date';
 
@@ -49,5 +49,19 @@ describe('isEventEnded', () => {
   it('never ends an event with no end time unless it was ended', () => {
     expect(isEventEnded(event({}), local(2027, 1, 1, 0))).toBe(false);
     expect(isEventEnded(event({ ended: true }), local(2026, 11, 30, 0))).toBe(true);
+  });
+});
+
+describe('isEventAutoEnded', () => {
+  const quiet = event({ scheduleStart: local(2026, 11, 30, 16), scheduleEnd: local(2026, 11, 30, 22), createdAt: local(2026, 11, 30, 15) });
+
+  it('is true only for an event the backstop ended, and a resume note reopens it for an hour', () => {
+    const at = local(2026, 11, 30, 23);
+    expect(isEventAutoEnded(quiet, at)).toBe(true);
+    expect(isEventAutoEnded({ ...quiet, ended: true }, at)).toBe(false);
+    const resumed = { ...quiet, eventLog: [resumeLogEntry(at)] };
+    expect(resumed.eventLog[0].message).toBe('2300 - Event resumed');
+    expect(isEventEnded(resumed, at + HOUR - 1)).toBe(false);
+    expect(isEventAutoEnded(resumed, at + HOUR)).toBe(true);
   });
 });

@@ -6,13 +6,13 @@
  */
 import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@heroui/react';
+import { Button } from '@heroui/react';
+import Sheet from '@/components/ui/overlay/Sheet';
 import { MapPin } from '@/components/ui/icons';
 import type { Layer } from '@/app/types';
 import { describePoint } from '@/lib/geo/describePoint';
 import { isGeoLayer } from '@/lib/geo/layers';
 import { postLatLng } from '@/lib/geo/positions';
-import { STATIC_CLOSE_BUTTON_CLASS } from '@/lib/heroStatic';
 
 const GeoLayerMap = dynamic(() => import('./GeoLayerMap'), { ssr: false });
 
@@ -60,38 +60,20 @@ export default function PinDropModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="3xl" className="bg-surface-deep text-surface-light" classNames={{ closeButton: STATIC_CLOSE_BUTTON_CLASS }} data-testid="pin-drop-modal">
-      <ModalContent>
-        <ModalHeader className="text-surface">Drop a pin</ModalHeader>
-        <ModalBody>
-          <p className="text-sm text-surface-light/80" data-testid="pin-drop-label">Tap the map where the call is, or a labeled location.{label ? ` Pinned: ${label}.` : ''}</p>
-          <div className="relative h-[60vh] min-h-[320px] overflow-hidden rounded-lg">
-            {layer && (
-              <GeoLayerMap
-                className="absolute inset-0"
-                layer={layer}
-                cursor="crosshair"
-                onMapClick={(p) => {
-                  setPoint(p);
-                  setPlace(null);
-                }}
-                onPostClick={pickPost}
-                postsClickableWhilePlacing
-                selectedPostName={place}
-                extraPins={
-                  point
-                    ? [{ key: 'dropped', lat: point.lat, lng: point.lng, anchor: 'bottom', node: <MapPin className="h-7 w-7 fill-status-red text-surface-light drop-shadow" aria-label="Dropped pin" /> }]
-                    : []
-                }
-              />
-            )}
-          </div>
-        </ModalBody>
-        <ModalFooter>
-          <Button variant="flat" onPress={onClose}>
+    <Sheet
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Drop a pin"
+      width="lg"
+      testId="pin-drop-modal"
+      bodyClassName="flex flex-col gap-3"
+      footer={
+        <>
+          <Button size="sm" variant="flat" onPress={onClose}>
             Cancel
           </Button>
           <Button
+            size="sm"
             color="primary"
             isDisabled={!point}
             onPress={() => {
@@ -103,8 +85,31 @@ export default function PinDropModal({
           >
             Use this point
           </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+        </>
+      }
+    >
+      <p className="text-sm text-surface-light/80" data-testid="pin-drop-label">Tap the map where the call is, or a labeled location.{label ? ` Pinned: ${label}.` : ''}</p>
+      <div className="relative min-h-[320px] flex-1 overflow-hidden">
+        {layer && (
+          <GeoLayerMap
+            className="absolute inset-0"
+            layer={layer}
+            cursor="crosshair"
+            onMapClick={(p) => {
+              setPoint(p);
+              setPlace(null);
+            }}
+            onPostClick={pickPost}
+            postsClickableWhilePlacing
+            selectedPostName={place}
+            extraPins={
+              point
+                ? [{ key: 'dropped', lat: point.lat, lng: point.lng, anchor: 'bottom', node: <MapPin className="h-7 w-7 fill-status-red text-surface-light drop-shadow" aria-label="Dropped pin" /> }]
+                : []
+            }
+          />
+        )}
+      </div>
+    </Sheet>
   );
 }

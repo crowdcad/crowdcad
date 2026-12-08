@@ -181,7 +181,7 @@ For CI deploys, store the `NEXT_PUBLIC_FIREBASE_*` values and a deploy credentia
 - `firestore.rules` deployed and tested, and Storage rules set if Storage is enabled
 - MFA on admin Google accounts, and service accounts scoped to least privilege
 - `DISABLE_TELEMETRY=true`
-- Scheduled Firestore exports, encrypted and covered by the BAA where applicable
+- Firestore point-in-time recovery, delete protection and a backup schedule turned on, and a restore tested ([COMPLIANCE.md](COMPLIANCE.md#backups-and-recovery))
 - Documented incident response and breach notification plans
 
 ## Troubleshooting

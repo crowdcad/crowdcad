@@ -1,6 +1,6 @@
 # Privacy and Data Handling
 
-Last updated: 2026-09-08
+Last updated: 2026-12-07
 
 This document describes how CrowdCAD, the software, handles data. It
 is intended for organizations evaluating whether to deploy CrowdCAD
@@ -45,9 +45,25 @@ no third party is involved in storage.
 
 ## 3. Third Party Services
 
-As of this writing, the CrowdCAD application makes no outbound calls
-to third party services other than the backend selected by the
-deploying organization. 
+Apart from the backend selected by the deploying organization, the
+CrowdCAD application contacts only these services, and only to draw
+maps:
+
+(a) Map tiles. Basemaps load from OpenFreeMap (tiles.openfreemap.org)
+by default.
+
+(b) Place search. Searching for an address or place, for example when
+aligning a venue map, sends the search text to Photon
+(photon.komoot.io) by default.
+
+These services receive the requesting device's IP address and the map
+area or search text. They never receive event, call, patient or
+personnel records. A deploying organization can point either one at a
+service it runs, or turn either off, in its configuration (see
+.env.example).
+
+The application includes no analytics, error tracking or other
+telemetry (see SECURITY.md).
 
 ## 4. Modifications and Forks
 

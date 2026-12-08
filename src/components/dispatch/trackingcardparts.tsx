@@ -16,13 +16,8 @@ import { textToLog } from '@/lib/logText';
 import { hhmmOf } from '@/lib/clock';
 import type { DroppedPin } from '@/components/geo/PinDropModal';
 
-/** Enter/exit animation for the dispatch tables' and cards' HeroUI dropdowns. */
-export const dropdownMotionProps = {
-  initial: { opacity: 0, y: -8, scale: 0.98 },
-  animate: { opacity: 1, y: 0, scale: 1 },
-  exit: { opacity: 0, y: -8, scale: 0.98 },
-  transition: { duration: 0.16, ease: 'easeOut' },
-} as const;
+/** Enter/exit animation for the dispatch tables' and cards' HeroUI dropdowns: the same as every drop panel. */
+export { panelMotion as dropdownMotionProps } from '@/components/ui/overlay/motion';
 
 export const cardFieldClassNames = {
   input: 'text-surface-light bg-surface-deep outline-none focus:outline-none data-[focus=true]:outline-none',

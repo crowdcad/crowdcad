@@ -3,17 +3,12 @@
 import React, { useState } from 'react';
 import { auditLog, dbService, arrayUnion, arrayRemove } from '@/lib/services';
 import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
   Button,
   Input,
-  Chip
-} from "@heroui/react";
+  Chip,
+} from '@heroui/react';
 import { Users, Plus } from "@/components/ui/icons";
-import { STATIC_CLOSE_BUTTON_CLASS } from "@/lib/heroStatic";
+import DropPanel, { PanelBody, PanelFooter, PanelHeader } from '@/components/ui/overlay/DropPanel';
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -78,12 +73,11 @@ export default function ShareModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} classNames={{ closeButton: STATIC_CLOSE_BUTTON_CLASS }}>
-      <ModalContent>
-        <ModalHeader className="flex flex-col gap-1">
+    <DropPanel isOpen={isOpen} onClose={onClose} width="md">
+        <PanelHeader>
           Share &quot;{resourceName}&quot;
-        </ModalHeader>
-        <ModalBody>
+        </PanelHeader>
+        <PanelBody>
           <div className="space-y-4">
             <div className="flex gap-2">
               <Input
@@ -128,13 +122,12 @@ export default function ShareModal({
               </div>
             </div>
           </div>
-        </ModalBody>
-        <ModalFooter>
+        </PanelBody>
+        <PanelFooter>
           <Button color="danger" variant="bordered" onPress={onClose}>
             Close
           </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+        </PanelFooter>
+    </DropPanel>
   );
 }

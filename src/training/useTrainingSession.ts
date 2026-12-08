@@ -156,16 +156,29 @@ export function useTrainingSession(module: TrainingModule, startIndex = 0, track
     setIndex(target);
   }, [module, store]);
 
+  // A read step's `apply` is the scenario moving on elsewhere (dispatch switches a role on): it happens on Next.
+  const applyRead = useCallback(() => {
+    if (stepKind(step) !== 'read' || !step.apply) return;
+    const latest = store.peek(eventId);
+    if (latest) store.put(toLiteDraftFromEvent(step.apply(normalizeLiteDraftToEvent(latest)), latest));
+  }, [step, store, eventId]);
+
   const next = useCallback(() => {
-    if (stepKind(step) === 'read') finishStep(index);
+    if (stepKind(step) === 'read') {
+      applyRead();
+      finishStep(index);
+    }
     else if (index < module.steps.length - 1) setIndex(index + 1);
-  }, [step, index, module, finishStep]);
+  }, [step, index, module, finishStep, applyRead]);
 
   const restartSection = useCallback(() => jumpTo(index), [jumpTo, index]);
 
   const doIt = useCallback(() => {
     const kind = stepKind(step);
-    if (kind === 'read') return finishStep(index);
+    if (kind === 'read') {
+      applyRead();
+      return finishStep(index);
+    }
     if (kind === 'ui') {
       // Click what the step asks for; the step finishes when its target opens.
       if (step.doClicks) {
@@ -186,7 +199,7 @@ export function useTrainingSession(module: TrainingModule, startIndex = 0, track
       const latest = store.peek(eventId) ?? draft;
       store.put(toLiteDraftFromEvent(step.apply!(normalizeLiteDraftToEvent(latest)), latest));
     }, 80);
-  }, [step, index, store, eventId, finishStep]);
+  }, [step, index, store, eventId, finishStep, applyRead]);
 
   const tracking = useMemo<LiteTrackingFeed | undefined>(() => {
     const script = module.tracking;

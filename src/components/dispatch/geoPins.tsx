@@ -48,7 +48,7 @@ export const asGeoPins = (markers: PlacedMarker[]): GeoPin[] =>
  * Equipment markers on a geo layer when setting up a venue or event: at its
  * (default) location, or where the vehicle it's on is parked.
  */
-export function geoEquipmentPins(layer: Layer, equipment: Equipment[], vehicles: Vehicle[] = []): GeoPin[] {
+export function geoEquipmentPins(layer: Layer, equipment: Equipment[], vehicles: Vehicle[] = [], selectedEquipmentName?: string | null): GeoPin[] {
   return asGeoPins(
     layoutMarkers({
       scale: 1,
@@ -58,6 +58,7 @@ export function geoEquipmentPins(layer: Layer, equipment: Equipment[], vehicles:
       calls: [],
       teamTimers: {},
       vehicles,
+      selectedEquipmentName,
       ...geoPlacement(placedPosts(layer)),
     })
   );

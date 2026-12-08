@@ -71,11 +71,14 @@ try {
   const auditE1 = await create('audit', { t: Date.now(), uid: owner.id, actor: 'owner@x.org', action: 'event.create', eventId: e1 });
   const auditOther = await create('audit', { t: Date.now(), uid: admin.id, actor: 'admin@x.org', action: 'admin.grant' });
   await create('settings', { key: 'certifications', list: ['CPR'] });
+  await create('settings', { id: 'homepagelogoset', key: 'homeLogo', value: { dataUrl: '' } });
 
   section('signed out');
   await allowed("can't view an event", api(null, 'GET', `/api/collections/events/records/${e1}`), false);
   await sees("doesn't list events", null, 'events', e1, false);
   await sees("doesn't list settings", null, 'settings', 'x', false);
+  await allowed('views the home page logo', api(null, 'GET', '/api/collections/settings/records/homepagelogoset'), true);
+  await sees("doesn't list even the logo", null, 'settings', 'homepagelogoset', false);
 
   section('events');
   await allowed('owner views', api(owner.token, 'GET', `/api/collections/events/records/${e1}`), true);

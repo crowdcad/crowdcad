@@ -1,12 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
+import { clearPageCache } from '@/lib/pageCache';
 import { authService, dbService, isPocketbaseBackend, type ServiceUser } from '@/lib/services';
 import { firstOf } from '@/extensions';
 
 // Tracks which uids have already had their `users/{uid}` doc synced with
 // email/displayName this session, so the merge write below only fires once
-// per user even though many components mount useAuth() independently.
-// sessionStorage (not an in-memory Set) so the flag survives full-page
+// per user. sessionStorage (not an in-memory Set) so the flag survives full-page
 // navigations within the same tab — otherwise every navigation re-fires
 // the write, since a fresh page load resets any module-level JS state.
 const SYNCED_KEY_PREFIX = 'ccad-user-synced-';
@@ -35,49 +35,64 @@ function clearUserSynced(uid: string): void {
   }
 }
 
-export function useAuth() {
-  const [user, setUser] = useState<ServiceUser | null>(null);
-  const [ready, setReady] = useState(false);
+type AuthState = { user: ServiceUser | null; ready: boolean };
 
-  useEffect(() => {
-    const unsub = authService.onAuthStateChanged((u) => {
-      setUser(u);
-      setReady(true);
+// One auth listener for the whole tab, started by the first useAuth() and kept for the session. Every page reads
+// the same answer, so a page you navigate to already knows who is signed in instead of waiting for Firebase to
+// report it again (that wait is what showed a full-screen "Loading…" on every page change).
+const NOT_READY: AuthState = { user: null, ready: false };
+let state: AuthState = NOT_READY;
+let started = false;
+const listeners = new Set<() => void>();
 
-      // An account confined to its own pages (an extension's field login) only ever sees them; the rules deny it everything else anyway.
-      const confined = u ? firstOf((x) => x.auth?.confinedTo?.(u.email)) : null;
-      if (confined) {
-        if (typeof window !== 'undefined' && !confined.allows(window.location.pathname)) window.location.replace(confined.home);
-        return;
-      }
+function setAuthCookie(user: ServiceUser | null) {
+  if (user) document.cookie = 'ccad_auth=1; Max-Age=604800; Path=/; SameSite=Lax'; // 7 days
+  else document.cookie = 'ccad_auth=0; Max-Age=0; Path=/; SameSite=Lax';
+}
 
-      // Best-effort sync so the users collection has enough info (email,
-      // displayName) for the admin "Manage Admins" lookup — the doc is
-      // otherwise only ever written with partial fields (phoneNumber, etc).
-      // PocketBase's `users` collection is the built-in auth collection and
-      // already has these as native fields — writing `email` there could
-      // trigger its email-change/verification flow, so skip it there.
-      if (u && !isPocketbaseBackend && !hasSyncedUser(u.uid)) {
-        markUserSynced(u.uid);
-        dbService
-          .setDocument('users', u.uid, { email: u.email, displayName: u.displayName }, { merge: true })
-          .catch(() => {
-            clearUserSynced(u.uid);
-          });
-      }
-    });
-    return () => unsub();
-  }, []);
+function start() {
+  if (started || typeof window === 'undefined') return;
+  started = true;
+  authService.onAuthStateChanged((u) => {
+    // Another account (or none) must never see what the last one loaded.
+    if (state.user && state.user.uid !== u?.uid) clearPageCache();
+    state = { user: u, ready: true };
+    setAuthCookie(u);
+    listeners.forEach((l) => l());
 
-  // AFTER you set your local user + ready state:
-  if (typeof document !== 'undefined') {
-    if (user) {
-      // 7 days; adjust as you like
-      document.cookie = 'ccad_auth=1; Max-Age=604800; Path=/; SameSite=Lax';
-    } else {
-      document.cookie = 'ccad_auth=0; Max-Age=0; Path=/; SameSite=Lax';
+    // An account confined to its own pages (an extension's field login) only ever sees them; the rules deny it everything else anyway.
+    const confined = u ? firstOf((x) => x.auth?.confinedTo?.(u.email)) : null;
+    if (confined) {
+      if (!confined.allows(window.location.pathname)) window.location.replace(confined.home);
+      return;
     }
-  }
-  
-  return { user, ready };
+
+    // Best-effort sync so the users collection has enough info (email,
+    // displayName) for the admin "Manage Admins" lookup — the doc is
+    // otherwise only ever written with partial fields (phoneNumber, etc).
+    // PocketBase's `users` collection is the built-in auth collection and
+    // already has these as native fields — writing `email` there could
+    // trigger its email-change/verification flow, so skip it there.
+    if (u && !isPocketbaseBackend && !hasSyncedUser(u.uid)) {
+      markUserSynced(u.uid);
+      dbService
+        .setDocument('users', u.uid, { email: u.email, displayName: u.displayName }, { merge: true })
+        .catch(() => {
+          clearUserSynced(u.uid);
+        });
+    }
+  });
+}
+
+function subscribe(listener: () => void) {
+  start();
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The signed-in user. `ready` is false only until the first answer of the tab's first page load. */
+export function useAuth(): AuthState {
+  return useSyncExternalStore(subscribe, () => state, () => NOT_READY);
 }

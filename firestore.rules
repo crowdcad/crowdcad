@@ -127,10 +127,12 @@ service cloud.firestore {
     // and hold only the known fields. So does the retention setting
     // (settings/recordretention, src/lib/records/retention.ts).
     match /settings/{settingId} {
-      allow read: if signedIn() || (settingId == 'securitysetting' && signedInFirstStep());
+      // The home page logo (src/lib/homeLogo.ts) shows before sign-in, so anyone reads it.
+      allow read: if signedIn() || (settingId == 'securitysetting' && signedInFirstStep()) || settingId == 'homepagelogoset';
       allow write: if isRequestingUserAdmin() &&
         (settingId != 'securitysetting' || isValidSecuritySettings(request.resource.data)) &&
-        (settingId != 'recordretention' || isValidRecordSettings(request.resource.data));
+        (settingId != 'recordretention' || isValidRecordSettings(request.resource.data)) &&
+        (settingId != 'homepagelogoset' || isValidHomeLogo(request.resource.data));
     }
 
     // Audit log (src/lib/services/audit.ts): append-only. An account
@@ -234,6 +236,14 @@ service cloud.firestore {
 
     function adminMfaOk() {
       return (!mfaPolicyIs('admins') && !mfaPolicyIs('everyone')) || hasSecondFactor();
+    }
+
+    // A small image as a data URL, or '' for none (src/lib/homeLogo.ts).
+    function isValidHomeLogo(d) {
+      return d.keys().hasOnly(['key', 'value']) && d.get('key', '') == 'homeLogo' &&
+        d.get('value', null) is map && d.value.keys().hasOnly(['dataUrl']) &&
+        d.value.get('dataUrl', null) is string && d.value.dataUrl.size() <= 300000 &&
+        (d.value.dataUrl == '' || d.value.dataUrl.matches('^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$'));
     }
 
     function isValidRecordSettings(d) {

@@ -429,3 +429,9 @@ grammarly-card,
 .tracking-resolved-card {
   background-image: repeating-linear-gradient(135deg, hsl(var(--surface-bg-1)) 0 6px, transparent 6px 14px);
 }
+
+/* Everything drawn on a map (controls, cards, labels, panels) has square corners in either UI style.
+   Only what must stay round (rounded-circle: pins, vertices, dots) keeps its radius. */
+[data-map-surface] *:not(.rounded-circle):not(.rounded-circle *) {
+  border-radius: 0 !important;
+}

@@ -13,6 +13,10 @@ import EndEventModal from "@/components/modals/event/endeventmodal";
 import TransportUnitModal from "@/components/modals/event/transportunitmodal";
 import React from 'react';
 import { auditLog, dbService, ServiceError } from '@/lib/services';
+import { v4 as uuidv4 } from 'uuid';
+import { applyPatch, diffEvent } from '@/lib/offline/eventPatch';
+import { isConnectionError, keepRefused, loadOutbox, saveOutbox, withPending, withTimeout, type DispatchOutboxItem } from '@/lib/offline/dispatchOutbox';
+import DispatchOfflineBar from '@/components/dispatch/dispatchofflinebar';
 import { alertsMuted, emit, eventDataStores, freshenSnapshot, useDispatchContributions, type DispatchHost } from '@/extensions';
 import { DispatchExtrasProvider, mergeDispatch } from '@/extensions/dispatch';
 import { PostAssignment, Event, Staff, Supervisor, Call, EquipmentStatus, CallLogEntry, TeamLogEntry, EquipmentItem, EventEquipment, ClinicOutcome, Clinic, Layer, DispatchZone } from '@/app/types';
@@ -56,7 +60,7 @@ import { withPendingSuffix } from '@/lib/callTiming';
 import { sortActiveCalls, sortResolvedCalls, type CallSortMode } from '@/lib/callSort';
 import { useDispatchVocabulary } from '@/hooks/useDispatchVocabulary';
 import { DispatchVocabularyProvider } from '@/lib/dispatchVocabulary/context';
-import { isEventEnded } from '@/lib/eventStatus';
+import { isEventAutoEnded, isEventEnded, resumeLogEntry } from '@/lib/eventStatus';
 import { buildLogSummaryCsv } from '@/lib/csvFormat';
 import { downloadTextFile } from '@/lib/downloadFile';
 import { formatAgeSex, parseAgeSex } from '@/lib/ageSex';
@@ -99,12 +103,15 @@ import { hhmmOf } from '@/lib/clock';
 import { teamStatusChange } from '@/lib/teamStatusChange';
 import { useConfirmDialog } from '@/components/ui/confirmdialog';
 import IdleLock from '@/components/layout/idlelock';
+import { NavbarSlotPortal } from '@/components/layout/navbarshared';
 import { undoFor, undoPatch, type EventUndo } from '@/lib/eventUndo';
 import { useRoster } from '@/hooks/useRoster';
 import { recordStaffed } from '@/lib/roster';
 
 /** Stands in for the event before it loads, so extension packs' hooks run on every render. */
 const PLACEHOLDER_EVENT = { staff: [], supervisor: [], calls: [] } as unknown as Event;
+/** How long a write may wait for the server before the board keeps it on this computer instead (src/lib/offline). */
+const SERVER_WRITE_TIMEOUT_MS = 8000;
 
 interface DispatchRoutePageProps {
   params: Promise<{ eventId: string }>;
@@ -227,6 +234,21 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   // without needing to be torn down and recreated on every event change.
   const eventRef = useRef(event);
   eventRef.current = event;
+
+  // Offline (src/lib/offline): changes made while the server can't be reached wait in this browser, are shown on
+  // the board at once, and go out oldest first when it can be reached again. Cloud events only: Lite is local.
+  const outboxRef = useRef<DispatchOutboxItem[]>([]);
+  const [outboxCount, setOutboxCount] = useState(0);
+  const setOutbox = useCallback((items: DispatchOutboxItem[]) => {
+    outboxRef.current = items;
+    if (eventId) saveOutbox(eventId, items);
+    setOutboxCount(items.length);
+  }, [eventId]);
+  useEffect(() => {
+    if (!eventId || isLiteMode) return;
+    outboxRef.current = loadOutbox(eventId);
+    setOutboxCount(outboxRef.current.length);
+  }, [eventId, isLiteMode]);
   const toastedPendingCallIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const interval = setInterval(() => {
@@ -393,6 +415,121 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
     };
   }, []);
 
+  /**
+   * One write to the server, in a transaction against the latest event. `raw` replays a change made offline as it
+   * was (its status times were stamped when it was made). Throws when the write fails; returns the Ctrl+Z step.
+   */
+  const commitToServer = useCallback(async (
+    updateInput: Partial<Event> | ((current: Event) => Partial<Event>),
+    options: { bypassEndedCheck?: boolean; locationEdits?: string[]; raw?: boolean } | undefined,
+    recordUndo: boolean,
+  ): Promise<EventUndo | null> => {
+    let undo: EventUndo | null = null;
+    await dbService.runTransaction(async (tx) => {
+      const snap = await tx.get<Event>('events', eventId);
+      if (!snap.exists || !snap.data) throw new Error("Event does not exist");
+      // Extension packs' own documents: read in the same transaction and merged in.
+      const stores = packDocMode ? eventDataStores() : [];
+      const states: unknown[] = [];
+      for (const store of stores) states.push(await store.readTx(tx, eventId));
+      const currentEvent = stores.reduce((e, store, i) => store.merge(e, states[i]), snap.data as Event);
+
+      if (!options?.bypassEndedCheck && isEventEnded(currentEvent)) {
+        throw new Error('EVENT_ENDED');
+      }
+
+      const updates = typeof updateInput === 'function' ? updateInput(currentEvent) : updateInput;
+      const cleaned = removeUndefinedDeep(
+        options?.raw ? updates : stampStatusSince(currentEvent, keepTrackedLocations(currentEvent, updates, trackedUnitsRef.current, options?.locationEdits))
+      );
+      // Every pack plans (and reads) before any pack writes; the rest goes to the event document.
+      let rest: Partial<Event> = cleaned;
+      const writes: (() => void)[] = [];
+      for (let i = 0; i < stores.length; i++) {
+        const plan = await stores[i].planTx(tx, eventId, currentEvent, rest, states[i]);
+        rest = plan.rest;
+        writes.push(plan.write);
+      }
+      for (const write of writes) write();
+      if (Object.keys(rest).length) tx.update('events', eventId, rest);
+      undo = recordUndo ? undoFor(currentEvent, cleaned) : null;
+    });
+    return undo;
+  }, [packDocMode, eventId]);
+
+  /** Makes a change on this computer only, to send when the server can be reached (src/lib/offline). */
+  const queueOffline = useCallback((
+    updateInput: Partial<Event> | ((current: Event) => Partial<Event>),
+    options: { bypassEndedCheck?: boolean; locationEdits?: string[]; undoable?: boolean } | undefined,
+    recordUndo: boolean,
+  ) => {
+    const current = eventRef.current;
+    if (!eventId || !current) {
+      toast.error("Failed to save changes. Please try again.");
+      return;
+    }
+    if (!options?.bypassEndedCheck && isEventEnded(current)) {
+      toast.error(t("This event has ended. That change wasn't saved."));
+      return;
+    }
+    const updates = typeof updateInput === 'function' ? updateInput(current) : updateInput;
+    const cleaned = removeUndefinedDeep(stampStatusSince(current, keepTrackedLocations(current, updates, trackedUnitsRef.current, options?.locationEdits)));
+    const next = { ...current, ...cleaned } as Event;
+    const ops = diffEvent(current, next);
+    if (!ops.length) return;
+    setOutbox([...outboxRef.current, { id: uuidv4(), createdAt: Date.now(), ops }]);
+    // The ref first: a second change before the next render builds on this one.
+    eventRef.current = next;
+    setEvent(next);
+    setPostAssignments(next.postAssignments || {});
+    if (recordUndo) lastUndoRef.current = undoFor(current, cleaned);
+    else if (options?.undoable === false) lastUndoRef.current = null;
+  }, [eventId, setOutbox, t]);
+
+  /** Sends waiting changes, oldest first, stopping at the first that can't reach the server. */
+  const flushingRef = useRef(false);
+  const flushOutbox = useCallback(async () => {
+    if (flushingRef.current || !eventId || isLiteMode || !outboxRef.current.length) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    flushingRef.current = true;
+    let sent = 0;
+    try {
+      while (outboxRef.current.length) {
+        const item = outboxRef.current[0];
+        try {
+          // Applied to the event as it is now; sending it twice (a lost reply) changes nothing more.
+          await withTimeout(commitToServer((server) => applyPatch(server, item.ops), { bypassEndedCheck: true, raw: true }, false), SERVER_WRITE_TIMEOUT_MS);
+          sent++;
+        } catch (error) {
+          if (isConnectionError(error)) return;
+          console.error('A change made offline was refused:', error);
+          keepRefused(eventId, item);
+          toast.error("A change made while offline couldn't be saved. It's kept on this computer; tell your admin.");
+        }
+        setOutbox(outboxRef.current.filter((i) => i.id !== item.id));
+      }
+      if (sent) toast.success(`Back online: ${sent} change${sent === 1 ? '' : 's'} sent.`);
+    } finally {
+      flushingRef.current = false;
+    }
+  }, [eventId, isLiteMode, commitToServer, setOutbox]);
+  // updateEvent nudges a flush without depending on it.
+  const flushOutboxRef = useRef(flushOutbox);
+  flushOutboxRef.current = flushOutbox;
+  useEffect(() => {
+    if (isLiteMode) return;
+    const flush = () => void flushOutboxRef.current();
+    flush();
+    window.addEventListener('online', flush);
+    const id = setInterval(() => {
+      if (outboxRef.current.length) flush();
+    }, 5000);
+    return () => {
+      window.removeEventListener('online', flush);
+      clearInterval(id);
+    };
+  }, [isLiteMode, eventId]);
+
   const updateEvent = useCallback(async (
     updateInput: Partial<Event> | ((current: Event) => Partial<Event>),
     options?: {
@@ -416,7 +553,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
         const currentEvent = normalizeLiteDraftToEvent(currentDraft);
 
         if (!options?.bypassEndedCheck && isEventEnded(currentEvent)) {
-          console.warn('Blocked update: event has ended.');
+          toast.error(t("This event has ended. That change wasn't saved."));
           return;
         }
 
@@ -450,52 +587,31 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       return;
     }
 
+    // Waiting changes go first, so this one queues behind them; with no connection at all, don't wait to find out.
+    if (outboxRef.current.length || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      queueOffline(updateInput, options, recordUndo);
+      void flushOutboxRef.current();
+      return;
+    }
+
     try {
-      let undo: EventUndo | null = null;
-      await dbService.runTransaction(async (tx) => {
-        const snap = await tx.get<Event>('events', eventId);
-        if (!snap.exists || !snap.data) throw new Error("Event does not exist");
-        // Extension packs' own documents: read in the same transaction and merged in.
-        const stores = packDocMode ? eventDataStores() : [];
-        const states: unknown[] = [];
-        for (const store of stores) states.push(await store.readTx(tx, eventId));
-        const currentEvent = stores.reduce((e, store, i) => store.merge(e, states[i]), snap.data as Event);
-
-        if (!options?.bypassEndedCheck && isEventEnded(currentEvent)) {
-          throw new Error('EVENT_ENDED');
-        }
-
-        let updates: Partial<Event>;
-        if (typeof updateInput === 'function') {
-          updates = updateInput(currentEvent);
-        } else {
-          updates = updateInput;
-        }
-
-        const cleaned = removeUndefinedDeep(stampStatusSince(currentEvent, keepTrackedLocations(currentEvent, updates, trackedUnitsRef.current, options?.locationEdits)));
-        // Every pack plans (and reads) before any pack writes; the rest goes to the event document.
-        let rest: Partial<Event> = cleaned;
-        const writes: (() => void)[] = [];
-        for (let i = 0; i < stores.length; i++) {
-          const plan = await stores[i].planTx(tx, eventId, currentEvent, rest, states[i]);
-          rest = plan.rest;
-          writes.push(plan.write);
-        }
-        for (const write of writes) write();
-        if (Object.keys(rest).length) tx.update('events', eventId, rest);
-        undo = recordUndo ? undoFor(currentEvent, cleaned) : null;
-      });
+      const undo = await withTimeout(commitToServer(updateInput, options, recordUndo), SERVER_WRITE_TIMEOUT_MS);
       if (recordUndo) lastUndoRef.current = undo;
       else if (options?.undoable === false) lastUndoRef.current = null;
     } catch (error) {
       if (error instanceof Error && error.message === 'EVENT_ENDED') {
-        console.warn('Blocked update: event has ended.');
+        // The board's overlay catches up within 30 seconds; until then, say so rather than drop the change unseen.
+        toast.error(t("This event has ended. That change wasn't saved."));
+        return;
+      }
+      if (isConnectionError(error)) {
+        queueOffline(updateInput, options, recordUndo);
         return;
       }
       console.error("Update failed:", error);
       toast.error("Failed to save changes. Please try again.");
     }
-  }, [packDocMode, eventId, isLiteMode, liteStore, writeGate]);
+  }, [eventId, isLiteMode, liteStore, writeGate, t, commitToServer, queueOffline]);
 
   const [logFilter, setLogFilter] = useState<EventLogFilter>(ALL_EVENT_LOG);
 
@@ -772,7 +888,8 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       id: newTeamId(),
       team: callSign,
       member: memberString,
-      status: 'Available',
+      // Comes in unavailable (shown so), like a team made in event setup, until dispatch frees it.
+      status: 'On Break',
       location: 'Roaming',
       log: [{ timestamp: now.getTime(), message: `${hhmm} - Supervisor created` }],
       originalPost: 'Roaming',
@@ -897,7 +1014,8 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
         id: newTeamId(),
         team: trimmedName,
         members: membersStrings,
-        status: 'Available',
+        // Comes in unavailable (shown so), like a team made in event setup, until dispatch frees it.
+        status: 'On Break',
         location: '',
         // Made during the event: when, as every other log line says.
         log: [{ timestamp: Date.now(), message: `${hhmmOf(new Date())} - Team created` }]
@@ -2245,21 +2363,6 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       (snap) => {
         if (snap.exists && snap.data) {
           const eventData = snap.data;
-          // Debug: log event document contents to diagnose missing postingTimes
-          // eslint-disable-next-line no-console
-          console.log('Snapshot - eventData:', {
-            id: snap.id,
-            postingTimes: eventData.postingTimes,
-            postAssignments: eventData.postAssignments,
-            eventDataSample: {
-              id: eventData.id,
-              name: eventData.name,
-              date: eventData.date,
-              eventPostsLength: (eventData.eventPosts || []).length,
-              staffLength: (eventData.staff || []).length,
-            }
-          });
-
           const userEmail = user.email?.toLowerCase();
           const isSharedUser = eventData.sharedWith?.some(email => email.toLowerCase() === userEmail);
           const isOrgShow = eventData.isOrgEvent === true;
@@ -2277,7 +2380,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
           }
           if (packDocMode) for (const store of eventDataStores()) store.onServerEvent?.(eventId, eventData);
           setEvent(prev => {
-            const incoming = freshenSnapshot(prev, packDocMode ? withPackDocs(eventData) : eventData);
+            const incoming = freshenSnapshot(prev, withPending(packDocMode ? withPackDocs(eventData) : eventData, outboxRef.current));
             if (!isEqual(prev, incoming)) {
               setPostAssignments(incoming.postAssignments || {});
               return incoming;
@@ -2311,7 +2414,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
         packMergesRef.current[i] = merge;
         setEvent((prev) => {
           if (!prev) return prev;
-          const next = freshenSnapshot(prev, merge(prev));
+          const next = freshenSnapshot(prev, withPending(merge(prev), outboxRef.current));
           return isEqual(prev, next) ? prev : next;
         });
       })
@@ -3023,6 +3126,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
         message:
           'The summary was downloaded. Lite keeps the event in this browser until you delete it. You can also delete it later from the Lite start page.',
         confirmLabel: 'Delete from this browser',
+        blocking: true,
         onConfirm: deleteLiteEventHere,
       });
     }
@@ -3034,6 +3138,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       title: 'Clear this event?',
       message: 'This deletes the event and all its logs from this browser. It can’t be recovered.',
       confirmLabel: 'Delete',
+      blocking: true,
       onConfirm: deleteLiteEventHere,
     });
   }, [isLiteMode, eventId, confirmLite, deleteLiteEventHere]);
@@ -3049,6 +3154,16 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   }, []);
 
   const eventEnded = useMemo(() => (event ? isEventEnded(event, nowTick) : false), [event, nowTick]);
+  // Ended by the no-activity backstop rather than a dispatcher (a quiet hour past the end time): it can be resumed.
+  const eventAutoEnded = useMemo(() => (event ? isEventAutoEnded(event, nowTick) : false), [event, nowTick]);
+  const handleResumeEvent = useCallback(async () => {
+    const entry = resumeLogEntry();
+    await updateEvent(
+      (current) => (current.ended ? {} : { eventLog: [...(current.eventLog || []), entry] }),
+      { bypassEndedCheck: true, undoable: false }
+    );
+    setNowTick(Date.now());
+  }, [updateEvent]);
   // The map draws every piece of the event's equipment, including ones still only in the venue's list (at their
   // default location) before anything has moved them.
   const mapEquipment = useMemo(
@@ -3556,10 +3671,10 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
     unitTracking: event.mapMode === 'tak' ? unitTracking : null,
     onRefreshTeamPost: refreshTeamFromSchedule,
     onNewCall: (teamName: string) => openAddCallModal({ assignedTeam: teamName }),
+    sortMode: teamSortMode,
   };
   const teamListProps: TeamListProps = {
     ...sharedTeamListProps,
-    sortMode: teamSortMode,
     onStatusChange: handleStatusChange,
     onLocationChange: handleLocationChange,
     onEditTeam: handleEditTeam,
@@ -3578,6 +3693,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   };
   const equipmentListProps: EquipmentListProps = {
     event,
+    sortMode: teamSortMode,
     items: getEquipmentItems(),
     updateEvent,
     hasVenueMap: hasVenueMapImage,
@@ -4224,6 +4340,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
           <div className="relative z-10 -mt-px mx-1.5 rounded-lg bg-surface-deep px-2.5 py-2 flex flex-col flex-1 min-h-0">
             <VenueMapTab
               layers={venueLayers}
+              venueName={event?.venue?.name}
               staff={event.staff || []}
               supervisor={event.supervisor || []}
               equipment={mapEquipment}
@@ -4285,6 +4402,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
         clinicId={isMobile ? mobileClinicId : (clinics.find(c => c.id === selectedRightTab)?.id || clinics[0]?.id)}
       />
       {extras.mounted}
+      {extras.navbar.length > 0 && <NavbarSlotPortal>{extras.navbar}</NavbarSlotPortal>}
       <TransportUnitModal
         isOpen={showTransportUnitModal}
         onClose={() => {
@@ -4350,6 +4468,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
         memberCert={memberCert}
         setMemberCert={setMemberCert}
         roles={LICENSES.map(name => ({ name, fullName: name }))}
+        roster={roster}
       />
       <AddSupervisorModal
         isOpen={showEditSupervisorModal}
@@ -4363,6 +4482,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
         memberCert={memberCert}
         setMemberCert={setMemberCert}
         roles={LICENSES.map(name => ({ name, fullName: name }))}
+        roster={roster}
       />
       <AddEquipmentModal
         isOpen={showAddEquipmentModal}
@@ -4390,21 +4510,31 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       />
       {/* Main Layout */}
       <div className={`relative w-full bg-surface-deepest ${focusedPane ? 'h-screen' : 'h-[calc(100vh-72px)]'}`}>
+        {!isLiteMode && <DispatchOfflineBar waiting={outboxCount} />}
         {eventEnded && (
           // The whole screen, navbar (z-[300], its menu z-[350]) and mobile tab bar included: the event is over,
           // so the only ways on are its summary or home.
-          <div className="fixed inset-0 z-[400] flex flex-col items-center justify-center gap-3 bg-neutral-800/80 px-6 text-center backdrop-blur-sm" data-testid="event-ended-overlay">
+          <div className="fixed inset-0 z-[400] flex items-center justify-center bg-neutral-800/80 px-6 text-center backdrop-blur-sm" data-testid="event-ended-overlay">
+            <div className="flex w-full max-w-md flex-col items-center gap-3 rounded-lg border border-surface-liner bg-surface-deep px-6 py-6 shadow-2xl">
             <p className="text-xl font-semibold text-surface-light">{t('This event has ended')}</p>
             <p className="text-sm text-surface-light/80 max-w-sm">
-              {t('Data collection is locked. Go to the Event Summary for a read-only record.')}
+              {eventAutoEnded
+                ? t('Its end time passed an hour ago with nothing logged since. Resume it if it is still running.')
+                : t('Data collection is locked. Go to the Event Summary for a read-only record.')}
             </p>
             <div className="mt-1 flex flex-wrap justify-center gap-2">
-              <Button onPress={goToSummary} className="bg-accent hover:bg-accent/90 text-surface-light" data-testid="event-ended-summary">
+              {eventAutoEnded && (
+                <Button onPress={() => void handleResumeEvent()} className="bg-accent hover:bg-accent/90 text-surface-light" data-testid="event-ended-resume">
+                  {t('Resume event')}
+                </Button>
+              )}
+              <Button onPress={goToSummary} variant={eventAutoEnded ? 'flat' : 'solid'} className={eventAutoEnded ? 'text-surface-light' : 'bg-accent hover:bg-accent/90 text-surface-light'} data-testid="event-ended-summary">
                 {t('Go to Event Summary')}
               </Button>
               <Button variant="flat" onPress={() => router.push('/')} className="text-surface-light" data-testid="event-ended-home">
                 {t('Go to Home')}
               </Button>
+            </div>
             </div>
           </div>
         )}
@@ -4607,6 +4737,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
                   <FillToTabBar tabBarLabel="Dispatch sections" className="pt-3">
                     <VenueMapTab
                       layers={venueLayers}
+                      venueName={event?.venue?.name}
                       staff={event.staff || []}
                       supervisor={event.supervisor || []}
                       equipment={mapEquipment}

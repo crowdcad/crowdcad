@@ -8,7 +8,8 @@ import type { Event, Venue } from '@/app/types';
 import { useAuth } from '@/hooks/useauth';
 import { useAdmin } from '@/hooks/useAdmin';
 import LoadingScreen from '@/components/ui/loading-screen';
-import FormModal from '@/components/modals/formmodal';
+import { useCachedState } from '@/lib/pageCache';
+import FormModal from '@/components/ui/overlay/FormPanel';
 import { MODAL_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import { entriesToBackfill, listCalendar, monthWeeks, writeCalendarEntry, type CalendarEntry, type CalendarStatus } from '@/lib/calendar';
 import { eventPath } from '@/lib/eventStatus';
@@ -39,9 +40,10 @@ function CalendarPageInner() {
   const focusDay = searchParams?.get('day') ?? '';
   const startAt = parseEventDate(focusDay) ?? new Date();
   const [month, setMonth] = useState({ year: startAt.getFullYear(), month: startAt.getMonth() });
-  const [entries, setEntries] = useState<CalendarEntry[] | null>(null);
-  const [events, setEvents] = useState<Event[]>([]);
-  const [venues, setVenues] = useState<Venue[]>([]);
+  const uid = user?.uid ?? null;
+  const [entries, setEntries] = useCachedState<CalendarEntry[] | null>(uid && `calendar:entries:${uid}`, null);
+  const [events, setEvents] = useCachedState<Event[]>(uid && `calendar:events:${uid}`, []);
+  const [venues, setVenues] = useCachedState<Venue[]>(uid && `calendar:venues:${uid}`, []);
   const [scheduling, setScheduling] = useState<{ day: string; venueId: string } | null>(null);
   const [details, setDetails] = useState<CalendarEntry | null>(null);
   const today = todayCalendarDay();
@@ -67,14 +69,14 @@ function CalendarPageInner() {
     if (!missing.length) return;
     await Promise.all(missing.map((e) => writeCalendarEntry(e, now)));
     setEntries(await listCalendar().catch(() => listed));
-  }, [user, isAdmin]);
+  }, [user, isAdmin, setEvents, setEntries]);
 
   useEffect(() => {
     if (!adminLoading) void load();
   }, [adminLoading, load]);
   useEffect(() => {
     if (user && isAdmin) void loadVisible<Venue>('venues', user).then((v) => setVenues(v.sort((a, b) => (a.name || '').localeCompare(b.name || ''))));
-  }, [user, isAdmin]);
+  }, [user, isAdmin, setVenues]);
 
   // Entries by day; an event the viewer can see but has no entry yet (e.g. a non-admin's own) is shown from the event.
   const byDay = useMemo(() => {

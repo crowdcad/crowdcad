@@ -20,7 +20,7 @@ Packs install after modules load. **Read the registry inside a function, a hook 
 
 - **Data:** `eventData` keeps state in the pack's own documents beside the event, on cloud events on Firebase. The dispatch page reads it in its write transaction and merges it in. `planTx` reads and splits a write before any pack writes. `subscribe` handles live updates, and `load` does one-off reads. `eventFields` lists fields the pack owns on the event, which Lite drafts copy as they are. `freshen` keeps a local copy while the pack's own writes are still saving. `eventRecord` adds the pack's documents to an event's full record (the owner's JSON export), beside what `eventData` already merges in; never secrets.
 - **Dispatch page** (`useDispatch(host)`, called on every render):
-  - right-panel `tabs`, the header `strip`, `toolbar` buttons, `mounted` UI (modals);
+  - right-panel `tabs`, the header `strip`, `toolbar` buttons, `mounted` UI (modals), and a compact `navbar` item (drawn into the app navbar's slot, before its end buttons, while the page is open);
   - `mapOverlay` and `background` work;
   - `logRows`, with undo;
   - unit `statusOptions`, `statusDetail` (a detail picked with a status, like the built-in clinic for Transporting), `statusPatch` and `locationPatch` (a unit's Location changed by hand);

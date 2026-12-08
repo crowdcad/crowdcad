@@ -3,6 +3,7 @@
 // Pieces shared by AppNavbar (cloud) and LiteNavbar (Lite mode).
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, NavbarContent, NavbarItem, NavbarMenuItem, NavbarMenuToggle } from '@heroui/react';
@@ -145,8 +146,40 @@ export function BrandLogo({ onClick }: { onClick: () => void }) {
  * The right end of every navbar: the phone menu toggle, Help (when given), the light/dark switch, and Log In
  * or the profile menu. Shared so the app's navbars look and behave the same.
  */
+/** The id of the navbar's slot for a page's own items (NavbarSlot, NavbarSlotPortal). */
+export const NAVBAR_SLOT_ID = 'app-navbar-slot';
+
+/** Where a page puts its own navbar items (NavbarSlotPortal). Empty, it takes no space. */
+export function NavbarSlot() {
+  return <li id={NAVBAR_SLOT_ID} className="flex items-center empty:hidden" />;
+}
+
+/** Renders a page's items into the navbar's slot, once the navbar has drawn it; nothing when there is no slot. */
+export function NavbarSlotPortal({ children }: { children: React.ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const found = document.getElementById(NAVBAR_SLOT_ID);
+    if (found) {
+      setSlot(found);
+      return;
+    }
+    // The navbar can draw after the page: watch until the slot appears.
+    const observer = new MutationObserver(() => {
+      const el = document.getElementById(NAVBAR_SLOT_ID);
+      if (el) {
+        observer.disconnect();
+        setSlot(el);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+  return slot && slot.isConnected ? createPortal(children, slot) : null;
+}
+
 export function NavbarEndActions({
   isMenuOpen,
+  slot,
   help,
   isDarkTheme,
   toggleTheme,
@@ -158,6 +191,8 @@ export function NavbarEndActions({
   square = false,
 }: {
   isMenuOpen: boolean;
+  /** Before the other items: a page's own (NavbarSlot). */
+  slot?: React.ReactNode;
   help?: React.ReactNode;
   isDarkTheme: boolean;
   toggleTheme: () => void;
@@ -172,6 +207,7 @@ export function NavbarEndActions({
   const iconButton = square ? SQUARE_ICON_BUTTON_CLASS : NAVBAR_ICON_BUTTON_CLASS;
   return (
     <NavbarContent justify="end" className="gap-1 sm:gap-2 md:gap-2">
+      {slot}
       {help && <NavbarItem>{help}</NavbarItem>}
 
       <NavbarItem>

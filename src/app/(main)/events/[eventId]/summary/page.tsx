@@ -16,6 +16,7 @@ import EquipmentTimeline from './EquipmentTimeline';
 import LoadingScreen from '@/components/ui/loading-screen';
 import ExportLogModal from '@/components/modals/event/exportlogmodal';
 import EventRecordActions from '@/components/records/eventrecordactions';
+import ComplaintCategories, { AttendanceCell } from './ComplaintCategories';
 
 
 const SummaryCharts = dynamic(() => import('./SummaryCharts'), { ssr: false, loading: () => <div className="p-6 bg-surface-deep border border-surface-liner">Loading charts...</div> });
@@ -331,7 +332,7 @@ export default function SummaryPage() {
         </div>
 
         {/* BIG totals */}
-        <div className={`grid grid-cols-1 sm:grid-cols-3 ${GRID_WRAPPER}`}>
+        <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 ${GRID_WRAPPER}`}>
           <div className={`${GRID_CELL} p-6`}>
             <div className="text-sm opacity-70">Total Calls</div>
             <div className="text-6xl md:text-7xl font-extrabold leading-none mt-1">{totalCalls}</div>
@@ -346,7 +347,16 @@ export default function SummaryPage() {
             <div className="text-sm opacity-70">Transports</div>
             <div className="text-6xl md:text-7xl font-extrabold leading-none mt-1">{totalTransports}</div>
           </div>
+
+          <AttendanceCell
+            eventId={eventId ?? ''}
+            event={event}
+            className={GRID_CELL}
+            onChange={(attendance) => setEvent((e) => (e ? { ...e, attendance } : e))}
+          />
         </div>
+
+        <ComplaintCategories eventId={eventId ?? ''} event={event} onCallsChange={(calls) => setEvent((e) => (e ? { ...e, calls } : e))} />
 
         {zoneCallSummaries.length > 0 && (
           // A standalone box: the wrapper adds the top/left borders a grid cell leaves to its neighbours.

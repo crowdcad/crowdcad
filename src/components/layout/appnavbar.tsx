@@ -21,7 +21,7 @@ import {
 } from "@heroui/react";
 
 import HelpButton from '@/components/training/HelpButton';
-import { BrandLogo, NavbarEndActions, LiveClock, LoginModalLazy, MobileMenuAccountItems, useThemeToggle } from '@/components/layout/navbarshared';
+import { BrandLogo, NavbarEndActions, NavbarSlot, LiveClock, LoginModalLazy, MobileMenuAccountItems, useThemeToggle } from '@/components/layout/navbarshared';
 
 export default function AppNavbar() {
   const router = useRouter();
@@ -222,6 +222,7 @@ export default function AppNavbar() {
 
           <NavbarEndActions
               isMenuOpen={isMenuOpen}
+              slot={isDispatch ? <NavbarSlot /> : null}
               help={isDispatch ? <HelpButton /> : null}
               isDarkTheme={isDarkTheme}
               toggleTheme={toggleTheme}

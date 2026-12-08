@@ -408,6 +408,14 @@ export default function BasemapView({
       });
       map.touchZoomRotate.disableRotation();
       map.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');
+      // The map's credit starts folded into its "i" button (MapLibre shows it open until the first drag).
+      const foldCredit = () => {
+        const credit = containerRef.current?.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show');
+        if (!credit) return;
+        credit.classList.remove('maplibregl-compact-show');
+        map.off('data', foldCredit);
+      };
+      map.on('data', foldCredit);
       mapRef.current = map;
       appliedStyle.current = styleRef.current;
       // 'move' fires inside the map's render frame, before it paints, so DOM
@@ -505,6 +513,7 @@ export default function BasemapView({
     <div
       // Positioned relative unless the caller positions it (e.g. absolute inset-0); Tailwind's relative would win.
       className={`${/\b(absolute|fixed)\b/.test(className ?? '') ? '' : 'relative'} overflow-hidden ${styles.map} ${onMapClick && cursor === 'crosshair' ? styles.crosshair : ''} ${className ?? ''}`}
+      data-map-surface
     >
       {/* Inline position: MapLibre's stylesheet sets position: relative on the map element. */}
       <div ref={containerRef} style={{ position: 'absolute', inset: 0, cursor: onMapClick ? cursor : undefined }} />

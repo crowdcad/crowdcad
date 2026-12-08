@@ -10,7 +10,7 @@ export class LandingPage {
   readonly page: Page;
   readonly heading: Locator;
   readonly signInButton: Locator;
-  readonly startNewEventButton: Locator;
+  readonly setUpEventButton: Locator;
   readonly loginModal: Locator;
   readonly emailInput: Locator;
   readonly passwordInput: Locator;
@@ -18,12 +18,12 @@ export class LandingPage {
 
   constructor(page: Page) {
     this.page = page;
-    // page.tsx: <h1>Welcome back to CrowdCAD</h1>
-    this.heading = page.getByRole('heading', { name: 'Welcome back to CrowdCAD' });
+    // page.tsx (signed out): <h1>Sign in to CrowdCAD</h1>
+    this.heading = page.getByRole('heading', { name: 'Sign in to CrowdCAD' });
     // Shown when user is not logged in
     this.signInButton = page.getByRole('button', { name: 'Sign In' }).first();
     // Shown when user is logged in
-    this.startNewEventButton = page.getByRole('button', { name: 'Start a New Event' });
+    this.setUpEventButton = page.getByRole('button', { name: 'Set up an event' });
     // HeroUI Modal renders as role="dialog"
     this.loginModal = page.getByRole('dialog');
     // loginmodal.tsx: label="Email Address"

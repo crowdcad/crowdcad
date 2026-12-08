@@ -8,7 +8,8 @@ import { useAuth } from '@/hooks/useauth';
 import { useAdmin } from '@/hooks/useAdmin';
 import { useCertifications } from '@/hooks/useCertifications';
 import LoadingScreen from '@/components/ui/loading-screen';
-import FormModal from '@/components/modals/formmodal';
+import { useCachedState } from '@/lib/pageCache';
+import FormModal from '@/components/ui/overlay/FormPanel';
 import RosterImportModal from '@/components/modals/rosterimportmodal';
 import { staticSelectorButtonProps } from '@/lib/heroStatic';
 import { useConfirmDialog } from '@/components/ui/confirmdialog';
@@ -27,8 +28,10 @@ export default function RosterPage() {
   const { isAdmin, loading: adminLoading } = useAdmin();
   const { certifications } = useCertifications();
   const { confirm, dialog } = useConfirmDialog();
-  const [people, setPeople] = useState<RosterPerson[]>([]);
-  const [loading, setLoading] = useState(true);
+  const uid = user?.uid ?? null;
+  // The last list shows at once on a return visit while it reloads underneath; "Loading…" only the first time.
+  const [people, setPeople, hadPeople] = useCachedState<RosterPerson[]>(uid && `roster:people:${uid}`, []);
+  const [loading, setLoading] = useState(!hadPeople);
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<{ id: string | null; fields: RosterFields } | null>(null);
   const [error, setError] = useState('');
@@ -36,7 +39,7 @@ export default function RosterPage() {
   // The person shown in the side panel on a wide screen.
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // A non-admin's own entry: undefined while loading, null when they aren't on the roster.
-  const [mine, setMine] = useState<RosterPerson | null | undefined>(undefined);
+  const [mine, setMine] = useCachedState<RosterPerson | null | undefined>(uid && `roster:mine:${uid}`, undefined);
 
   useEffect(() => {
     if (ready && !user) {
@@ -46,13 +49,12 @@ export default function RosterPage() {
   }, [user, ready, router]);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       setPeople(await listRoster());
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setPeople]);
   useEffect(() => {
     if (adminLoading || !user) return;
     if (isAdmin) void load();
@@ -60,7 +62,7 @@ export default function RosterPage() {
       myRosterEntry(user.email)
         .then(setMine)
         .catch(() => setMine(null));
-  }, [isAdmin, adminLoading, user, load]);
+  }, [isAdmin, adminLoading, user, load, setMine]);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();

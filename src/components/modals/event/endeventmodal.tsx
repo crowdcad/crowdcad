@@ -3,14 +3,13 @@ import { LABELED_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 
 import * as React from "react";
 import {
-  Modal,
-  ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
   Button,
   Input,
-} from "@heroui/react";
+} from '@heroui/react';
+import AppDialog from '@/components/ui/overlay/AppDialog';
 
 type Props = {
   isOpen: boolean;
@@ -44,21 +43,7 @@ export default function EndEventModal({ isOpen, onClose, onConfirm }: Props) {
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenChange={(open) => { if (!open) onClose(); }}
-      placement="top-center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      classNames={{
-        base: "rounded-lg bg-surface-deepest text-surface-light mt-20",
-        header: "pb-0",
-        body: "py-4",
-        footer: "pt-0",
-      }}
-    >
-      <ModalContent>
+    <AppDialog isOpen={isOpen} onClose={onClose} testId="end-event-dialog">
         {(close) => (
           <>
             <ModalHeader className="text-2xl font-bold text-surface">
@@ -110,7 +95,6 @@ export default function EndEventModal({ isOpen, onClose, onConfirm }: Props) {
             </ModalFooter>
           </>
         )}
-      </ModalContent>
-    </Modal>
+    </AppDialog>
   );
 }

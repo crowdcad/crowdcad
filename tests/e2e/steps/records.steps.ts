@@ -21,14 +21,14 @@ Then('clicking {string} should download the event\'s full record', async ({ page
 
 When('I place a legal hold on the event', async ({ page }) => {
   await page.getByTestId('legal-hold-toggle').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Place hold' }).click();
-  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Place hold' }).click();
+  await expect(page.getByTestId('confirm-dialog')).not.toBeVisible();
 });
 
 When('I release the legal hold', async ({ page }) => {
   await page.getByTestId('legal-hold-toggle').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Release hold' }).click();
-  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Release hold' }).click();
+  await expect(page.getByTestId('confirm-dialog')).not.toBeVisible();
 });
 
 When('I reload the page', async ({ page }) => {

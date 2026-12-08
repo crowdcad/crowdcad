@@ -132,10 +132,12 @@ const AUDIT_READ_RULE =
   `(eventId != "" && @collection.events:own.id ?= eventId && @collection.events:own.userId ?= @request.auth.id))`;
 
 // Settings: read by every signed-in normal account (certifications at event
-// creation, the security and retention settings); written only by admins.
+// creation, the security and retention settings); written only by admins. The
+// home page logo (id homepagelogoset, src/lib/homeLogo.ts) shows before sign-in,
+// so anyone can view that one record.
 const SETTINGS_RULES = {
   listRule: AUTH_RULE,
-  viewRule: AUTH_RULE,
+  viewRule: `id = "homepagelogoset" || (${AUTH_RULE})`,
   createRule: `${AUTH_RULE} && @request.auth.isAdmin = true`,
   updateRule: `${AUTH_RULE} && @request.auth.isAdmin = true`,
   deleteRule: `${AUTH_RULE} && @request.auth.isAdmin = true`,
@@ -382,6 +384,8 @@ async function main() {
   // Same, for vehicles (src/lib/vehicles.ts).
   await ensureField(headers, 'venues', { name: 'vehiclesEnabled', type: 'bool' });
   await ensureField(headers, 'venues', { name: 'vehicles', type: 'json' });
+  // Default hospitals for an MCI at the venue (venue setup).
+  await ensureField(headers, 'venues', { name: 'defaultHospitals', type: 'json' });
 
   await ensureCollection(
     headers,
@@ -411,9 +415,11 @@ async function main() {
       { name: 'ended', type: 'bool' },
       { name: 'endedAt', type: 'number' },
       { name: 'mapMode', type: 'text' },
+      { name: 'defaultHospitals', type: 'json' },
       { name: 'legalHold', type: 'bool' },
       { name: 'legalHoldAt', type: 'number' },
       { name: 'legalHoldBy', type: 'text' },
+      { name: 'attendance', type: 'number' },
     ],
     {
       // Read needs one of the app's access paths, like venues. Update is
@@ -454,6 +460,10 @@ async function main() {
   // `mapMode` on `events` ('standard' | 'tak'; unset means standard) — set
   // for deployments where this collection existed before TAK support.
   await ensureField(headers, 'events', { name: 'mapMode', type: 'text' });
+  // Attendance, typed on the summary page (calls per 1,000 attendees).
+  await ensureField(headers, 'events', { name: 'attendance', type: 'number' });
+  // Event setup's default hospitals (optional), which an MCI's hospital list starts with.
+  await ensureField(headers, 'events', { name: 'defaultHospitals', type: 'json' });
 
   await ensureCollection(
     headers,

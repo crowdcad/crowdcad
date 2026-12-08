@@ -3,14 +3,22 @@
 
 import * as React from "react";
 import {
-  Modal, ModalContent, ModalHeader, ModalBody, ModalFooter,
-  Button, Input, Select, SelectItem, Tooltip,
-} from "@heroui/react";
+  Autocomplete,
+  AutocompleteItem,
+  Button,
+  Input,
+  Select,
+  SelectItem,
+  Tooltip,
+} from '@heroui/react';
+import { findRosterPerson, rosterSuggestions, type RosterPerson } from "@/lib/roster";
+import { staticSelectorButtonProps } from "@/lib/heroStatic";
 import { CircleHelp } from "@/components/ui/icons";
 import { Role } from "@/app/types";
 import { useDispatchTerms } from "@/lib/dispatchVocabulary/context";
 import { getNextTeamName } from "./addteammodal";
 import { LABELED_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
+import DropPanel, { PanelBody, PanelFooter, PanelHeader } from '@/components/ui/overlay/DropPanel';
 
 type Props = {
   isOpen: boolean;
@@ -37,6 +45,8 @@ type Props = {
 
   /** Create mode: the event's supervisor names, oldest first. An empty call sign starts as the next one ("S1", then "S2"). */
   existingNames?: string[];
+  /** The staff roster (admins): names are suggested from it, and picking one fills in their certification. */
+  roster?: RosterPerson[];
 };
 
 export default function AddSupervisorModal({
@@ -54,6 +64,7 @@ export default function AddSupervisorModal({
   setMemberCert,
   roles,
   existingNames,
+  roster = [],
 }: Props) {
   const { t } = useDispatchTerms();
   const [submitting, setSubmitting] = React.useState(false);
@@ -68,6 +79,14 @@ export default function AddSupervisorModal({
   }, [isOpen, mode, existingNames, teamName, setTeamName]);
 
   const inputClassNames = LABELED_FIELD_CLASSNAMES;
+
+  // A roster name also fills in that person's certification.
+  const pickName = (name: string) => {
+    setMemberName(name);
+    const person = findRosterPerson(roster, name);
+    const role = person?.licensure && roles.find((r) => r.name.toLowerCase() === person.licensure!.toLowerCase());
+    if (role) setMemberCert(role.name);
+  };
 
   const selectClassNames = {
     label: "text-surface-light mb-1",
@@ -98,28 +117,14 @@ export default function AddSupervisorModal({
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenChange={(open) => { if (!open) onClose(); }}
-      placement="top-center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      classNames={{
-        base: "rounded-lg bg-surface-deepest text-surface-light mt-20",
-        header: "pb-0",
-        body: "py-4",
-        footer: "pt-0",
-      }}
-    >
-      <ModalContent>
+    <DropPanel isOpen={isOpen} onClose={onClose} width="lg">
         {(close) => (
           <>
-            <ModalHeader className="text-2xl font-bold text-surface">
+            <PanelHeader>
               {title}
-            </ModalHeader>
+            </PanelHeader>
 
-            <ModalBody className="space-y-3">
+            <PanelBody className="space-y-3">
               <Input
                 label={
                   <span className="inline-flex items-center gap-1">
@@ -140,17 +145,35 @@ export default function AddSupervisorModal({
                 isRequired
               />
 
-              <Input
+              {/* Roster names drop down once something is typed; any other name is kept as typed. */}
+              <Autocomplete
                 label={t("Supervisor Name (optional)")}
                 labelPlacement="inside"
                 variant="flat"
                 size="lg"
                 radius="lg"
-                classNames={inputClassNames}
-                value={memberName}
-                onValueChange={setMemberName}
+                allowsCustomValue
+                menuTrigger="input"
+                inputValue={memberName}
+                onInputChange={pickName}
+                onSelectionChange={(key) => {
+                  const picked = key !== null ? roster.find((p) => p.id === String(key)) : undefined;
+                  if (picked) pickName(picked.name);
+                }}
+                items={rosterSuggestions(roster, memberName)}
+                inputProps={{ classNames: inputClassNames }}
+                selectorButtonProps={staticSelectorButtonProps}
+                classNames={{ selectorButton: "hidden" }}
+                isClearable={false}
+                listboxProps={{ emptyContent: null }}
                 aria-label="Supervisor Name"
-              />
+              >
+                {(p) => (
+                  <AutocompleteItem key={p.id} textValue={p.name} description={p.licensure || undefined}>
+                    {p.name}
+                  </AutocompleteItem>
+                )}
+              </Autocomplete>
 
               <Select
                 label={t("Certification (optional)")}
@@ -172,9 +195,9 @@ export default function AddSupervisorModal({
                   </SelectItem>
                 ))}
               </Select>
-            </ModalBody>
+            </PanelBody>
 
-            <ModalFooter className="flex justify-end gap-2">
+            <PanelFooter className="flex justify-end gap-2">
               <Button
                 onPress={() => { close(); onClose(); }}
                 className="px-4 py-2 hover:bg-status-red/10 border border-status-red text-status-red"
@@ -203,10 +226,9 @@ export default function AddSupervisorModal({
               >
                 {submitLabel}
               </Button>
-            </ModalFooter>
+            </PanelFooter>
           </>
         )}
-      </ModalContent>
-    </Modal>
+    </DropPanel>
   );
 }

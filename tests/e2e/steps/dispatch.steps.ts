@@ -34,6 +34,29 @@ Then('the call should appear in the call list', async ({ page, scenarioState }) 
   await expect(page.getByText(scenarioState.loggedCallLocation)).toBeVisible();
 });
 
+// Offline (src/lib/offline): the browser loses its connection mid-event.
+When('the browser goes offline', async ({ page }) => {
+  await page.context().setOffline(true);
+});
+
+When('the browser goes back online', async ({ page }) => {
+  await page.context().setOffline(false);
+});
+
+Then('the offline bar should say {string}', async ({ page }, text: string) => {
+  await expect(page.getByTestId('dispatch-offline-bar')).toContainText(text);
+});
+
+Then('the offline bar should go away', async ({ page }) => {
+  // The waiting change is retried every few seconds until the server takes it.
+  await expect(page.getByTestId('dispatch-offline-bar')).toBeHidden({ timeout: 30_000 });
+});
+
+Then('after a reload the call should still be in the call list', async ({ page, scenarioState }) => {
+  await page.reload();
+  await expect(page.getByText(scenarioState.loggedCallLocation)).toBeVisible({ timeout: 15_000 });
+});
+
 Then('I should see the text {string} in the calls table', async ({ page }, text: string) => {
   // Scoped to the calls <table> so a plain getByText doesn't clash with the
   // same word appearing in the stat row above it (e.g. "Pending" is both a
@@ -47,11 +70,12 @@ When('I open the add team modal', async ({ page }) => {
   // Two buttons share this aria-label (condensed header + Staff tab); .first() picks either
   await page.getByRole('button', { name: 'Add Team or Supervisor' }).first().click();
   await page.getByRole('menuitem', { name: 'Add Team' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  // Named: the + menu's own popover (also role="dialog") is still fading out as the panel opens.
+  await expect(page.getByRole('dialog', { name: 'Add New Team' })).toBeVisible();
 });
 
 When('I create a team named {string} with a member {string} certified as {string}', async ({ page }, teamName: string, memberName: string, cert: string) => {
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', { name: 'Add New Team' });
   await dialog.getByLabel('Team name').fill(teamName);
   await dialog.getByLabel('Member name').fill(memberName);
   await dialog.locator('[aria-label="Certification"]').click();
@@ -115,15 +139,15 @@ Then('the quick call location field should be empty', async ({ page }) => {
 
 When('I open the event summary modal', async ({ page }) => {
   await page.getByRole('button', { name: 'Event Summary' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Event Summary' })).toBeVisible();
 });
 
 When('I close the event summary modal', async ({ page }) => {
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('dialog', { name: 'Event Summary' }).getByRole('button', { name: 'Cancel' }).click();
 });
 
 Then('the event summary modal should be closed', async ({ page }) => {
-  await expect(page.getByRole('dialog')).not.toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole('dialog', { name: 'Event Summary' })).not.toBeVisible({ timeout: 5_000 });
 });
 
 // Section switching
@@ -165,11 +189,11 @@ Then('the Log view should show {string} from {string}', async ({ page }, text: s
 When('I open the add supervisor modal', async ({ page }) => {
   await page.getByRole('button', { name: 'Add Team or Supervisor' }).first().click();
   await page.getByRole('menuitem', { name: 'Add Supervisor' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Add New Supervisor' })).toBeVisible();
 });
 
 When('I create a supervisor with call sign {string} and certification {string}', async ({ page }, callSign: string, cert: string) => {
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', { name: 'Add New Supervisor' });
   await dialog.getByLabel('Supervisor Call Sign').fill(callSign);
   await dialog.locator('[aria-label="Certification"]').click();
   await page.locator('[role="listbox"]').getByText(cert, { exact: true }).click();

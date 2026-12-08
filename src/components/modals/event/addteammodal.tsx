@@ -4,11 +4,6 @@
 import * as React from "react";
 import { X, Plus, CircleHelp } from "@/components/ui/icons";
 import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
   Button,
   Input,
   Autocomplete,
@@ -17,12 +12,13 @@ import {
   SelectItem,
   Checkbox,
   Tooltip,
-} from "@heroui/react";
+} from '@heroui/react';
 import { Role } from "@/app/types";
 import { useDispatchTerms } from "@/lib/dispatchVocabulary/context";
 import { LABELED_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
-import { findRosterPerson, type RosterPerson } from '@/lib/roster';
+import { findRosterPerson, rosterSuggestions, type RosterPerson } from '@/lib/roster';
 import { staticSelectorButtonProps } from '@/lib/heroStatic';
+import DropPanel, { PanelBody, PanelFooter, PanelHeader } from '@/components/ui/overlay/DropPanel';
 
 export type TeamMemberDraft = { name: string; cert: string; lead: boolean };
 export type TeamDraft = { name: string; members: TeamMemberDraft[] };
@@ -106,13 +102,7 @@ export default function AddTeamModal({
   const suggestingRowRef = React.useRef<number | null>(null);
 
   // Roster names for a member box: none until something is typed, then the closest few.
-  const suggestionsFor = (typed: string) => {
-    const q = typed.trim().toLowerCase();
-    if (!q) return [];
-    const starts = roster.filter((p) => p.name.toLowerCase().startsWith(q));
-    const contains = roster.filter((p) => !p.name.toLowerCase().startsWith(q) && p.name.toLowerCase().includes(q));
-    return [...starts, ...contains].filter((p) => p.name.toLowerCase() !== q).slice(0, 8);
-  };
+  const suggestionsFor = (typed: string) => rosterSuggestions(roster, typed);
   const setMemberName = (id: number, name: string) => {
     const person = findRosterPerson(roster, name);
     const role = person?.licensure && roles.find((r) => r.name.toLowerCase() === person.licensure!.toLowerCase());
@@ -226,30 +216,14 @@ export default function AddTeamModal({
   const title = titleOverride ?? (isEdit ? t("Edit Team") : t("Add New Team"));
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      placement="top-center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      classNames={{
-        base: "rounded-lg bg-surface-deepest text-surface-light mt-20",
-        header: "pb-0",
-        body: "py-4",
-        footer: "pt-0",
-      }}
-    >
-      <ModalContent>
+    <DropPanel isOpen={isOpen} onClose={onClose} width="lg">
         {(close) => (
           <>
-            <ModalHeader className="text-2xl font-bold text-surface">
+            <PanelHeader>
               {title}
-            </ModalHeader>
+            </PanelHeader>
 
-            <ModalBody>
+            <PanelBody>
               <Input
                 label={t("Team Name")}
                 labelPlacement="inside"
@@ -383,9 +357,9 @@ export default function AddTeamModal({
                   <div className="flex-1 h-px bg-surface-liner" />
                 </div>
               </div>
-            </ModalBody>
+            </PanelBody>
 
-            <ModalFooter className="flex justify-end gap-2">
+            <PanelFooter className="flex justify-end gap-2">
               <Button
                 onPress={() => {
                   close();
@@ -428,10 +402,9 @@ export default function AddTeamModal({
                   </Button>
                 </>
               )}
-            </ModalFooter>
+            </PanelFooter>
           </>
         )}
-      </ModalContent>
-    </Modal>
+    </DropPanel>
   );
 }

@@ -11,6 +11,7 @@ import { eventPath, isEventEnded, isEventScheduled } from '@/lib/eventStatus';
 import { useAuth } from '@/hooks/useauth';
 import { useAdmin } from '@/hooks/useAdmin';
 import LoadingScreen from '@/components/ui/loading-screen';
+import { useCachedState } from '@/lib/pageCache';
 import { newEventCreatePath } from '@/lib/newEvent';
 import ShareModal from '@/components/modals/sharemodal';
 import { Button, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, Input } from '@heroui/react';
@@ -48,11 +49,15 @@ const timeOf = (e: Event) => new Date(e.date).getTime() || 0;
 
 export default function VenueSelection() {
   const router = useRouter();
-  const [venues, setVenues] = useState<Venue[]>([]);
+  const { user, ready } = useAuth();
+  const uid = user?.uid ?? null;
+  // Each list starts from what it held last visit (src/lib/pageCache.ts) while the live queries catch up.
+  const cacheKey = (name: string) => uid && `venues:${name}:${uid}`;
+  const [venues, setVenues] = useCachedState<Venue[]>(cacheKey('venues'), []);
   const [loading, setLoading] = useState(true);
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [selectedVenueId, setSelectedVenueId] = useState<string | null>(null);
-  const [recentEvents, setRecentEvents] = useState<Event[]>([]);
+  const [recentEvents, setRecentEvents] = useCachedState<Event[]>(cacheKey('events'), []);
   const [searchQuery, setSearchQuery] = useState('');
   const [access, setAccess] = useState<Access>('all');
   const [tab, setTab] = useState<Tab>('events');
@@ -61,14 +66,13 @@ export default function VenueSelection() {
   // The location or piece of equipment picked in the list or on the map.
   const [picked, setPicked] = useState<MapPick | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const [ownedVenuesList, setOwnedVenuesList] = useState<Venue[]>([]);
-  const [sharedVenuesList, setSharedVenuesList] = useState<Venue[]>([]);
-  const [orgVenuesList, setOrgVenuesList] = useState<Venue[]>([]);
-  const [ownedEventsList, setOwnedEventsList] = useState<Event[]>([]);
-  const [sharedEventsList, setSharedEventsList] = useState<Event[]>([]);
-  const [orgEventsList, setOrgEventsList] = useState<Event[]>([]);
+  const [ownedVenuesList, setOwnedVenuesList] = useCachedState<Venue[]>(cacheKey('ownedVenues'), []);
+  const [sharedVenuesList, setSharedVenuesList] = useCachedState<Venue[]>(cacheKey('sharedVenues'), []);
+  const [orgVenuesList, setOrgVenuesList] = useCachedState<Venue[]>(cacheKey('orgVenues'), []);
+  const [ownedEventsList, setOwnedEventsList] = useCachedState<Event[]>(cacheKey('ownedEvents'), []);
+  const [sharedEventsList, setSharedEventsList] = useCachedState<Event[]>(cacheKey('sharedEvents'), []);
+  const [orgEventsList, setOrgEventsList] = useCachedState<Event[]>(cacheKey('orgEvents'), []);
   const [isStartingEvent, setIsStartingEvent] = useState(false);
-  const { user, ready } = useAuth();
   const { isAdmin } = useAdmin();
   const [shareModalData, setShareModalData] = useState<{
     id: string;
@@ -236,7 +240,7 @@ export default function VenueSelection() {
     return () => {
       listeners.forEach(unsub => unsub());
     };
-  }, [user]);
+  }, [user, setVenues, setRecentEvents, setOwnedVenuesList, setSharedVenuesList, setOrgVenuesList, setOwnedEventsList, setSharedEventsList, setOrgEventsList]);
 
   // Combine the owned, shared and org lists (an event shared with the viewer brings its venue along).
   useEffect(() => {
@@ -265,7 +269,7 @@ export default function VenueSelection() {
 
     setVenues(Array.from(venueMap.values()));
     setRecentEvents(uniqueEvents);
-  }, [ownedVenuesList, sharedVenuesList, orgVenuesList, ownedEventsList, sharedEventsList, orgEventsList]);
+  }, [ownedVenuesList, sharedVenuesList, orgVenuesList, ownedEventsList, sharedEventsList, orgEventsList, setVenues, setRecentEvents]);
 
   const groupOf = (e: Event): EventGroup =>
     e.status === 'draft' ? 'drafts' : isEventScheduled(e) ? 'upcoming' : isEventEnded(e, nowTick) ? 'past' : 'live';
@@ -607,7 +611,7 @@ export default function VenueSelection() {
         <tr>
           <th className={`${STICKY_HEAD} h-8 border-b border-surface-liner px-3 md:px-4`}>Location</th>
           <th className={`${STICKY_HEAD} hidden h-8 w-36 border-b border-surface-liner px-3 sm:table-cell`}>Map layer</th>
-          <th className={`${STICKY_HEAD} h-8 w-32 border-b border-surface-liner px-3 text-right md:px-4`}>Kind</th>
+          <th className={`${STICKY_HEAD} h-8 w-32 border-b border-surface-liner px-3 text-right md:px-4`}>Type</th>
         </tr>
       </thead>
       <tbody className="[&>tr>td]:border-b [&>tr>td]:border-surface-liner/60">

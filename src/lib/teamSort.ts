@@ -22,3 +22,12 @@ export function sortTeams<T extends Pick<Staff, 'team' | 'status'>>(teams: reado
   if (mode === 'desc') return sorted.sort((a, b) => byTeamName(b, a));
   return sorted.sort(byTeamName);
 }
+
+/** Equipment by the teams' sort: in "availability" mode Available items first, then by name either way. */
+export function sortEquipment<T extends { name: string; status: string }>(items: readonly T[], mode: TeamSortMode): T[] {
+  const byName = (a: T, b: T) => a.name.localeCompare(b.name, undefined, { numeric: true });
+  const sorted = [...items];
+  if (mode === 'availability') return sorted.sort((a, b) => Number(a.status !== 'Available') - Number(b.status !== 'Available') || byName(a, b));
+  if (mode === 'desc') return sorted.sort((a, b) => byName(b, a));
+  return sorted.sort(byName);
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import type { useMapFocus } from '@/hooks/useMapFocus';
 import React from 'react';
 import { Button, Input, ScrollShadow, Select, SelectItem, Tooltip } from '@heroui/react';
 import { CircleHelp, Edit2, Plus, Trash2 } from '@/components/ui/icons';
@@ -23,6 +24,8 @@ interface EquipmentManagementSectionProps {
   // when that item is added to an event, and can still adjust from there.
   locationOptions: string[];
   onSetLocation: (idx: number, location: string | undefined) => void;
+  /** Points a row's item out on the map beside the list (useMapFocus). */
+  rowFocus?: ReturnType<typeof useMapFocus>;
 }
 
 const selectClassNames = {
@@ -46,6 +49,7 @@ export default function EquipmentManagementSection({
   removeEquipment,
   locationOptions,
   onSetLocation,
+  rowFocus,
 }: EquipmentManagementSectionProps) {
   return (
     <>
@@ -83,7 +87,8 @@ export default function EquipmentManagementSection({
             <div
               key={item.id}
               data-testid="equipment-row"
-              className="rounded-sm p-1 bg-default/40"
+              {...rowFocus?.rowProps(item.name)}
+              className={`rounded-sm p-1 bg-default/40 ${rowFocus?.isPicked(item.name) ? 'ring-1 ring-accent' : ''}`}
             >
               <div className="flex items-center gap-2 px-2 py-1">
                 {editingEquipmentIndex === idx ? (
