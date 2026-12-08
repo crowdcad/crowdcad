@@ -202,7 +202,7 @@ async function globalSetup(): Promise<void> {
   for (const field of [{ name: 'vehiclesEnabled', type: 'bool' }, { name: 'vehicles', type: 'json' }]) await ensureField(headers, 'venues', field);
   for (const field of [{ name: 'vehiclesEnabled', type: 'bool' }, { name: 'eventVehicles', type: 'json' }]) await ensureField(headers, 'events', field);
   // Legal hold (tests/e2e/features/records.feature).
-  for (const field of [{ name: 'legalHold', type: 'bool' }, { name: 'legalHoldAt', type: 'number' }, { name: 'legalHoldBy', type: 'text' }]) {
+  for (const field of [{ name: 'legalHold', type: 'bool' }, { name: 'legalHoldAt', type: 'number' }, { name: 'legalHoldBy', type: 'text' }, { name: 'attendance', type: 'number' }]) {
     await ensureField(headers, 'events', field);
   }
 

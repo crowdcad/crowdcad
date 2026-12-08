@@ -92,6 +92,7 @@ import {
   createLucideIcon,
   SquareArrowOutUpRight as LSquareArrowOutUpRight,
   Sun as LSun,
+  Thermometer as LThermometer,
   Trash2 as LTrash2,
   TriangleAlert as LTriangleAlert,
   Truck as LTruck,
@@ -650,6 +651,12 @@ export const Sun = withCompact(LSun, (
   <>
     <circle cx="12" cy="12" r="4"/>
     <path d="M12 2 V5 M12 19 V22 M2 12 H5 M19 12 H22 M4.9 4.9 L7 7 M17 17 L19.1 19.1 M4.9 19.1 L7 17 M17 7 L19.1 4.9"/>
+  </>
+));
+export const Thermometer = withCompact(LThermometer, (
+  <>
+    <path d="M10 14.5 V3 H14 V14.5"/>
+    <circle cx="12" cy="18" r="4"/>
   </>
 ));
 export const Trash2 = withCompact(LTrash2, (

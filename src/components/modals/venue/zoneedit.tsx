@@ -3,17 +3,13 @@
 
 import * as React from "react";
 import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
   Button,
   Input,
-} from "@heroui/react";
+} from '@heroui/react';
 import DispatchZoneCheckbox from "@/components/venue-management/DispatchZoneCheckbox";
 import { ZONE_COLOR_PALETTE } from "@/lib/zoneColors";
 import { LABELED_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
+import Sheet, { SheetBody, SheetFooter, SheetHeader } from '@/components/ui/overlay/Sheet';
 
 type Props = {
   isOpen: boolean;
@@ -58,28 +54,14 @@ export default function ZoneEditModal({
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenChange={handleClose}
-      placement="center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      classNames={{
-        base: "rounded-lg bg-surface-deepest text-surface-light",
-        header: "pb-0",
-        body: "py-4",
-        footer: "pt-0",
-      }}
-    >
-      <ModalContent>
+    <Sheet isOpen={isOpen} onClose={handleClose} width="md" testId="zone-edit-sheet">
         {() => (
           <>
-            <ModalHeader className="text-2xl font-bold text-surface">
+            <SheetHeader>
               Edit Area
-            </ModalHeader>
+            </SheetHeader>
 
-            <ModalBody>
+            <SheetBody>
               <Input
                 label="Area name"
                 labelPlacement="outside"
@@ -110,9 +92,9 @@ export default function ZoneEditModal({
               </div>
 
               <DispatchZoneCheckbox isSelected={isDispatchZone} onValueChange={setIsDispatchZone} labelClassName="text-surface-light text-sm" />
-            </ModalBody>
+            </SheetBody>
 
-            <ModalFooter>
+            <SheetFooter>
               <Button
                 variant="flat"
                 onPress={handleClose}
@@ -127,10 +109,9 @@ export default function ZoneEditModal({
               >
                 Save
               </Button>
-            </ModalFooter>
+            </SheetFooter>
           </>
         )}
-      </ModalContent>
-    </Modal>
+    </Sheet>
   );
 }

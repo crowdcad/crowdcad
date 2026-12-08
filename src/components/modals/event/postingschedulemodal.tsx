@@ -2,10 +2,10 @@
 
 import React, { useState, useMemo } from 'react';
 import {
-  Modal, ModalContent, ModalHeader, ModalBody,
   Button, Select, SelectItem, ButtonGroup,
 } from '@heroui/react';
 import { ChevronLeft, ChevronRight } from '@/components/ui/icons';
+import Sheet from '@/components/ui/overlay/Sheet';
 import { Event, PostAssignment } from '@/app/types';
 import { computeAutofillAssignments } from '@/lib/postingAutofill';
 
@@ -200,54 +200,37 @@ export default function PostingScheduleModal({
   const canGoPrev = mobileColumnOffset > 0;
   const canGoNext = mobileColumnOffset + 2 < times.length;
 
-  if (!isOpen) return null;
-
   return (
-    <Modal
+    <Sheet
       isOpen={isOpen}
-      onOpenChange={(open) => { if (!open) onClose(); }}
-      size="5xl"
-      scrollBehavior="inside"
-      placement="center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      classNames={{
-        base: 'rounded-lg bg-surface-deepest text-surface-light max-h-[90vh] max-w-[95vw] sm:max-w-[90vw] lg:max-w-5xl overflow-hidden',
-        wrapper: 'overflow-hidden',
-        header: 'pb-3',
-        body: 'pt-2 pb-4 overflow-y-auto overflow-x-hidden',
-      }}
+      onClose={onClose}
+      title="Schedule"
+      width="xl"
+      testId="posting-schedule"
+      bodyClassName="overflow-x-hidden"
+      actions={
+        <>
+          <Button
+            onPress={onClearAllPostAssignments}
+            size="sm"
+            className="px-2 py-1 hover:bg-status-red/10 border border-status-red text-status-red"
+            variant="bordered"
+            radius="full"
+          >
+            Clear
+          </Button>
+          <Button
+            onPress={handleAutofill}
+            size="sm"
+            radius="full"
+            variant="flat"
+            className="px-2 py-1 hover:bg-surface-liner text-surface-light"
+          >
+            Autofill
+          </Button>
+        </>
+      }
     >
-      <ModalContent>
-        { (
-          <>
-            <ModalHeader className="flex justify-between items-center">
-              <h2 className="text-xl font-bold">Schedule</h2>
-              <div className="flex items-center gap-2">
-                <Button
-                  onPress={onClearAllPostAssignments}
-                  size="sm"
-                  className="px-2 py-1 hover:bg-status-red/10 border border-status-red text-status-red"
-                  variant="bordered"
-                  radius="full"
-                >
-                  Clear
-                </Button>
-                <Button
-                  onPress={handleAutofill}
-                  size="sm"
-                  radius="full"
-                  variant="flat"
-                  className="px-2 py-1 hover:bg-surface-liner text-surface-light"
-                >
-                  Autofill
-                </Button>
-              </div>
-            </ModalHeader>
-
-
-            <ModalBody>
               {/* Desktop View - Full Table */}
               <div className="hidden lg:block w-full overflow-x-auto scrollbar-hide">
                 <table className="w-full border-collapse text-sm">
@@ -442,10 +425,6 @@ export default function PostingScheduleModal({
                   </ButtonGroup>
                 </div>
               </div>
-            </ModalBody>
-          </>
-        )}
-      </ModalContent>
-    </Modal>
+    </Sheet>
   );
 }

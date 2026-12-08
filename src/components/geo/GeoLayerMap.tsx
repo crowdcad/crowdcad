@@ -10,9 +10,7 @@ import { PREF, usePref } from '@/lib/geo/prefs';
 import BasemapToolbar from './BasemapToolbar';
 import { areaDraftShapes, areaVertexPins } from './AreaVertex';
 import BasemapView, { type BasemapViewRequest, type GeoPin, type GeoShape, type HeatPoint } from './BasemapView';
-import { postSymbol } from './postIcon';
-import { MapSymbol, SYMBOL_BOX } from './mapSymbol';
-import { MAP_INK } from '@/lib/colorTokens';
+import { AT_PIN, PostMarker } from '@/components/modals/event/venuemapmodal';
 
 const DEFAULT_GEO_IMAGE_OPACITY = 0.7;
 
@@ -120,41 +118,15 @@ export default function GeoLayerMap({
     if (typeof post === 'string' || !post.name) return [];
     const at = postLatLng(post, layer);
     if (!at) return [];
-    const selected = selectedPostName === post.name;
-    const symbol = postSymbol(post);
+    // The dispatch map's own location marker: it grows on hover with its name, and a selected one gets the arrow.
+    const marker = <PostMarker post={post} at={AT_PIN} scale={1} isSelected={selectedPostName === post.name} onSelect={onPostClick ? () => onPostClick(idx) : undefined} />;
     return [
       {
         key: `post:${idx}:${post.name}`,
         lat: at.lat,
         lng: at.lng,
-        anchor: 'bottom' as const,
         onDragEnd: onPostMove ? (p: LatLng) => onPostMove(idx, p) : undefined,
-        node: (
-          <button
-            type="button"
-            className="flex flex-col items-center"
-            data-placing-target={postsClickableWhilePlacing ? '' : undefined}
-            onClick={(e) => {
-              e.stopPropagation();
-              onPostClick?.(idx);
-            }}
-            title={post.name}
-          >
-            <span
-              className={`whitespace-nowrap rounded px-1 text-[11px] font-medium shadow ${
-                selected ? 'bg-accent text-surface-light' : 'bg-surface-deepest/90 text-surface-light'
-              }`}
-            >
-              {post.name}
-            </span>
-            {/* Half a symbol box tall: the symbol's tip (its center) is the bottom edge, which is the pin's anchor. */}
-            <span className="relative block" style={{ width: SYMBOL_BOX, height: SYMBOL_BOX / 2 }}>
-              <span className="absolute left-0 top-0">
-                <MapSymbol kind={symbol.kind} fill={MAP_INK.place} glyph={symbol.glyph} />
-              </span>
-            </span>
-          </button>
-        ),
+        node: postsClickableWhilePlacing ? <span data-placing-target="">{marker}</span> : marker,
       },
     ];
   });

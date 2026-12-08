@@ -18,7 +18,7 @@ import { parseAgeSex } from '@/lib/ageSex';
 const SKIP_KEYS = new Set([
   'id', 'status', 'phase', 'kind', 'outcome', 'color', 'previousStatus', 'mode', 'mapMode', 'userId',
   'createdAt', 'updatedAt', 'date', 'log', 'custodyLog', 'surgeLog', 'periods', 'interactionSessions',
-  'message', 'mapUrl', 'by', 'from', 'to', 'type', 'action', 'icon', 'reason',
+  'message', 'mapUrl', 'by', 'from', 'to', 'type', 'action', 'icon', 'reason', 'writeRoles',
 ]);
 
 /** Words the board itself writes as locations or labels. */

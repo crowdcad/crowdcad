@@ -2,14 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
   Button,
 } from '@heroui/react';
-import { STATIC_CLOSE_BUTTON_CLASS } from '@/lib/heroStatic';
+import DropPanel, { PanelBody, PanelFooter, PanelHeader } from '@/components/ui/overlay/DropPanel';
 
 export interface EventSummaryModalProps {
   open: boolean;
@@ -43,32 +38,18 @@ export default function EventSummaryModal({
   };
 
   return (
-    <Modal
-      isOpen={open}
-      onOpenChange={(open) => { if (!open) onClose(); }}
-      placement="center"
-      backdrop="opaque"
-      radius="lg"
-      classNames={{
-        base: 'rounded-lg bg-surface-deepest text-surface-light max-w-lg w-full',
-        header: 'pb-0',
-        body: 'py-4',
-        footer: 'pt-0',
-        closeButton: STATIC_CLOSE_BUTTON_CLASS,
-      }}
-    >
-      <ModalContent>
-        <ModalHeader className="flex flex-col gap-1">
+    <DropPanel isOpen={open} onClose={onClose} width="md" testId="event-summary-panel">
+        <PanelHeader>
           Event Summary
-        </ModalHeader>
-        <ModalBody>
+        </PanelHeader>
+        <PanelBody>
           <p className="text-surface-light/90 text-sm">
             View or export a summary of all dispatch activity associated with this
             event. Viewing the summary does not end the event. You can return to the
             event at any time through the venue selection page.
           </p>
-        </ModalBody>
-        <ModalFooter className="flex items-center justify-end gap-2">
+        </PanelBody>
+        <PanelFooter className="flex items-center justify-end gap-2">
           <Button
             onPress={onClose}
             className="px-4 py-2 hover:bg-status-red/10 border border-status-red text-status-red"
@@ -95,8 +76,7 @@ export default function EventSummaryModal({
           >
             View Full Summary
           </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+        </PanelFooter>
+    </DropPanel>
   );
 }

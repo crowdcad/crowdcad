@@ -14,6 +14,7 @@ export interface DispatchExtras {
   strip: ReactNode | null;
   toolbar: ReactNode[];
   mounted: ReactNode[];
+  navbar: ReactNode[];
   mapOverlay: MapOverlay | undefined;
   background: ReactNode[];
   logRows: LogRow[];
@@ -51,6 +52,7 @@ export function mergeDispatch(parts: DispatchContribution[]): DispatchExtras {
     strip: first(parts.map((p) => p.strip)),
     toolbar: parts.flatMap((p) => (p.toolbar ? [p.toolbar] : [])),
     mounted: parts.flatMap((p) => (p.mounted ? [p.mounted] : [])),
+    navbar: parts.flatMap((p) => (p.navbar ? [p.navbar] : [])),
     mapOverlay: first(parts.map((p) => p.mapOverlay)) ?? undefined,
     background: parts.flatMap((p) => (p.background ? [p.background] : [])),
     logRows: parts.flatMap((p) => p.logRows ?? []),

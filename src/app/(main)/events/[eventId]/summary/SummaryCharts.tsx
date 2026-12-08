@@ -110,7 +110,7 @@ export default function SummaryCharts({
                 />
                 <Legend />
                 <Bar yAxisId="pct" stackId="status" dataKey="available" name="Available" fill={STATUS_COLORS_HEX.green} isAnimationActive={false} />
-                <Bar yAxisId="pct" stackId="status" dataKey="onBreak" name="On Break" fill={STATUS_COLORS_HEX.blue} isAnimationActive={false} />
+                <Bar yAxisId="pct" stackId="status" dataKey="onBreak" name="Unavailable" fill={STATUS_COLORS_HEX.blue} isAnimationActive={false} />
                 <Bar yAxisId="pct" stackId="status" dataKey="inClinic" name="In Clinic" fill={STATUS_COLORS_HEX.orange} isAnimationActive={false} />
                 <Bar yAxisId="pct" stackId="status" dataKey="onCalls" name="On Calls" fill={STATUS_COLORS_HEX.red} isAnimationActive={false} />
                 <Line yAxisId="calls" dataKey="calls" name="Calls attached" stroke="currentColor" strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />

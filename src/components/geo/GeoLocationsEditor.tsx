@@ -10,6 +10,7 @@ import MarkerModeToggleButton from '@/components/venue-management/MarkerModeTogg
 import AreaModeToggleButton from '@/components/venue-management/AreaModeToggleButton';
 import PendingMarkerDialog from '@/components/venue-management/PendingMarkerDialog';
 import PendingZoneDialog from '@/components/venue-management/PendingZoneDialog';
+import { clipOutsideCoords, readNoOverlapPref, writeNoOverlapPref } from '@/lib/zoneClip';
 import { MIN_AREA_POINTS } from './AreaVertex';
 import { usePolygonDraft } from '@/hooks/usePolygonDraft';
 import TutorialTip from '@/components/ui/TutorialTip';
@@ -58,6 +59,9 @@ export default function GeoLocationsEditor({
   const [zoneName, setZoneName] = useState('');
   const [zoneColor, setZoneColor] = useState('');
   const [zoneIsDispatch, setZoneIsDispatch] = useState(false);
+  const [noOverlap, setNoOverlap] = useState(false);
+  useEffect(() => setNoOverlap(readNoOverlapPref()), []);
+  const [clipError, setClipError] = useState<string | null>(null);
   const zoneInputRef = useRef<HTMLInputElement | null>(null);
 
   const cancelMarker = () => {
@@ -66,6 +70,7 @@ export default function GeoLocationsEditor({
     setMarkerIsClinic(false);
   };
   const cancelZone = () => {
+    setClipError(null);
     draft.reset();
     setZoneName('');
     setZoneColor('');
@@ -130,12 +135,20 @@ export default function GeoLocationsEditor({
       cancelZone();
       return;
     }
+    // "Keep out of other areas": the outline is cut back around the layer's other areas.
+    let coords = pendingZone.coords;
+    if (noOverlap && (layer.zones || []).length) {
+      const clipped = clipOutsideCoords(coords, (layer.zones || []).flatMap((z) => (z.coords ? [z.coords] : [])));
+      if (!clipped) return setClipError('This area is inside other areas. Draw it outside them, or untick Keep out of other areas.');
+      coords = clipped;
+    }
+    setClipError(null);
     const error = onAddZone({
       id: randomId(),
       name,
       color: zoneColor || getNextZoneColor(layer.zones || []),
       points: [],
-      coords: pendingZone.coords,
+      coords,
       isDispatchZone: zoneIsDispatch,
     });
     if (error) {
@@ -235,6 +248,8 @@ export default function GeoLocationsEditor({
             setZoneIsDispatchZoneInput={setZoneIsDispatch}
             onConfirm={confirmZone}
             onCancel={cancelZone}
+            noOverlap={(layer.zones || []).length ? { on: noOverlap, set: (on) => { setNoOverlap(on); writeNoOverlapPref(on); setClipError(null); } } : undefined}
+            error={clipError}
           />
         )}
       </div>

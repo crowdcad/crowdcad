@@ -73,6 +73,8 @@ export interface Venue {
   /** Vehicles are set up for this venue (src/lib/vehicles.ts). */
   vehiclesEnabled?: boolean;
   vehicles?: Vehicle[];
+  /** Hospitals picked in venue setup (optional), with their location when found on the map. */
+  defaultHospitals?: DefaultHospital[];
 }
 
 /**
@@ -83,6 +85,14 @@ export interface Vehicle {
   id: string;
   name: string;
   location?: string;
+}
+
+/** A hospital picked in venue setup, typed or found near a point (with its location then). */
+export interface DefaultHospital {
+  id: string;
+  name: string;
+  lat?: number;
+  lng?: number;
 }
 
 export interface Event {
@@ -140,6 +150,9 @@ export interface Event {
   /** Seconds an unassigned ("Pending") call may sit without a team before a surge alert fires. Defaults to 120 (2:00) when unset. */
   unassignedCallSurgeSeconds?: number;
 
+  /** Hospitals picked in event setup before they moved to venue setup (`Venue.defaultHospitals`); still read when set. */
+  defaultHospitals?: DefaultHospital[];
+
   /** Map mode: unset or 'standard' for a standard event; 'tak' loads the optional TAK live-tracking module. Core reads it only to decide whether to load that module. Owner/admin only. */
   mapMode?: 'standard' | 'tak';
 
@@ -149,6 +162,9 @@ export interface Event {
   manualSurgeStartedAt?: number;
   /** Every surge period this event has had, oldest first. The last entry's `endedAt` is unset while a surge is currently active (mirrors `manualSurgeActive`/`manualSurgeStartedAt`). */
   surgeLog?: SurgePeriod[];
+
+  /** How many people attended, entered on the summary page; reports show calls per 1,000 attendees from it. */
+  attendance?: number;
 
   /** Notes typed into the dispatch board's Log view while it had a note box (it searches now); still shown there. "HHMM - text". */
   eventLog?: TeamLogEntry[];
@@ -244,6 +260,8 @@ export interface Call {
   outcome?: ClinicOutcome;
   /** Ambulance/transport unit number captured when outcome is set to 'Transported'. */
   transportUnit?: string;
+  /** A reporting category set in the summary's review (src/lib/complaintCategories.ts); unset, it's worked out from the complaint. */
+  complaintCategory?: string;
 }
 
 export interface CallLogEntry {

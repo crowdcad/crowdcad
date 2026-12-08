@@ -2,21 +2,23 @@
 
 import React from 'react';
 import { MapSymbol } from '@/components/geo/mapSymbol';
+import { postSymbol } from '@/components/geo/postIcon';
 import { MAP_INK } from '@/lib/colorTokens';
+import { MARKER_ENLARGE, MarkerCard, MarkerCardTitle } from '@/components/modals/event/venuemapmodal';
 
-// The single post/incident marker pin rendered on a venue map — extracted
-// from VenueManagementPageClient's inline renderMarkers() so it's one
-// component shared by every map that shows markers (venue management's own
-// Locations/Map steps today; anywhere else that needs the same pin, like
-// the marketing site's features-page demo, going forward). Editing this
-// file is the one place to change how a marker looks or behaves anywhere
-// it's used.
+// The location pin on venue setup's image map (Locations step), which can be
+// dragged and renamed there. It looks and moves like the dispatch map's own
+// location marker (PostMarker): the same symbol, the same grow on hover,
+// the same card with its name, and the same arrow when it is selected (a row
+// in the Locations list hovered or clicked).
 export interface VenueMapMarkerProps {
   x: number; // percent, left edge of the map image
   y: number; // percent, top edge of the map image
   name?: string;
   isClinic?: boolean;
   isHover?: boolean;
+  /** Picked in the list beside the map: the dispatch map's arrow points at it. */
+  isSelected?: boolean;
   isPending?: boolean;
   isDragging?: boolean;
   /** Ambient zoom level of the map this marker sits on. The pin counter-scales against it so it stays a constant on-screen size instead of growing/shrinking as the map zooms. Defaults to 1 (no ambient zoom). */
@@ -34,6 +36,7 @@ export default function VenueMapMarker({
   name,
   isClinic,
   isHover,
+  isSelected,
   isPending,
   isDragging,
   scale = 1,
@@ -43,37 +46,34 @@ export default function VenueMapMarker({
   onMouseDown,
   onClick,
 }: VenueMapMarkerProps) {
-  const emphasis = isPending ? 1.3 : isHover || isDragging ? 1.15 : 1;
+  const grown = !!(isPending || isHover || isDragging || isSelected);
+  const { kind, glyph } = postSymbol({ name: name ?? '', x, y, isClinic }, isClinic);
 
   return (
-    <>
-      <div style={{ left: `${x}%`, top: `${y}%` }} className="absolute z-10">
-        <div
-          // The symbol's box is centered on its tip, so the pin grows upward from the spot it marks.
-          style={{ transform: `translate(-50%, -50%) scale(${emphasis / scale})`, pointerEvents: 'none' }}
-          className={`relative transition-transform ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
-          onMouseEnter={onMouseEnter}
-          onMouseLeave={onMouseLeave}
-          onMouseDown={onMouseDown}
-          onClick={onClick}
-        >
-          {isPending && (
-            <span
-              className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-circle"
-              style={{ backgroundColor: 'hsl(var(--map-marker) / 0.6)' }}
-            />
-          )}
-          <MapSymbol kind={isClinic ? 'clinic' : 'post'} fill={MAP_INK.place} />
-        </div>
+    <div style={{ left: `${x}%`, top: `${y}%`, zIndex: grown ? 30 : 10 }} className="absolute">
+      <div
+        // The symbol's box is centered on its tip, so the pin grows upward from the spot it marks.
+        style={{ transform: `translate(-50%, -50%) scale(${(grown ? MARKER_ENLARGE : 1) / scale})`, transition: 'transform 0.15s ease-out', pointerEvents: 'none' }}
+        className={`relative ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        onMouseEnter={onMouseEnter}
+        onMouseLeave={onMouseLeave}
+        onMouseDown={onMouseDown}
+        onClick={onClick}
+      >
+        {isPending && (
+          <span
+            className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-circle"
+            style={{ backgroundColor: 'hsl(var(--map-marker) / 0.6)' }}
+          />
+        )}
+        <MapSymbol kind={kind} fill={MAP_INK.place} glyph={glyph} searched={isSelected && !isPending} title={name} />
+        {showTooltip && (isHover || isSelected) && !isPending && !isDragging && name && (
+          <MarkerCard grown={grown}>
+            <MarkerCardTitle>{name}</MarkerCardTitle>
+            {kind === 'clinic' ? 'Clinic' : 'Location'}
+          </MarkerCard>
+        )}
       </div>
-      {showTooltip && isHover && !isPending && name && (
-        <div
-          style={{ left: `calc(${x}% - 50px)`, top: `calc(${y}% - 40px)` }}
-          className="pointer-events-none absolute z-20 rounded-md bg-surface-deepest/95 px-2 py-1 text-xs text-surface-light shadow-lg border border-default whitespace-nowrap"
-        >
-          {name}
-        </div>
-      )}
-    </>
+    </div>
   );
 }

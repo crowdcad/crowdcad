@@ -12,7 +12,7 @@ Feature: Main navigation
   Scenario: Home link navigates to the landing page
     When I click the "Home" link
     Then the URL should be "/"
-    And I should see the heading "Welcome back to CrowdCAD"
+    And I should see the heading "Running now"
 
   Scenario: Venues link navigates to venue selection
     Given I navigate to "/"
@@ -23,9 +23,9 @@ Feature: Main navigation
     Given I navigate to "/profile"
     Then I should see the heading "Security"
 
-  Scenario: Authenticated landing page shows Start a New Event
+  Scenario: Authenticated landing page shows Set up an event
     Given I navigate to "/"
-    Then I should see a "Start a New Event" button
+    Then I should see a "Set up an event" button
     And I should not see a "Sign In" button
-    When I click the "Start a New Event" button
+    When I click the "Set up an event" button
     Then the URL should be "/venues/selection"

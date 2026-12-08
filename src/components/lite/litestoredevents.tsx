@@ -68,6 +68,7 @@ export default function LiteStoredEvents() {
       title: 'Delete all Lite events?',
       message: `All ${events.length} events stored in this browser and their logs will be deleted. They can't be recovered.`,
       confirmLabel: 'Delete all',
+      blocking: true,
       onConfirm: async () => {
         for (const e of events) await deleteLiteEvent(e.id);
         await reload();

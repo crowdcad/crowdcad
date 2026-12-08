@@ -1,3 +1,4 @@
+import type { useMapFocus } from '@/hooks/useMapFocus';
 import React from 'react';
 import { Button, Checkbox, Chip, Input, ScrollShadow, Select, SelectItem, Tooltip } from '@heroui/react';
 import { CircleHelp, Plus, Trash2 } from '@/components/ui/icons';
@@ -32,6 +33,8 @@ type Props = {
   };
   /** A tutorial callout under the post picker (Lite mode). */
   postsHint?: string;
+  /** Points a row's location or equipment out on the map beside the list (useMapFocus). */
+  rowFocus?: ReturnType<typeof useMapFocus>;
 };
 
 /** Standard posts (the venue's default set) or a hand-picked set, when the venue has standard posts. */
@@ -65,6 +68,7 @@ export function PostsSelectionSection({
   setLastSelectedPostIndex,
   selectClassNames,
   postsHint,
+  rowFocus,
 }: Props) {
   if (!hasVenue) return null;
 
@@ -182,6 +186,7 @@ export function PostsSelectionSection({
                 return (
                   <Chip
                     key={idx}
+                    {...rowFocus?.rowProps(postName)}
                     onClose={() => {
                       setEventData((prev) => ({
                         ...prev,
@@ -189,7 +194,7 @@ export function PostsSelectionSection({
                       }));
                     }}
                     variant="flat"
-                    className="bg-accent/20 text-accent"
+                    className={`cursor-pointer bg-accent/20 text-accent ${rowFocus?.isPicked(postName) ? 'ring-1 ring-accent' : ''}`}
                   >
                     {postName}
                   </Chip>
@@ -211,7 +216,8 @@ export function EquipmentSelectionSection({
   allPosts,
   getPostName,
   vehicleNames = [],
-}: Pick<Props, 'hasVenue' | 'eventData' | 'setEventData' | 'selectClassNames' | 'allPosts' | 'getPostName'> & {
+  rowFocus,
+}: Pick<Props, 'hasVenue' | 'eventData' | 'setEventData' | 'selectClassNames' | 'allPosts' | 'getPostName' | 'rowFocus'> & {
   /** The event's vehicles, while vehicles are on: equipment can live on one. */
   vehicleNames?: string[];
 }) {
@@ -322,7 +328,7 @@ export function EquipmentSelectionSection({
               {venueEquipment.map((equip) => {
                 const selected = eventData.eventEquipment.find((e) => e.id === equip.id);
                 return (
-                  <tr key={equip.id} className={`border-t border-surface-liner ${selected ? '' : 'text-surface-faint'}`} data-testid={`event-equipment-row-${equip.name}`}>
+                  <tr key={equip.id} {...rowFocus?.rowProps(equip.name)} className={`border-t border-surface-liner ${selected ? '' : 'text-surface-faint'} ${rowFocus?.isPicked(equip.name) ? 'bg-accent/10' : ''}`} data-testid={`event-equipment-row-${equip.name}`}>
                     <td className={cell}>
                       <Checkbox aria-label={`Use ${equip.name}`} size="sm" isSelected={!!selected} classNames={{ wrapper: 'after:bg-accent' }} onValueChange={(checked) => setVenueSelected([equip], checked)} />
                     </td>
@@ -334,7 +340,7 @@ export function EquipmentSelectionSection({
                 );
               })}
               {customEquipment.map((equip) => (
-                <tr key={equip.id} className="border-t border-surface-liner" data-testid={`event-equipment-row-${equip.name}`}>
+                <tr key={equip.id} {...rowFocus?.rowProps(equip.name)} className={`border-t border-surface-liner ${rowFocus?.isPicked(equip.name) ? 'bg-accent/10' : ''}`} data-testid={`event-equipment-row-${equip.name}`}>
                   <td className={cell} />
                   <td className={`${cell} font-medium`}>
                     {equip.name}

@@ -9,7 +9,7 @@ Feature: Landing page
     Then the page title should be "CrowdCAD"
 
   Scenario: Main heading is displayed
-    Then I should see the heading "Welcome back to CrowdCAD"
+    Then I should see the heading "Sign in to CrowdCAD"
 
   Scenario: Sign In button is shown when logged out
     Then I should see a "Sign In" button
@@ -20,3 +20,7 @@ Feature: Landing page
 
   Scenario: Footer link is shown
     Then I should see a link "crowdcad.org"
+
+  Scenario: No navbar while signed out
+    Then I should see the heading "Sign in to CrowdCAD"
+    And I should not see a "Home" link

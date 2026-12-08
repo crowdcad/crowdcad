@@ -4,17 +4,13 @@
 import { LABELED_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import * as React from "react";
 import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
   Button,
   Checkbox,
   Input,
   Select,
   SelectItem,
-} from "@heroui/react";
+} from '@heroui/react';
+import Sheet, { SheetBody, SheetFooter, SheetHeader } from '@/components/ui/overlay/Sheet';
 
 type Props = {
   isOpen: boolean;
@@ -67,28 +63,14 @@ export default function LocationEditModal({
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenChange={handleClose}
-      placement="center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      classNames={{
-        base: "rounded-lg bg-surface-deepest text-surface-light",
-        header: "pb-0",
-        body: "py-4",
-        footer: "pt-0",
-      }}
-    >
-      <ModalContent>
+    <Sheet isOpen={isOpen} onClose={handleClose} width="md" testId="location-edit-sheet">
         {() => (
           <>
-            <ModalHeader className="text-2xl font-bold text-surface">
+            <SheetHeader>
               Edit Location
-            </ModalHeader>
+            </SheetHeader>
 
-            <ModalBody>
+            <SheetBody>
               {/* Location name */}
               <Input
                 label="Location name"
@@ -133,9 +115,9 @@ export default function LocationEditModal({
               >
                 Mark as Clinic
               </Checkbox>
-            </ModalBody>
+            </SheetBody>
 
-            <ModalFooter>
+            <SheetFooter>
               <Button
                 variant="flat"
                 onPress={handleClose}
@@ -150,10 +132,9 @@ export default function LocationEditModal({
               >
                 Save
               </Button>
-            </ModalFooter>
+            </SheetFooter>
           </>
         )}
-      </ModalContent>
-    </Modal>
+    </Sheet>
   );
 }

@@ -33,6 +33,7 @@ CrowdCAD is an open-source, browser-based Computer-Aided Dispatch (CAD) system f
 - **License:** [LICENSE.md](LICENSE.md)
 - **Privacy:** [PRIVACY.md](PRIVACY.md)
 - **Deployment disclaimer:** [DISCLAIMER.md](DISCLAIMER.md)
+- **Trademarks:** [TRADEMARKS.md](TRADEMARKS.md)
 
 #### Quickstart
 

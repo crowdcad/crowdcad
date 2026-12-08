@@ -4,10 +4,15 @@
  * from its headers, src/lib/rosterCsv.ts), and import. Names already on the roster update those people.
  */
 import React, { useMemo, useRef, useState } from 'react';
-import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem } from '@heroui/react';
+import {
+  Button,
+  Select,
+  SelectItem,
+} from '@heroui/react';
 import { Upload } from '@/components/ui/icons';
 import { saveRosterPerson, type RosterPerson } from '@/lib/roster';
 import { guessRosterMapping, parseCsv, ROSTER_IMPORT_FIELDS, rosterImport, type RosterImportField, type RosterMapping } from '@/lib/rosterCsv';
+import Sheet, { SheetBody, SheetFooter, SheetHeader } from '@/components/ui/overlay/Sheet';
 
 const SKIP = 'skip';
 
@@ -73,10 +78,9 @@ export default function RosterImportModal({ isOpen, onClose, roster, onImported 
   const sample = (col: number | undefined) => (col === undefined ? '' : (body.find((r) => r[col]?.trim())?.[col] ?? ''));
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} placement="top-center" backdrop="opaque" hideCloseButton radius="lg" size="2xl" classNames={{ base: 'rounded-lg bg-surface-deepest text-surface-light mt-20' }}>
-      <ModalContent data-testid="roster-import">
-        <ModalHeader className="text-2xl font-bold text-surface">Import roster</ModalHeader>
-        <ModalBody className="space-y-3">
+    <Sheet isOpen={isOpen} onClose={close} width="lg" testId="roster-import">
+        <SheetHeader>Import roster</SheetHeader>
+        <SheetBody className="space-y-3">
           <div className="flex items-center gap-2">
             <Button size="sm" radius="full" variant="flat" startContent={<Upload className="h-4 w-4" />} onPress={() => fileInput.current?.click()}>
               Choose CSV file
@@ -130,8 +134,8 @@ export default function RosterImportModal({ isOpen, onClose, roster, onImported 
               </p>
             </>
           )}
-        </ModalBody>
-        <ModalFooter className="flex justify-end gap-2">
+        </SheetBody>
+        <SheetFooter className="flex justify-end gap-2">
           <Button onPress={close} className="border border-status-red px-4 py-2 text-status-red hover:bg-status-red/10" variant="bordered" radius="lg">
             Cancel
           </Button>
@@ -145,8 +149,7 @@ export default function RosterImportModal({ isOpen, onClose, roster, onImported 
           >
             {plan ? `Import ${plan.added.length + plan.updated.length}` : 'Import'}
           </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+        </SheetFooter>
+    </Sheet>
   );
 }

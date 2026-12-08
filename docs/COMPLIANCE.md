@@ -18,6 +18,7 @@ Most of these settings are off until an admin turns them on, because the right a
 | [Retention](#retention) | Off: ended events are kept until someone deletes them | Profile > Admin > Records |
 | [Legal hold](#legal-hold) | No event held | An event's summary page |
 | [Full event record](#full-event-record) | Available to the event's owner and admins | An event's summary page |
+| [Backups and recovery](#backups-and-recovery) | Off until you turn them on in your backend | Google Cloud (Firebase) or PocketBase Settings > Backups |
 
 ## Audit log
 
@@ -98,13 +99,49 @@ The event's owner or an admin can place a legal hold from the event's summary pa
 
 The event's owner or an admin can export an event's complete record as one JSON file from its summary page (**Full Record**). It holds the event with every call and its log, every team and its log, the clinic records, the event log and surge history, the event's audit rows, and any optional feature's data for it. Use it for record keeping and records requests. The CSV exports stay the everyday summaries. Each export is recorded in the audit log.
 
+## Backups and recovery
+
+CrowdCAD keeps no copy of your data, and a new Firebase project has no backups at all. Turn them on before the first real event, so a bad deploy, a mistaken delete or a broken migration can be undone.
+
+**Firebase.** With the [gcloud CLI](https://cloud.google.com/sdk/docs/install) signed in to an account that owns the project:
+
+```bash
+# Recovery to any minute of the last 7 days, and no deleting the database by accident
+gcloud firestore databases update --database="(default)" --project=YOUR_PROJECT --enable-pitr --delete-protection
+
+# A daily backup kept 7 days, and a weekly one kept 14 weeks
+gcloud firestore backups schedules create --database="(default)" --project=YOUR_PROJECT --recurrence=daily --retention=7d
+gcloud firestore backups schedules create --database="(default)" --project=YOUR_PROJECT --recurrence=weekly --day-of-week=MON --retention=14w
+
+# Check
+gcloud firestore databases describe --database="(default)" --project=YOUR_PROJECT
+gcloud firestore backups schedules list --database="(default)" --project=YOUR_PROJECT
+```
+
+- **Recovering.** To get data back, restore into a *new* database, check it, then copy back what you need. Never overwrite the live one. From a point in time: `gcloud firestore databases clone --source-database="projects/YOUR_PROJECT/databases/(default)" --snapshot-time=2026-01-01T12:00:00Z --destination-database=recovered`. From a backup: `gcloud firestore backups list`, then `gcloud firestore databases restore --source-backup=... --destination-database=recovered`.
+- **Test a restore** once after setting this up, and again each year. Delete the test database afterwards, which needs its own delete protection off.
+- **Cost.** Point-in-time recovery and backups are billed as storage. For a CrowdCAD-sized database that is usually cents a month.
+- **Firestore backups hold only Firestore.** Uploaded venue maps live in Cloud Storage; turn on [object versioning](https://cloud.google.com/storage/docs/object-versioning) or soft delete for that bucket if you need them back too.
+
+**PocketBase.** Settings > Backups, with S3-compatible storage and a daily schedule. Copy the backups somewhere off the server, and test a restore on a scratch instance.
+
+**Retention and backups.** Backups keep deleted events until the backups expire: 14 weeks with the schedule above. If your retention period promises deletion sooner, shorten the backup retention to match, and say so in your risk assessment.
+
+## Before and during an event
+
+- **Don't deploy on event days.** Hold app updates, rules changes and backend upgrades while an event is running, and for an hour before it starts. Dispatchers' open tabs keep running the version they loaded.
+- **Rules changes only add access while events run.** A rule that takes access away can refuse writes from a tab still on the older version.
+- **Have a paper fallback.** Print the event's posting schedule and a blank call log. If the board is unreachable, log on paper and enter the calls afterwards.
+
 ## Deploying for regulated use
 
 CrowdCAD doesn't make a deployment compliant with HIPAA, FERPA, state privacy laws or anything else. If your organization has obligations like these, work through this list with whoever is responsible for them. It covers what CrowdCAD touches, not your whole program.
 
 **Agreements**
-- Sign a Business Associate Agreement (or your sector's equivalent) with your hosting provider before any patient data goes in.
-- On Firebase, check Google's current list of services covered by its BAA. Check each service you use: the database (Cloud Firestore), sign-in (upgrade to Identity Platform, which two-step sign-in already needs), file storage, and wherever the app runs (Cloud Run, Cloud Functions or Firebase Hosting).
+- Sign a Business Associate Agreement (or your sector's equivalent) with your hosting provider before any patient data goes in. Your organization signs it as a legal entity, so it needs one first, not a volunteer's personal account.
+- On Firebase, accept Google's BAA in the Google Cloud console: IAM & Admin > Privacy & Security, pick the project, then **Review and Accept** under "Google Cloud Platform HIPAA Business Associate Addendum". Google asks you to opt in once, in any one project in your account.
+- Do it from a Google Cloud **organization** (a Google Workspace or Cloud Identity domain your organization owns), with the project inside it, not from a personal Gmail account. The organization owns the projects when people leave, and its organization policies let you block services the BAA doesn't cover. Setting one up needs a domain your organization controls.
+- Check Google's current [list of covered services](https://cloud.google.com/security/compliance/hipaa) for each service you use. In late 2026 it listed Firestore, Cloud Storage, Identity Platform, Cloud Run, Cloud Run functions and Cloud Scheduler. It didn't list Firebase Hosting, or Firebase Authentication by name. So for patient data, run the app on Cloud Run rather than Firebase Hosting, and upgrade sign-in to Identity Platform (two-step sign-in already needs it). Google's guidance is to turn off, or not use for patient data, any service the BAA doesn't cover.
 - On PocketBase, the agreement is with whoever runs the server and stores its disks and backups.
 
 **Encryption**
@@ -112,9 +149,8 @@ CrowdCAD doesn't make a deployment compliant with HIPAA, FERPA, state privacy la
 - At rest: Google encrypts Firestore data at rest. PocketBase keeps its data in SQLite files under `pb_data`, which aren't encrypted by themselves, so put them on an encrypted disk.
 
 **Backups**
-- Firebase: turn on Firestore point-in-time recovery, scheduled exports to a Cloud Storage bucket, or both.
-- PocketBase: Settings > Backups, with S3-compatible storage.
-- Encrypt backup destinations, limit who can reach them, and test a restore.
+- Turn on backups and point-in-time recovery before any real data goes in: see [Backups and recovery](#backups-and-recovery).
+- Confirm the backups are covered by your hosting agreement, limit who can reach them, and test a restore.
 
 **Logs**
 - CrowdCAD's audit log records changes and exports. For who read what, turn on your backend's logs: Cloud Audit Logs "Data Access" for Firestore, or PocketBase's request logs with a retention you choose (Settings > Logs).

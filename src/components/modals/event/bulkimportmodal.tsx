@@ -4,16 +4,12 @@
 import * as React from "react";
 import Papa from "papaparse";
 import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
   Button,
-} from "@heroui/react";
+} from '@heroui/react';
 import { Download, Upload } from "@/components/ui/icons";
 import type { Role, Staff, Supervisor } from "@/app/types";
 import { newTeamId } from '@/lib/teamId';
+import Sheet, { SheetBody, SheetFooter, SheetHeader } from '@/components/ui/overlay/Sheet';
 
 type Props = {
   isOpen: boolean;
@@ -177,29 +173,12 @@ export default function BulkImportModal({
   const teamColumnLabel = mode === "team" ? "Team" : "Call Sign";
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenChange={(open) => {
-        if (!open) handleClose();
-      }}
-      placement="top-center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      size="2xl"
-      classNames={{
-        base: "rounded-lg bg-surface-deepest text-surface-light mt-20",
-        header: "pb-0",
-        body: "py-4",
-        footer: "pt-0",
-      }}
-    >
-      <ModalContent>
+    <Sheet isOpen={isOpen} onClose={handleClose} width="lg" testId="bulk-import-sheet">
         {(close) => (
           <>
-            <ModalHeader className="text-2xl font-bold text-surface">{title}</ModalHeader>
+            <SheetHeader>{title}</SheetHeader>
 
-            <ModalBody className="space-y-3">
+            <SheetBody className="space-y-3">
               <div className="flex items-center justify-between gap-2 rounded-2xl border border-surface-liner p-3">
                 <div className="text-sm text-surface-light/80">
                   Download a template CSV, fill it out, then upload it below.
@@ -276,9 +255,9 @@ export default function BulkImportModal({
                   </div>
                 </div>
               )}
-            </ModalBody>
+            </SheetBody>
 
-            <ModalFooter className="flex justify-end gap-2">
+            <SheetFooter className="flex justify-end gap-2">
               <Button
                 onPress={() => {
                   close();
@@ -298,10 +277,9 @@ export default function BulkImportModal({
               >
                 {`Import${validRows.length > 0 ? ` (${validRows.length})` : ""}`}
               </Button>
-            </ModalFooter>
+            </SheetFooter>
           </>
         )}
-      </ModalContent>
-    </Modal>
+    </Sheet>
   );
 }

@@ -55,7 +55,8 @@ Then follow the redeploy steps in your backend's guide. PocketBase reruns `setup
 - **Access control.** Firebase enforces access with Firestore and Storage rules. PocketBase enforces it with collection rules applied by `scripts/setup-pocketbase.js`. Test them before real users sign in.
 - **Authentication.** Require strong passwords, and MFA on admin accounts where the backend supports it.
 - **Telemetry and logs.** Set `DISABLE_TELEMETRY=true` in production and review custom code for `console.log` or analytics calls that could capture PHI.
-- **Backups.** Encrypt backups and export destinations. Under Firebase, confirm they are covered by the BAA when handling PHI.
+- **Backups.** Turn on backups and point-in-time recovery before the first real event, and test a restore ([COMPLIANCE.md](COMPLIANCE.md#backups-and-recovery)). Under Firebase, confirm they are covered by the BAA when handling PHI.
+- **Event days.** Don't deploy app updates or rules changes while an event is running ([COMPLIANCE.md](COMPLIANCE.md#before-and-during-an-event)).
 - **Least privilege.** Scope service accounts and admin roles narrowly.
 
 ## Post-deploy checks

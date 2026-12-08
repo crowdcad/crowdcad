@@ -45,6 +45,12 @@ function contentSecurityPolicy({ dev }) {
     // Default map styles, tiles, glyphs and sprites (OpenFreeMap), and place search (Photon).
     'https://tiles.openfreemap.org',
     !geocoder ? 'https://photon.komoot.io' : geocoder === 'off' ? null : originOf(geocoder),
+    // Hospitals near a venue, from OpenStreetMap: Overpass servers, then Nominatim.
+    'https://overpass.kumi.systems',
+    'https://overpass.private.coffee',
+    'https://overpass-api.de',
+    'https://nominatim.openstreetmap.org',
+    originOf(process.env.NEXT_PUBLIC_HOSPITAL_SEARCH_URL || ''),
     pocketbase,
     ...basemapOrigins(),
     ...(dev ? ['http://localhost:*', 'http://127.0.0.1:*', 'ws://localhost:*', 'ws://127.0.0.1:*'] : []),

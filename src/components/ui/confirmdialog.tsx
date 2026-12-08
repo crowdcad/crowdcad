@@ -1,14 +1,17 @@
 'use client';
 /**
  * An in-app "Are you sure?" for destructive actions, in place of window.confirm: the confirm button shows a
- * spinner while the action runs, and a failure shows in the dialog instead of an alert.
+ * spinner while the action runs, and a failure shows in it instead of an alert. It drops from the button that
+ * asked (a drop panel); `blocking` makes it a centred dialog instead, for event-wide actions.
  *
  *   const { confirm, dialog } = useConfirmDialog();
  *   confirm({ title: 'Delete event?', message: '…', confirmLabel: 'Delete', onConfirm: () => deleteIt() });
  *   return <>{…}{dialog}</>;
  */
 import { useState, type ReactNode } from 'react';
-import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@heroui/react';
+import { Button, ModalBody, ModalFooter, ModalHeader } from '@heroui/react';
+import AppDialog from '@/components/ui/overlay/AppDialog';
+import DropPanel from '@/components/ui/overlay/DropPanel';
 
 export interface ConfirmRequest {
   title: string;
@@ -16,6 +19,8 @@ export interface ConfirmRequest {
   confirmLabel: string;
   /** Runs when confirmed; the dialog closes once it resolves, and shows the error if it throws. */
   onConfirm: () => Promise<void>;
+  /** A centred dialog that stops the page, for event-wide actions; otherwise it drops from the button. */
+  blocking?: boolean;
 }
 
 export function useConfirmDialog(): { confirm: (request: ConfirmRequest) => void; dialog: ReactNode } {
@@ -44,28 +49,37 @@ export function useConfirmDialog(): { confirm: (request: ConfirmRequest) => void
     }
   };
 
-  const dialog = (
-    <Modal isOpen={!!request} onClose={close} isDismissable={!busy} hideCloseButton size="sm" className="bg-surface-deep text-surface-light">
-      <ModalContent data-testid="confirm-dialog">
-        <ModalHeader className="text-surface">{request?.title}</ModalHeader>
-        <ModalBody>
-          <div className="text-sm text-surface-light">{request?.message}</div>
-          {error && (
-            <p className="text-sm text-status-red" role="alert">
-              {error}
-            </p>
-          )}
-        </ModalBody>
-        <ModalFooter>
-          <Button variant="flat" onPress={close} isDisabled={busy} data-testid="confirm-dialog-cancel">
-            Cancel
-          </Button>
-          <Button className="bg-status-red text-surface-light" onPress={run} isLoading={busy} data-testid="confirm-dialog-confirm">
-            {request?.confirmLabel}
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+  const message = (
+    <>
+      <div className="text-sm text-surface-light">{request?.message}</div>
+      {error && (
+        <p className="text-sm text-status-red" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+  const buttons = (
+    <>
+      <Button size="sm" variant="flat" onPress={close} isDisabled={busy} data-testid="confirm-dialog-cancel">
+        Cancel
+      </Button>
+      <Button size="sm" className="bg-status-red text-surface-light" onPress={run} isLoading={busy} data-testid="confirm-dialog-confirm">
+        {request?.confirmLabel}
+      </Button>
+    </>
+  );
+
+  const dialog = request?.blocking ? (
+    <AppDialog isOpen={!!request} onClose={close} isDismissable={!busy} size="sm" testId="confirm-dialog">
+      <ModalHeader>{request?.title}</ModalHeader>
+      <ModalBody>{message}</ModalBody>
+      <ModalFooter>{buttons}</ModalFooter>
+    </AppDialog>
+  ) : (
+    <DropPanel isOpen={!!request} onClose={close} isDismissable={!busy} title={request?.title} width="sm" footer={buttons} testId="confirm-dialog">
+      {message}
+    </DropPanel>
   );
 
   return { confirm: setRequest, dialog };

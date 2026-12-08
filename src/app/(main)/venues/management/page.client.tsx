@@ -2,18 +2,21 @@
 
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useauth';
 import { dbService, storageService } from '@/lib/services';
-import type { Post, Venue, Equipment, EquipmentStatus, Layer, GeoBounds, Zone, Vehicle } from '@/app/types';
+import type { Post, Venue, Equipment, EquipmentStatus, Layer, GeoBounds, Zone, Vehicle, DefaultHospital } from '@/app/types';
+import { withMember } from '@/extensions';
+import { useMapFocus } from '@/hooks/useMapFocus';
 import { isPointWithinRect, pixelToPercent } from '@/lib/markerUtils';
-import { hasDuplicateClinicName, isClinicPost } from '@/lib/clinics';
+import { hasDuplicateLocationName, isClinicPost } from '@/lib/clinics';
 import { hasDuplicateZoneName } from '@/lib/zones';
 import { isStandardPost, withStandard } from '@/lib/standardPosts';
 import { getNextZoneColor } from '@/lib/zoneColors';
+import { clipOutside, clipOutsideCoords, readNoOverlapPref, writeNoOverlapPref } from '@/lib/zoneClip';
 import { randomId, stripUndefined } from '@/lib/utils';
 import { newEventCreatePath } from '@/lib/newEvent';
 import { useZoomPan } from '@/hooks/useZoomPan';
@@ -77,6 +80,10 @@ const GeoLayerMap = dynamic(() => import('@/components/geo/GeoLayerMap'), { ssr:
 /** The name of a layer drawn on the live map (no image), which needs none of its own. */
 const CUSTOM_AREA_LAYER_NAME = 'Custom Map Area';
 
+/** Steps packs add to venue setup (before Review), and the venue fields those steps keep. */
+const PACK_STEPS = withMember('venueCreate').flatMap((e) => e.venueCreate.steps ?? []);
+const PACK_VENUE_FIELDS = PACK_STEPS.flatMap((s) => s.fields ?? []);
+
 interface EquipmentWithLocation extends Equipment {
   locationId?: string;
 }
@@ -97,12 +104,17 @@ export default function VenueManagementPageClient() {
     layers: Layer[];
     vehiclesEnabled: boolean;
     vehicles: Vehicle[];
+    defaultHospitals: DefaultHospital[];
+    /** Fields that packs' venue setup steps keep (VenueSetupStep.fields), by name. */
+    packFields: Record<string, unknown>;
   }>({
     name: '',
     equipment: [],
     layers: [{ id: randomId(), name: 'Floor 1', posts: [], mapUrl: undefined }],
     vehiclesEnabled: false,
     vehicles: [],
+    defaultHospitals: [],
+    packFields: {},
   });
 
   const [currentLayer, setCurrentLayer] = useState(0);
@@ -149,6 +161,15 @@ export default function VenueManagementPageClient() {
   const [zoneNameInput, setZoneNameInput] = useState('');
   const [zoneColorInput, setZoneColorInput] = useState('');
   const [zoneIsDispatchZoneInput, setZoneIsDispatchZoneInput] = useState(false);
+  // "Keep out of other areas" for new areas, remembered on this device (src/lib/zoneClip.ts).
+  const [zoneNoOverlap, setZoneNoOverlap] = useState(false);
+  useEffect(() => setZoneNoOverlap(readNoOverlapPref()), []);
+  const setNoOverlap = (on: boolean) => {
+    setZoneNoOverlap(on);
+    writeNoOverlapPref(on);
+    setZoneClipError(null);
+  };
+  const [zoneClipError, setZoneClipError] = useState<string | null>(null);
   const [hoverZoneId, setHoverZoneId] = useState<string | null>(null);
 
   // Inputs
@@ -237,8 +258,28 @@ export default function VenueManagementPageClient() {
 
   // Map alignment only applies to map images; a venue with none (no map, or only drawn areas) skips it.
   const hasMapImage = venueData.layers.some((l) => !!l.mapUrl) || !!mapFile;
-  const STEP_ORDER: string[] = ['basics', 'map', ...(hasMapImage ? ['align'] : []), 'locations', 'equipment', 'vehicles', 'review'];
+  const STEP_ORDER: string[] = ['basics', 'map', ...(hasMapImage ? ['align'] : []), 'locations', 'equipment', 'vehicles', ...PACK_STEPS.map((s) => s.id), 'review'];
   const [currentStepId, setCurrentStepId] = useState<string>('basics');
+
+  // The venue as packs' settings and steps see it: its own fields plus the fields their steps keep.
+  const packVenue = useMemo(() => {
+    const { packFields, ...own } = venueData;
+    return { ...own, ...packFields } as unknown as Partial<Venue> & Record<string, unknown>;
+  }, [venueData]);
+  const setPackVenue = useCallback(
+    (update: (prev: Partial<Venue> & Record<string, unknown>) => Record<string, unknown>) =>
+      setVenueData((prev) => {
+        const { packFields, ...own } = prev;
+        const changed = update({ ...own, ...packFields } as unknown as Partial<Venue> & Record<string, unknown>);
+        const next = { ...prev, packFields: { ...prev.packFields } };
+        for (const [k, v] of Object.entries(changed)) {
+          if (PACK_VENUE_FIELDS.includes(k)) next.packFields[k] = v;
+          else (next as unknown as Record<string, unknown>)[k] = v;
+        }
+        return next;
+      }),
+    []
+  );
 
 
   // One local URL per chosen map file. Making it inside the preview effect
@@ -319,6 +360,10 @@ export default function VenueManagementPageClient() {
               layers,
               vehiclesEnabled: !!venue.vehiclesEnabled,
               vehicles: venue.vehicles || [],
+              defaultHospitals: venue.defaultHospitals || [],
+              packFields: Object.fromEntries(
+                PACK_VENUE_FIELDS.filter((f) => (venue as unknown as Record<string, unknown>)[f] !== undefined).map((f) => [f, (venue as unknown as Record<string, unknown>)[f]])
+              ),
             });
             setCurrentLayer(0);
           }
@@ -363,6 +408,15 @@ export default function VenueManagementPageClient() {
   const handleChange = (value: string) => {
     setVenueData((prev) => ({ ...prev, name: value }));
   };
+
+  // Rows in the Locations and Equipment lists point their item out on the map beside them, as the dispatch map does.
+  const postFocus = useMapFocus();
+  const equipmentFocus = useMapFocus();
+
+  // Location names must be distinct: teams are dispatched to a location by its name.
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [markerNameError, setMarkerNameError] = useState<string | null>(null);
+  const duplicateLocationText = (name: string) => `There is already a location called ${name.trim()}. Give each location its own name.`;
 
   // All posts from all layers
   const allPosts = venueData.layers.flatMap((layer, layerIdx) =>
@@ -484,6 +538,11 @@ export default function VenueManagementPageClient() {
   const addTextLocation = () => {
     const val = locationInput.trim();
     if (!val) return;
+    if (hasDuplicateLocationName(val, allPosts)) {
+      setLocationError(duplicateLocationText(val));
+      return;
+    }
+    setLocationError(null);
     const newPost: Post = {
       name: val,
       x: null,
@@ -545,12 +604,29 @@ export default function VenueManagementPageClient() {
       return;
     }
 
+    // "Keep out of other areas": the outline is cut back around the layer's other areas.
+    const others = venueData.layers[pendingZone.layerIdx]?.zones || [];
+    let coords = pendingZone.coords;
+    let points = pendingZone.points;
+    if (zoneNoOverlap && others.length) {
+      if (coords) {
+        const clipped = clipOutsideCoords(coords, others.flatMap((z) => (z.coords ? [z.coords] : [])));
+        if (!clipped) return setZoneClipError('This area is inside other areas. Draw it outside them, or untick Keep out of other areas.');
+        coords = clipped;
+      } else {
+        const clipped = clipOutside(points, others.map((z) => z.points));
+        if (!clipped) return setZoneClipError('This area is inside other areas. Draw it outside them, or untick Keep out of other areas.');
+        points = clipped;
+      }
+    }
+    setZoneClipError(null);
+
     const newZone: Zone = {
       id: randomId(),
       name,
       color: zoneColorInput || getNextZoneColor(venueData.layers[pendingZone.layerIdx]?.zones || []),
-      points: pendingZone.coords ? zonePointsFor(pendingZone.coords, layersForMapDisplay[pendingZone.layerIdx]) : pendingZone.points,
-      ...(pendingZone.coords ? { coords: pendingZone.coords } : {}),
+      points: coords ? zonePointsFor(coords, layersForMapDisplay[pendingZone.layerIdx]) : points,
+      ...(coords ? { coords } : {}),
       isDispatchZone: zoneIsDispatchZoneInput,
     };
 
@@ -575,6 +651,7 @@ export default function VenueManagementPageClient() {
     setZoneNameInput('');
     setZoneColorInput('');
     setZoneIsDispatchZoneInput(false);
+    setZoneClipError(null);
   };
 
   const removeZone = (layerIdx: number, zoneIdx: number) => {
@@ -665,10 +742,11 @@ export default function VenueManagementPageClient() {
       return;
     }
 
-    if (markerIsClinicInput && hasDuplicateClinicName(name, allPosts, { layerIdx: pendingMarker.layerIdx, postIdx: pendingMarker.postIdx })) {
-      alert('Another clinic already uses this name. Give each clinic a unique name.');
+    if (hasDuplicateLocationName(name, allPosts, { layerIdx: pendingMarker.layerIdx, postIdx: pendingMarker.postIdx })) {
+      setMarkerNameError(duplicateLocationText(name));
       return;
     }
+    setMarkerNameError(null);
 
     setVenueData((prev) => {
       const newLayers = [...prev.layers];
@@ -695,6 +773,7 @@ export default function VenueManagementPageClient() {
 
   // Cancel marker placement
   const cancelMarkerName = () => {
+    setMarkerNameError(null);
     if (pendingMarker) {
       removePost(pendingMarker.layerIdx, pendingMarker.postIdx);
     }
@@ -734,8 +813,8 @@ export default function VenueManagementPageClient() {
     if (!editingLocation) return;
     const { layerIdx, postIdx } = editingLocation;
 
-    if (isClinic && hasDuplicateClinicName(name, allPosts, { layerIdx, postIdx })) {
-      alert('Another clinic already uses this name. Give each clinic a unique name.');
+    if (hasDuplicateLocationName(name, allPosts, { layerIdx, postIdx })) {
+      alert(duplicateLocationText(name));
       return;
     }
 
@@ -835,6 +914,7 @@ export default function VenueManagementPageClient() {
             name={post.name}
             isClinic={post.isClinic}
             isHover={isHover}
+            isSelected={post.name === postFocus.name}
             isPending={isPending}
             isDragging={draggingIdx === idx}
             scale={scale}
@@ -907,6 +987,8 @@ export default function VenueManagementPageClient() {
         equipment: equipmentToSave,
         vehiclesEnabled: venueData.vehiclesEnabled,
         vehicles: venueData.vehicles.map((v) => stripUndefined(v)),
+        defaultHospitals: venueData.defaultHospitals.map((h) => stripUndefined(h)),
+        ...venueData.packFields,
         layers: updatedLayers,
         posts: allPosts.map(item => item.post),
         userId,
@@ -1076,7 +1158,7 @@ export default function VenueManagementPageClient() {
     : venueData.layers;
   // The Map step always renders full-width (header + its own interactive
   // map), never the half-split every other map-showing step uses.
-  const showMapPanel = currentStepId !== 'basics' && currentStepId !== 'map' && currentStepId !== 'align' && currentStepId !== 'review';
+  const showMapPanel = currentStepId !== 'basics' && currentStepId !== 'map' && currentStepId !== 'align' && currentStepId !== 'review' && !PACK_STEPS.some((st) => st.id === currentStepId);
   const showMapColumn = showMapPanel && hasMapForStep;
   // The interactive editor (place/drag markers) only applies to Locations
   // (placing a location directly on the map); Equipment and Review just
@@ -1093,7 +1175,7 @@ export default function VenueManagementPageClient() {
     <div className="mb-3 flex items-center justify-between flex-shrink-0">
       <div className="flex items-center gap-2">
         <label className="text-sm font-medium text-surface-light">
-          Venue Map
+          {venueData.name.trim() || 'Venue Map'}
         </label>
         {/* A map drawn on the live map needs no layer name (CUSTOM_AREA_LAYER_NAME). */}
         {!currentArea && <Input
@@ -1340,11 +1422,15 @@ export default function VenueManagementPageClient() {
           <PendingMarkerDialog
             markerNameInput={markerNameInput}
             markerInputRef={markerInputRef}
-            setMarkerNameInput={setMarkerNameInput}
+            setMarkerNameInput={(v: string) => {
+              setMarkerNameInput(v);
+              setMarkerNameError(null);
+            }}
             markerIsClinicInput={markerIsClinicInput}
             setMarkerIsClinicInput={setMarkerIsClinicInput}
             onConfirm={confirmMarkerName}
             onCancel={cancelMarkerName}
+            error={markerNameError}
           />
         )}
 
@@ -1359,6 +1445,8 @@ export default function VenueManagementPageClient() {
             setZoneIsDispatchZoneInput={setZoneIsDispatchZoneInput}
             onConfirm={confirmZoneName}
             onCancel={cancelZoneDrawing}
+            noOverlap={(venueData.layers[pendingZone?.layerIdx ?? -1]?.zones || []).length ? { on: zoneNoOverlap, set: setNoOverlap } : undefined}
+            error={zoneClipError}
           />
         )}
 
@@ -1427,6 +1515,7 @@ export default function VenueManagementPageClient() {
           equipment={venueData.equipment}
           vehicles={shownVehicles}
           teamTimers={{}}
+          selectedEquipmentName={equipmentFocus.name}
           scale={readOnlyView.scale}
           position={readOnlyView.position}
           isPanning={readOnlyView.isPanning}
@@ -1535,6 +1624,7 @@ export default function VenueManagementPageClient() {
           onMapClick={isAddMarkerMode || isAddAreaMode ? handleGeoMapClick : undefined}
           cursor={isAddMarkerMode || isAddAreaMode ? 'crosshair' : 'grab'}
           onPostMove={moveGeoPost}
+          selectedPostName={postFocus.name}
           draftZone={
             pendingZone?.coords && pendingZone.layerIdx === currentLayer
               ? { coords: pendingZone.coords, color: zoneColorInput || '#3eb1fd', closed: !pendingZone.isDrawing, onClose: completePendingZone, selected: zoneDraft.selected, onSelect: zoneDraft.select }
@@ -1545,11 +1635,15 @@ export default function VenueManagementPageClient() {
           <PendingMarkerDialog
             markerNameInput={markerNameInput}
             markerInputRef={markerInputRef}
-            setMarkerNameInput={setMarkerNameInput}
+            setMarkerNameInput={(v: string) => {
+              setMarkerNameInput(v);
+              setMarkerNameError(null);
+            }}
             markerIsClinicInput={markerIsClinicInput}
             setMarkerIsClinicInput={setMarkerIsClinicInput}
             onConfirm={confirmMarkerName}
             onCancel={cancelMarkerName}
+            error={markerNameError}
           />
         )}
         {pendingZone && !pendingZone.isDrawing && (
@@ -1563,6 +1657,8 @@ export default function VenueManagementPageClient() {
             setZoneIsDispatchZoneInput={setZoneIsDispatchZoneInput}
             onConfirm={confirmZoneName}
             onCancel={cancelZoneDrawing}
+            noOverlap={(venueData.layers[pendingZone?.layerIdx ?? -1]?.zones || []).length ? { on: zoneNoOverlap, set: setNoOverlap } : undefined}
+            error={zoneClipError}
           />
         )}
       </div>
@@ -1573,7 +1669,7 @@ export default function VenueManagementPageClient() {
   const geoReadOnlyPanel = currentDisplayLayer ? (
     <div className="flex flex-col h-full">
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-t-sm">
-        <GeoLayerMap className="absolute inset-0" layer={currentDisplayLayer} extraPins={geoEquipmentPins(currentDisplayLayer, venueData.equipment, shownVehicles)} />
+        <GeoLayerMap className="absolute inset-0" layer={currentDisplayLayer} extraPins={geoEquipmentPins(currentDisplayLayer, venueData.equipment, shownVehicles, equipmentFocus.name)} />
       </div>
       {simpleLayerBar}
     </div>
@@ -1605,6 +1701,10 @@ export default function VenueManagementPageClient() {
             input: 'text-surface-light outline-none focus:outline-none data-[focus=true]:outline-none',
           }}
         />
+        {/* Extension packs' venue settings (e.g. default hospitals), saved with the venue. */}
+        {withMember('venueCreate').map(({ id, venueCreate: { Settings } }) =>
+          Settings ? <Settings key={id} venue={packVenue} setVenue={setPackVenue} layers={venueData.layers} /> : null
+        )}
       </div>
     </div>
   );
@@ -1659,7 +1759,12 @@ export default function VenueManagementPageClient() {
         <Input
           placeholder="e.g., Main Entrance"
           value={locationInput}
-          onValueChange={setLocationInput}
+          onValueChange={(v) => {
+            setLocationInput(v);
+            setLocationError(null);
+          }}
+          isInvalid={!!locationError}
+          errorMessage={locationError ?? undefined}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
@@ -1703,7 +1808,7 @@ export default function VenueManagementPageClient() {
             const isPending = pendingMarker?.layerIdx === item.layerIdx && pendingMarker?.postIdx === item.postIdx;
 
             return (
-              <div key={idx} data-testid="location-row" className="rounded-sm bg-default/40">
+              <div key={idx} data-testid="location-row" {...postFocus.rowProps(label)} className={`rounded-sm bg-default/40 ${postFocus.isPicked(label) ? 'ring-1 ring-accent' : ''}`}>
                 <div className="flex items-center justify-between px-3 py-2">
                   <div className="flex items-center gap-2 flex-1 min-w-0">
                     {isClinicPost(post) ? (
@@ -1713,7 +1818,7 @@ export default function VenueManagementPageClient() {
                     ) : (
                       <MapPin className="h-4 w-4 flex-shrink-0 text-surface-light" />
                     )}
-                    <span className={`text-sm truncate ${isPending ? 'text-status-blue italic' : 'text-surface-light'}`}>
+                    <span className={`text-sm truncate ${isPending ? 'text-status-blue' : 'text-surface-light'}`}>
                       {label}
                     </span>
                     {item.layerName && (
@@ -1840,6 +1945,7 @@ export default function VenueManagementPageClient() {
         removeEquipment={removeEquipment}
         locationOptions={equipmentLocationOptions}
         onSetLocation={setEquipmentLocation}
+        rowFocus={equipmentFocus}
       />
     </div>
   );
@@ -1896,6 +2002,7 @@ export default function VenueManagementPageClient() {
       label: 'Vehicles',
       fields: [{ label: 'Vehicles', value: venueData.vehiclesEnabled ? `${venueData.vehicles.length} vehicle${venueData.vehicles.length === 1 ? '' : 's'}` : 'Off' }],
     },
+    ...PACK_STEPS.filter((st) => st.review).map((st) => ({ id: st.id, label: st.label, fields: st.review!(packVenue) })),
   ];
   const reviewStep = (
     <div className="h-full overflow-y-auto space-y-4">
@@ -1905,6 +2012,18 @@ export default function VenueManagementPageClient() {
   );
 
   const hasName = !!venueData.name.trim();
+  const packStepEntries: WizardStep[] = PACK_STEPS.map(({ id, label, Step }) => ({
+    id,
+    label,
+    component: (
+      <div className="h-full overflow-y-auto">
+        <div className="mx-auto w-full max-w-2xl py-2">
+          <Step venue={packVenue} setVenue={setPackVenue} layers={venueData.layers} />
+        </div>
+      </div>
+    ),
+    isComplete: hasName,
+  }));
   const steps: WizardStep[] = [
     { id: 'basics', label: 'Venue Configuration', component: basicsStep, isComplete: hasName },
     { id: 'map', label: 'Map', component: mapFloorsStep, isComplete: hasName },
@@ -1935,6 +2054,7 @@ export default function VenueManagementPageClient() {
     { id: 'locations', label: 'Locations', component: locationsStep, isComplete: hasName },
     { id: 'equipment', label: 'Equipment', component: equipmentStep, isComplete: hasName },
     { id: 'vehicles', label: 'Vehicles', component: vehiclesStep, isComplete: hasName },
+    ...packStepEntries,
     { id: 'review', label: 'Review', component: reviewStep, isComplete: hasName },
   ];
 

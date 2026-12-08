@@ -5,14 +5,10 @@ import { LABELED_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import * as React from "react";
 import { Upload, Trash2 } from "@/components/ui/icons";
 import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
   Button,
   Input,
-} from "@heroui/react";
+} from '@heroui/react';
+import DropPanel, { PanelBody, PanelFooter, PanelHeader } from '@/components/ui/overlay/DropPanel';
 
 type Props = {
   isOpen: boolean;
@@ -42,28 +38,14 @@ export default function NewLayerModal({ isOpen, onClose, onSubmit }: Props) {
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenChange={handleClose}
-      placement="center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      classNames={{
-        base: "rounded-lg bg-surface-deepest text-surface-light",
-        header: "pb-0",
-        body: "py-4",
-        footer: "pt-0",
-      }}
-    >
-      <ModalContent>
+    <DropPanel isOpen={isOpen} onClose={handleClose} width="lg">
         {() => (
           <>
-            <ModalHeader className="text-2xl font-bold text-surface">
+            <PanelHeader>
               Add New Layer
-            </ModalHeader>
+            </PanelHeader>
 
-            <ModalBody>
+            <PanelBody>
               {/* Layer name */}
               <Input
                 label="Layer name"
@@ -124,9 +106,9 @@ export default function NewLayerModal({ isOpen, onClose, onSubmit }: Props) {
                   </button>
                 )}
               </div>
-            </ModalBody>
+            </PanelBody>
 
-            <ModalFooter>
+            <PanelFooter>
               <Button
                 variant="flat"
                 onPress={handleClose}
@@ -141,10 +123,9 @@ export default function NewLayerModal({ isOpen, onClose, onSubmit }: Props) {
               >
                 Add Layer
               </Button>
-            </ModalFooter>
+            </PanelFooter>
           </>
         )}
-      </ModalContent>
-    </Modal>
+    </DropPanel>
   );
 }

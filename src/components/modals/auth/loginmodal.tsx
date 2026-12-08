@@ -6,8 +6,6 @@ import { firstOf } from '@/extensions';
 import { authService, SecondFactorRequiredError } from '@/lib/services';
 import { authErrorMessage } from '@/lib/authMessages';
 import {
-  Modal,
-  ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
@@ -15,6 +13,7 @@ import {
   Input,
 } from '@heroui/react';
 import { LABELED_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
+import AppDialog from '@/components/ui/overlay/AppDialog';
 
 interface LoginModalProps {
   open: boolean;
@@ -145,23 +144,7 @@ export default function LoginModal({
   const inputClassNames = LABELED_FIELD_CLASSNAMES;
 
   return (
-    <Modal
-      isOpen={open}
-      onOpenChange={(isOpen) => {
-        if (!isOpen) onClose();
-      }}
-      placement="center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      classNames={{
-        base: 'rounded-lg bg-surface-deepest text-surface-light',
-        header: 'pb-0',
-        body: 'py-4',
-        footer: 'pt-0',
-      }}
-    >
-      <ModalContent>
+    <AppDialog isOpen={open} onClose={onClose}>
         {(close) => (
           <>
             <ModalHeader className="text-2xl font-bold text-surface">
@@ -363,7 +346,6 @@ export default function LoginModal({
             </ModalFooter>
           </>
         )}
-      </ModalContent>
-    </Modal>
+    </AppDialog>
   );
 }

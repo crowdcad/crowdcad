@@ -2,11 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
   Button,
   Switch,
 } from '@heroui/react';
@@ -21,7 +16,7 @@ import {
 } from '@/lib/exportLog';
 import { downloadTextFile } from '@/lib/downloadFile';
 import { auditLog } from '@/lib/services';
-import { STATIC_CLOSE_BUTTON_CLASS } from '@/lib/heroStatic';
+import DropPanel, { PanelBody, PanelFooter, PanelHeader } from '@/components/ui/overlay/DropPanel';
 
 export interface ExportLogModalProps {
   isOpen: boolean;
@@ -88,25 +83,11 @@ export default function ExportLogModal({ isOpen, onClose, event }: ExportLogModa
   }
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenChange={(open) => { if (!open) onClose(); }}
-      placement="center"
-      backdrop="opaque"
-      radius="lg"
-      classNames={{
-        base: 'rounded-lg bg-surface-deepest text-surface-light max-w-lg w-full',
-        header: 'pb-0',
-        body: 'py-4',
-        footer: 'pt-0',
-        closeButton: STATIC_CLOSE_BUTTON_CLASS,
-      }}
-    >
-      <ModalContent>
-        <ModalHeader className="flex flex-col gap-1">
+    <DropPanel isOpen={isOpen} onClose={onClose} width="md">
+        <PanelHeader>
           Export Anonymized Event Log
-        </ModalHeader>
-        <ModalBody>
+        </PanelHeader>
+        <PanelBody>
           <div className="rounded-large border border-surface-liner divide-y divide-surface-liner px-4">
             <ToggleRow
               label="Aggregate summary only"
@@ -155,8 +136,8 @@ export default function ExportLogModal({ isOpen, onClose, event }: ExportLogModa
           </div>
 
           {preview && <p className="text-surface-light/60 text-xs mt-3">{preview}</p>}
-        </ModalBody>
-        <ModalFooter className="flex items-center justify-end gap-2">
+        </PanelBody>
+        <PanelFooter className="flex items-center justify-end gap-2">
           <Button
             onPress={onClose}
             className="px-4 py-2 hover:bg-status-red/10 border border-status-red text-status-red"
@@ -172,8 +153,7 @@ export default function ExportLogModal({ isOpen, onClose, event }: ExportLogModa
           >
             Export CSV
           </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
+        </PanelFooter>
+    </DropPanel>
   );
 }

@@ -126,6 +126,14 @@ expect('admin turns retention off', await retention({ deleteEndedAfterDays: 0 })
 expect('retention refuses too many days', await retention({ deleteEndedAfterDays: 99999 }), false);
 expect('retention refuses an unknown field', await retention({ deleteEndedAfterDays: 30, purgeAll: true }), false);
 expect("owner can't set retention", await call(owner, 'PATCH', 'settings/recordretention', fields({ key: 'records', value: { deleteEndedAfterDays: 1 } })), false);
+const logo = (auth, value) => call(auth, 'PATCH', 'settings/homepagelogoset', fields({ key: 'homeLogo', value }));
+expect('admin sets the home page logo', await logo(admin, { dataUrl: 'data:image/png;base64,iVBORw0KGgo=' }), true);
+expect('signed out reads the home page logo', await call(null, 'GET', 'settings/homepagelogoset'), true);
+expect('signed out still reads no other setting', await call(null, 'GET', 'settings/certs'), false);
+expect('the logo must be an image data URL', await logo(admin, { dataUrl: 'javascript:alert(1)' }), false);
+expect('the logo has no other fields', await logo(admin, { dataUrl: '', link: 'x' }), false);
+expect('admin removes the logo', await logo(admin, { dataUrl: '' }), true);
+expect("owner can't set the logo", await logo(owner, { dataUrl: '' }), false);
 
 section('audit log');
 const row = (uid, extra = {}) => fields({ t: Date.now(), uid, actor: 'x', action: 'auth.signIn', ...extra });

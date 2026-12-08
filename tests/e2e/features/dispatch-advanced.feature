@@ -19,6 +19,7 @@ Feature: Dispatch board — advanced (venue with locations and equipment)
     And I create a team named "Care" with a member "Ann Ray" certified as "CPR"
     And I open the add team modal
     And I create a team named "Runner" with a member "Bo Lin" certified as "CPR"
+    And I set team "Runner" card status to "Available"
     And I open the quick call modal
     And I log a call assigned to team "Care" at location "Section 104" with complaint "Ankle"
     And I send team "Runner" with equipment "Wheelchair 1" on the latest call

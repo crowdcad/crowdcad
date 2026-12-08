@@ -5,14 +5,9 @@ import * as React from "react";
 import Image from "next/image";
 import { AlertTriangle, MapPin, Shapes, Trash2, Upload } from "@/components/ui/icons";
 import {
-  Modal,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
   Button,
   Input,
-} from "@heroui/react";
+} from '@heroui/react';
 import type { GeoBounds, Post, Zone } from "@/app/types";
 import {
   deriveGeoBounds,
@@ -22,6 +17,7 @@ import {
   mergeFeatureCollections,
   type GeoJsonFeatureCollection,
 } from "@/lib/markerUtils";
+import Sheet, { SheetBody, SheetFooter, SheetHeader } from '@/components/ui/overlay/Sheet';
 
 type Props = {
   isOpen: boolean;
@@ -158,29 +154,14 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenChange={handleClose}
-      placement="center"
-      backdrop="opaque"
-      hideCloseButton
-      radius="lg"
-      size="2xl"
-      classNames={{
-        base: "rounded-2xl bg-surface-deepest text-surface-light",
-        header: "pb-0",
-        body: "py-4",
-        footer: "pt-0",
-      }}
-    >
-      <ModalContent>
+    <Sheet isOpen={isOpen} onClose={handleClose} width="lg" testId="geojson-import-sheet">
         {() => (
           <>
-            <ModalHeader className="text-2xl font-bold text-surface">
+            <SheetHeader>
               Import GIS Map
-            </ModalHeader>
+            </SheetHeader>
 
-            <ModalBody>
+            <SheetBody>
               <Input
                 label="Layer name"
                 labelPlacement="outside-top"
@@ -385,9 +366,9 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
                   </p>
                 </div>
               )}
-            </ModalBody>
+            </SheetBody>
 
-            <ModalFooter>
+            <SheetFooter>
               <Button variant="flat" onPress={handleClose} className="flex-1">
                 Cancel
               </Button>
@@ -398,10 +379,9 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
               >
                 Import Layer
               </Button>
-            </ModalFooter>
+            </SheetFooter>
           </>
         )}
-      </ModalContent>
-    </Modal>
+    </Sheet>
   );
 }

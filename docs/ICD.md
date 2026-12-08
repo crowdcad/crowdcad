@@ -129,6 +129,7 @@ The central planning/dispatch record for a single event: a snapshot of the venue
 | `isOrgEvent` | bool | If true, visible to every user on this instance (set by an admin or the event owner) in addition to the owner and sharedWith list. Also one of the "protected fields" a shared/org-event member cannot change via a direct write. See §2.3. | Yes (defaults false) | `false` |
 | `ended` | bool | Whether the event has been ended (manually or automatically after its designated End Time plus one hour with no further dispatch activity). Once true, the dispatch board rejects further writes. A protected field. See §2.3. | Yes (defaults false) | `true` |
 | `endedAt` | number | Epoch ms when the event was ended; unset while active. A protected field. See §2.3. | Yes | `1757280000000` |
+| `attendance` | number | How many people attended, typed on the summary page; reports show calls per 1,000 attendees. | Yes | `42000` |
 
 ### 3.4 `dispatchLogs`
 
@@ -255,6 +256,7 @@ Equipment custody (optional, on event equipment; written by `src/lib/equipmentCu
 | `equipmentTeams?`, `equipment?` | string[] | Related equipment/teams. |
 | `outcome?` | `"Discharged" \| "AMA" \| "Rolled from Clinic" \| "Transported" \| "Pending Transport"` | Clinic disposition. |
 | `transportUnit?` | string | Ambulance/transport unit number, captured when `outcome` is set to `"Transported"`. |
+| `complaintCategory?` | string | Reporting category set in the summary's review (`src/lib/complaintCategories.ts` ids). Unset, the category is worked out from `chiefComplaint` and `notes`. |
 
 **`postAssignments`**: `{ [time: string]: { [post: string]: string /* team */ } }`. The committed schedule grid.
 

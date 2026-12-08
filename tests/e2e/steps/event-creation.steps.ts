@@ -71,14 +71,14 @@ When('I select {string} from the {string} dropdown', async ({ page }, option: st
 When('I click the add event supervisor button', async ({ page }) => {
   // The icon-only Plus button has aria-label="Add Supervisor" in the Supervisors tab panel
   await page.getByLabel('Add Supervisor').click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Add New Supervisor' })).toBeVisible();
 });
 
 When('I fill the supervisor call sign with {string}', async ({ page }, callSign: string) => {
-  await page.getByRole('dialog').getByLabel('Supervisor Call Sign').fill(callSign);
+  await page.getByRole('dialog', { name: 'Add New Supervisor' }).getByLabel('Supervisor Call Sign').fill(callSign);
 });
 
 When('I select event supervisor certification {string}', async ({ page }, cert: string) => {
-  await page.getByRole('dialog').locator('[aria-label="Certification"]').click();
+  await page.getByRole('dialog', { name: 'Add New Supervisor' }).locator('[aria-label="Certification"]').click();
   await page.locator('[role="listbox"]').getByText(cert, { exact: true }).click();
 });

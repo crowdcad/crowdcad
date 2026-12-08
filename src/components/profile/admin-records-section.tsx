@@ -73,6 +73,7 @@ export default function AdminRecordsSection() {
       title: 'Delete due events?',
       message: `This permanently deletes ${report?.due.length ?? 0} ended event${report?.due.length === 1 ? '' : 's'} and everything kept for them. It can't be undone.`,
       confirmLabel: 'Delete events',
+      blocking: true,
       onConfirm: async () => {
         const done = await runRetentionPurge(false);
         setReport({ ...done, due: [] });

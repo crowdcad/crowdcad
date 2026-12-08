@@ -69,7 +69,10 @@ export interface TrainingStep {
    * option). Defaults to the step's anchor.
    */
   doClicks?: Anchor[];
-  /** The event after this step, done for the trainee ("Do it for me", jumping ahead, CI). */
+  /**
+   * The event after this step, done for the trainee ("Do it for me", jumping ahead, CI). On a read-and-continue
+   * step it is what happens elsewhere as the scenario moves on (dispatch switches a role on), applied on Next.
+   */
   apply?: (event: Event) => Event;
   /** Lift the write gate for this step only (e.g. "try a call of your own"). */
   free?: boolean;

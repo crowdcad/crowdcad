@@ -9,6 +9,8 @@ interface PendingMarkerDialogProps {
   setMarkerIsClinicInput: (value: boolean) => void;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Why the name can't be used (another location has it). */
+  error?: string | null;
 }
 
 export default function PendingMarkerDialog({
@@ -19,6 +21,7 @@ export default function PendingMarkerDialog({
   setMarkerIsClinicInput,
   onConfirm,
   onCancel,
+  error,
 }: PendingMarkerDialogProps) {
   return (
     <div
@@ -44,6 +47,8 @@ export default function PendingMarkerDialog({
           }
         }}
         placeholder="Location name"
+        isInvalid={!!error}
+        errorMessage={error ?? undefined}
         size="sm"
         variant="flat"
         color="default"

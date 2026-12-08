@@ -88,7 +88,13 @@ interface VenueMapTabProps {
   onOpenEquipment?: (equipmentName: string) => void;
   /** The event's vehicles, while vehicles are on (src/lib/vehicles.ts). */
   vehicles?: Vehicle[];
+  /** The venue's name as set in venue setup: the map's title in place of a generic one. */
+  venueName?: string;
 }
+
+/** A layer's title: its own name, or the venue's for an unnamed layer or a map drawn as an area. */
+const layerTitle = (name: string | undefined, venueName: string | undefined) =>
+  !name?.trim() || name === 'Custom Map Area' ? venueName?.trim() || 'Venue Map' : name;
 
 
 interface SearchItem {
@@ -125,6 +131,7 @@ export default function VenueMapTab({
   onOpenCall,
   onOpenEquipment,
   vehicles = NO_VEHICLES,
+  venueName,
 }: VenueMapTabProps) {
   // Units on a call with a dropped pin are drawn at the pin (#94): the map's own copy of the unit positions,
   // never the tracking the rest of the board reads (a pin doesn't make a unit "connected").
@@ -347,7 +354,7 @@ export default function VenueMapTab({
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <span className="min-w-[110px] truncate text-center text-sm font-medium text-surface-light">
-              {currentLayerData?.name || 'Venue Map'}
+              {layerTitle(currentLayerData?.name, venueName)}
             </span>
             <Button
               isIconOnly
@@ -364,7 +371,7 @@ export default function VenueMapTab({
           </div>
         ) : (
           <span className="shrink-0 text-sm font-medium text-surface-light">
-            {currentLayerData?.name || 'Venue Map'}
+            {venueName?.trim() || layerTitle(currentLayerData?.name, venueName)}
           </span>
         )}
 
@@ -435,7 +442,7 @@ export default function VenueMapTab({
       </div>
 
       {currentLayerData && isGeoLayer(currentLayerData) ? (
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg">
+        <div className="relative min-h-0 flex-1 overflow-hidden" data-map-surface>
           <GeoVenueMap
             className="absolute inset-0"
             layer={shownLayers[safeCurrentLayer]!}
@@ -483,7 +490,7 @@ export default function VenueMapTab({
           </div>
         </div>
       ) : (
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg" style={MAP_CHECKER_BG}>
+      <div className="relative min-h-0 flex-1 overflow-hidden" style={MAP_CHECKER_BG} data-map-surface>
         <VenueMapWithPosts
           layers={shownLayers}
           currentLayer={safeCurrentLayer}

@@ -1,12 +1,14 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { useCachedState } from '@/lib/pageCache';
 import { useAuth } from '@/hooks/useauth';
 import { getCertifications, setCertifications, DEFAULT_CERTIFICATIONS } from '@/lib/certificationsService';
 
 export function useCertifications() {
   const { user, ready } = useAuth();
-  const [certifications, setCertificationsState] = useState<string[]>(DEFAULT_CERTIFICATIONS);
-  const [loading, setLoading] = useState(true);
+  // Shared by every page that lists certifications, kept for the session and refreshed on each mount.
+  const [certifications, setCertificationsState, cached] = useCachedState<string[]>(user ? `certifications:${user.uid}` : null, DEFAULT_CERTIFICATIONS);
+  const [loading, setLoading] = useState(!cached);
 
   const refresh = useCallback(async () => {
     // Signed-out (lite/local mode): the settings doc requires auth to read,
@@ -16,7 +18,6 @@ export function useCertifications() {
       setLoading(false);
       return;
     }
-    setLoading(true);
     try {
       setCertificationsState(await getCertifications());
     } catch {
@@ -26,7 +27,7 @@ export function useCertifications() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, setCertificationsState]);
 
   useEffect(() => {
     // Wait for auth to resolve before querying — firing while
@@ -42,7 +43,7 @@ export function useCertifications() {
   const save = useCallback(async (list: string[]) => {
     await setCertifications(list);
     setCertificationsState(list);
-  }, []);
+  }, [setCertificationsState]);
 
   return { certifications, loading, save, refresh };
 }
