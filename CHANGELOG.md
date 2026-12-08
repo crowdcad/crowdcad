@@ -14,37 +14,78 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ## [Unreleased]
 
+---
+
+## [1.7.0] - 2026-12-07
+
+### Upgrade notes
+
+Do these when you update an existing deployment, and not while an event is running:
+
+- **Node.js 22 or newer is required** (`firebase-admin` v14). Update local installs and Docker hosts, and the `NODE_VERSION` repository variable if you run your own CI.
+- **Firebase: redeploy the rules** with `firebase deploy --only firestore:rules,firestore:indexes --project YOUR_PROJECT_ID`. Venues and events now need sign-in and an access path to read, and the new security, audit, records, roster and calendar collections need their rules. If you keep your own copy of the rules, port the changes.
+- **PocketBase: run `node scripts/setup-pocketbase.js` again.** It adds the new fields and collections and applies the new rules.
+- **Turn on backups** if you haven't yet: see "Backups and recovery" in `docs/COMPLIANCE.md`.
+- **Optional:** scheduled retention needs `RECORDS_PURGE_KEY` and a scheduler, and deleting an event with everything kept for it needs server credentials on the host (`docs/COMPLIANCE.md`, "Retention").
+
+### Security
+
+- **Venues and events need sign-in and an access path to read.** A document without an organization was readable by anyone with the Firebase web config. Reads now need the owner, a share, an org-wide venue or event, organization membership or a site admin.
+- **Security settings** in Profile > Admin > Security: an idle lock that covers the board after the minutes you set, display-board browsers that never lock, and two-step sign-in for admins or everyone (an authenticator app on Firebase, an emailed code on PocketBase). The database enforces them, not just the app.
+- **Audit log.** Sign-ins, exports, deletions, legal holds, sharing, admin grants and security changes are recorded, and nobody can edit or delete a row. Admins see the last 30 days in Profile > Admin > Audit log and can export them as CSV.
+- **Security headers** on every response, with a Content Security Policy that reports until `CSP_ENFORCE=on`.
+- **Supply chain:** an npm audit gate, CodeQL and an SBOM for each release.
+- **Granting or removing admin access asks for confirmation.**
+- **No telemetry.** `SECURITY.md` says so, and a test enforces it.
+
 ### Added
 
-- **CrowdCAD Training.** `/training` lists interactive modules with estimated times: a tour of the board, the regular call flow and clinic walk-ups. Each module runs on the real dispatch board with a practice event that never leaves the browser tab, guides the trainee step by step with a pointer on each control, can do any step for them and restarts any section from the Steps menu. While a module is guided the board only takes the values the step asks for, so nobody types real patient details; once finished, the board is free practice. A **Help** button in the navbar finds the step for what you are trying to do and points at it on your own board (without changing anything) or opens it as practice. Preview modules show with `NEXT_PUBLIC_TRAINING_PREVIEW=on`. In builds with TAK, the TAK module shows the real TAK panel on the practice map, with practice data. See `docs/TRAINING.md`.
+- **Event records.** Retention (Profile > Admin > Records, off by default) deletes ended events a set number of days after they end. A legal hold on an event's summary page stops anyone deleting it. **Full Record** exports an event and everything kept for it as one JSON file. Deleting an event removes everything kept for it, and leaves an audit row.
+- **Staff roster** for admins at `/roster`: search, add, edit and remove people, or import a CSV with its columns matched to roster fields. Add Team suggests names from the roster, and everyone can read their own entry.
+- **Calendar.** Schedule an event ahead of time from the calendar or the event builder, see upcoming events by day, and launch a scheduled event from its own page when it starts.
+- **Signed-in home page** listing the events running now, the last few that ended and the next few on the calendar, with an optional organization logo (Profile > Admin > Home page logo).
+- **CrowdCAD Training.** `/training` lists interactive modules with estimated times: a tour of the board, the regular call flow and clinic walk-ups. Each runs on the real dispatch board with a practice event that never leaves the browser tab, points at each control, can do any step for the trainee and restarts any section. A **Help** button in the navbar finds the step for what you are trying to do. See `docs/TRAINING.md`.
+- **Real maps.** Venue and event setup use OpenStreetMap basemaps (MapLibre) alongside uploaded images, with map layers, drawn areas and GIS import. A venue map on the venues page shows every venue.
+- **Map zones.** "Add Area" draws a colored area on the venue map. A dispatch zone gets its own "{name} Calls" tab, calls are routed into it by location, and the event summary and its CSV show a Zone Breakdown. The GIS import also accepts a second GeoJSON file of areas (`docs/examples/venue-map-import.geojson`).
+- **Standard posts.** Mark a venue's usual posts as standard, and they start selected for each new event there.
+- **Vehicles.** A vehicles tab in setup and on the board, with equipment carried on a vehicle.
+- **Nearest first.** Call, team and supervisor pickers list units by distance from the call.
+- **Equipment custody.** The board shows who has each item and where it is, and the Add Equipment menu shows each item's current location.
+- **Log view and full-screen panels** on the dispatch board, and **Ctrl+Z** to undo the last board change.
+- **Offline bar.** If the connection drops, the dispatcher's changes are kept in the browser and sent when it returns, and a bar tells the dispatcher.
+- **Complaint categories** on the event summary, from each call's chief complaint, with a Review to correct them. Dispatchers are never asked for a category.
+- **Attendance** on the event summary, which adds calls per 1,000 attendees.
+- **Event summary map** with filters for the backdrop, what it shows and one team's activity.
+- **Treat and Release** team status, which resolves the call and returns every unit to Available.
+- **Anonymized event log export**, for sharing outside your organization.
+- **Crash screens.** If the dispatch board or the app hits an error, it shows a recovery screen instead of a blank page.
+- **Status codes** in a team's status menu, and an option to stop surge indicators flashing (Preferences).
+- **Optional supervisor certification.**
+- **Extension contract** (`src/extensions`, `docs/EXTENSIONS.md`) for optional feature packs, which plug in without changing core files.
 - **"Call sign" is two words** in the interface and docs. Supervisor CSV imports still accept the old `callsign` header.
-- **Map zones** — the venue builder's Map/Locations step gained an "Add Area" button (next to "Add Markers") for drawing a colored polygon area on the map: click to place vertices (each shown as a colored dot in the area's own color, with the first point ringed once there are enough to close), connect back to that first point (or double-click) to complete the loop, then name it and optionally check "Mark as Dispatch Zone". Areas render beneath post pins everywhere the map does (venue builder, dispatch Map tab, event creation). A dispatch zone gets its own "{name} Calls" tab in the dispatch view, positioned next to "All Calls" and before any clinic tabs (the existing "Calls" tab is renamed to "All Calls" once at least one dispatch zone exists) — a call is routed into a zone's tab automatically based on whether its location falls inside that zone's polygon, so redrawing a zone re-routes existing calls instead of orphaning them. The same zone/location association now feeds a "Zone Breakdown" on the post-event Summary page (and its exported CSV), showing calls/delivered-to-clinic/transports per dispatch zone. The GIS import dialog (Import GIS Map) now accepts an optional second GeoJSON file for polygon areas alongside its existing point-features file, matching how ArcGIS and most GIS tools export one geometry type per layer, with a worked example at `docs/examples/venue-map-import.geojson`.
-
-### Fixed
-
-- **"This event has ended" covers the whole screen below the navbar**, including the mobile tab bar, so nothing behind it can be pressed.
-- **Event Summary's Zone Breakdown has a full outline**, and each zone row is outlined the same way.
-- **Dispatch map info cards follow their marker.** Hovering or tapping a team, supervisor, equipment or post marker opens its card next to the marker, so it moves with the map and closes when you tap or click elsewhere or start panning. It used to stay open at a fixed spot on the screen, especially on phones. The Add Call popup now also closes when a pan starts on touch.
-- **The mobile Map tab reaches the bottom tab bar** instead of stopping short with empty space below.
-- **Team and supervisor map cards hide "Post" when the event doesn't use posts** (no posting schedule).
-- **Upgraded `firebase-admin` to v14** (closes #128). v14 removed the namespaced API and requires Node.js 22+, so `scripts/setAdmin.js` and `scripts/backfillOrgIds.js` now use the modular imports (`firebase-admin/app`, `/auth`, `/firestore`). **Node.js 22 or newer is now required** (declared in `engines`); CI, the Dockerfile and the setup docs were updated to match. Update the `NODE_VERSION` repository variable to 22 if you run your own CI.
-- **Custom dispatch-language presets work again.** `firestore.rules` had no rule for the `dispatchVocabularyPresets` collection, so under default-deny the preset list failed to load (saved presets vanished) and creating one was rejected. Added the rule (readable by any signed-in user; only the creator or an admin can edit or delete), and the "Create preset" form now shows an error instead of failing silently. **Deployments with their own copy of the rules (e.g. the hosted site) must port this block.**
-- **Call and clinic table columns fit their headers.** Column widths now follow the active language preset's header strings instead of fixed widths, so wider translations no longer wrap onto a second line.
-- **Backing out of event setup no longer leaves an empty event.** "Start New Event" (and "Save & Start Event" in the venue builder) used to write a draft event as soon as the builder opened. The builder now opens at `/events/new/create?venueId=…` and the event is written only when "Create Event" is pressed.
-- **Docker builds work from a fresh clone.** `Dockerfile` copied `next-env.d.ts`, which is gitignored, so `docker compose up --build` failed in the builder stage for anyone who had not run Next locally first.
-- **PocketBase runs natively on Apple Silicon.** `Dockerfile.pocketbase` now downloads the release matching the host CPU (`amd64` or `arm64`) using BuildKit's `TARGETARCH`. Before this it always pulled `amd64` and ran under emulation on ARM Macs.
-- **Venue and event creation work from other devices on the LAN.** `crypto.randomUUID()` only exists on HTTPS or `localhost`, so a teammate opening the app at `http://192.168.x.x:3000` hit an error when adding layers, markers, areas or equipment. A new `randomId()` helper in `src/lib/utils.ts` falls back to `crypto.getRandomValues`.
 
 ### Changed
 
-- **New logo and plainer marketing look.** The navbar shows the new CrowdCAD icon (no ™ in the app); `components/brand/` holds the marks, generated from the brand kit in `public/brand/`, and the icon component. New favicon (`icon.svg`, `favicon.ico`, `apple-icon.png`). Off the dispatch screen the navbar is solid with a hairline, lines up with the page content, has square controls and underlines the current page. The welcome and Lite pages drop the background streaks, and the gradient button styles are gone. A `brand-*` palette (surface, line, muted, signal, live) is available in Tailwind.
-- **Map pins.** Posts are rounded pins; clinics keep the square-topped flag, so a treatment site reads apart from a post.
-- **The mobile Calls tab uses CrowdCAD's own radio icon** (`public/crowdcad_radio_icon.svg`); the `react-icons` dependency is gone.
-- **Venue selection cards are a single solid color.** The translucent, blurred cards and the list's scroll fade made each card darker at the top and bottom.
-- **No press animation on dropdown chevrons or modal close buttons anywhere.** `src/lib/heroStatic.ts` holds the settings, and lint fails an `Autocomplete` or `Modal` without them (see `docs/COMPONENTS.md`).
-- **Event Summary shows Staff Logs, Call Logs and Surge Log side by side** in three columns. Surge Log is always shown (with 0 activations when there were none); Data Collection Sessions moved to its own row.
-- **Dispatch location dropdowns no longer animate on click.** The chevron on the team, equipment and call location fields, the map's location search and the Add Call location field only flips; the button press, ripple and hover background are gone.
-- **Documentation overhaul.** Setup guides now include the `npm install` step the PocketBase scripts need, the Firebase console steps (Email/Password, Firestore, optional Storage on Blaze), deploying `firestore.rules`, LAN access, updating a fork from `upstream` and redeploying. The user guide and architecture docs match the current wizards and dispatch board. All markdown follows a new plain style (see "Docs style" in `CONTRIBUTING.md`).
+- **Condensed look.** Sharp corners, tighter spacing and Rajdhani with JetBrains Mono for numbers, set by `NEXT_PUBLIC_UI_STYLE`. Admins can switch their own browser back to the classic look in Profile > Preferences.
+- **New logo and plainer marketing pages.** A new CrowdCAD icon and favicon; the marks live in `components/brand/`, generated from the brand kit in `public/brand/`.
+- **Panels and sheets replace modals.** Forms open in side panels and sheets, with one confirm dialog for destructive actions.
+- **Map pins.** Posts are rounded pins and clinics keep the square-topped flag. Map symbols show carried equipment and stack when they overlap.
+- **Event setup writes the event only when you press Create Event**, so backing out no longer leaves an empty event.
+- **Event Summary** shows Staff Logs, Call Logs and Surge Log side by side.
+- **The clinic is picked once.** Delivered reuses the clinic chosen at Transporting.
+- **Documentation overhaul**, including `docs/COMPLIANCE.md` (security controls, records, backups, event-day guidance and regulated use), `TRADEMARKS.md`, and setup guides with every step.
+
+### Fixed
+
+- **Events no longer end a day early**, and event dates show on the right calendar day.
+- **Team status timers survive a reload**, and editing a team or call log keeps its timestamps.
+- **Custom dispatch-language presets work again** (missing Firestore rule), and table columns fit their headers in every language.
+- **Docker builds work from a fresh clone**, and PocketBase runs natively on Apple Silicon.
+- **Venue and event creation work from other devices on the LAN** (no `crypto.randomUUID()` over plain HTTP).
+- **"This event has ended" covers the whole screen**, including the mobile tab bar.
+- **Dispatch map info cards follow their marker**, and the mobile Map tab reaches the tab bar.
+- **Team and supervisor map cards hide "Post"** when the event doesn't use posts.
+- **Dispatch UI strings** that were missing from custom language settings are registered.
 
 ---
 
@@ -137,7 +178,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 - **Multiple named clinics (complete)** — follow-up to the 1.4.0 foundation. `events.clinics` is now a real, schema-backed field (was silently dropped on PocketBase before) and is kept in sync with the venue's clinic-flagged posts via stable per-post `clinicId`s that survive a clinic being renamed. When a team is marked Transporting on a multi-clinic event, dispatch now prompts for which clinic the team is heading to instead of always routing to the first one; the chosen clinic is written onto the call immediately. Team-status pills, call chips, resolved/"Delivered" chips, activity logs, and the venue map's team tooltip all reflect the destination clinic; single-clinic events are visually unchanged. Map-builder clinic markers (canvas, location list, and the dispatch-side venue map) now consistently use a clinic icon driven by the real `isClinic` flag instead of a name-string heuristic in one of the three spots.
 - **Reversible call resolution and transport unit capture** — resolving a call is no longer a one-way action, and a new transport-unit modal captures which unit a team transported with, threaded through the dispatch vocabulary and tracking table.
 - **Centrally configurable status-card colors and opacities** — dispatch status-card colors and opacities now live in a single `src/lib/colorTokens.js` source of truth, consumed by `statusColors.ts` and `tailwind.config.js`, instead of being scattered across individual components.
-- PocketBase data interface control document (`docs/ICD.md`) — a backend-agnostic description of the PocketBase collections/fields and REST/SSE access, written so external integrations (including the in-progress TAK/ATAK integration) can read and write CrowdCAD data without depending on CrowdCAD's own frontend.
+- PocketBase data interface control document (`docs/ICD.md`) — a backend-agnostic description of the PocketBase collections/fields and REST/SSE access, written so external integrations (such as mapping or radio systems) can read and write CrowdCAD data without depending on CrowdCAD's own frontend.
 - Dispatch vocabulary presets and terms from the profile refactor, including French translations for the new surge/availability strings.
 
 ### Changed
