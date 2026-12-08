@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ## [1.7.0] - 2026-12-07
 
+Security settings, an audit log and event records; staff roster, calendar and scheduled events; dispatcher training; OpenStreetMap maps, map zones and vehicles; and the condensed look with a new logo.
+
 ### Upgrade notes
 
 Do these when you update an existing deployment, and not while an event is running:
