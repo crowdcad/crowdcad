@@ -110,7 +110,7 @@ export default function RosterPage() {
       <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-3xl font-bold">Roster</h1>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button radius="lg" variant="flat" startContent={<Upload className="h-4 w-4" />} onPress={() => setImporting(true)} data-testid="roster-import-open">
               Import CSV
             </Button>
@@ -127,7 +127,33 @@ export default function RosterPage() {
           <p className="text-surface-faint">{people.length ? 'No one matches.' : 'No one on the roster yet.'}</p>
         ) : (
           <div className="flex min-h-0 flex-1 items-start gap-4">
-          <div className="max-h-full min-w-0 flex-1 overflow-auto border border-surface-liner" data-testid="roster-list">
+          {/* Phones: one stacked entry per person instead of the wide table. */}
+          <ul className="max-h-full min-w-0 flex-1 overflow-y-auto border border-surface-liner md:hidden" data-testid="roster-list-phone">
+            {shown.map((p) => (
+              <li key={p.id} className="flex items-start gap-2 border-b border-surface-liner px-3 py-2.5 last:border-b-0">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{p.name}</div>
+                  <div className="text-sm text-surface-faint">
+                    {[p.licensure, p.region, `${p.eventsStaffed ?? 0} events`].filter(Boolean).join(' · ')}
+                  </div>
+                  {(p.email || p.phone) && (
+                    <div className="flex flex-wrap gap-x-4 text-sm">
+                      {p.email && <a className="break-all text-accent" href={`mailto:${p.email}`}>{p.email}</a>}
+                      {p.phone && <a className="whitespace-nowrap text-accent" href={`tel:${p.phone}`}>{p.phone}</a>}
+                    </div>
+                  )}
+                  {p.notes && <p className="mt-0.5 line-clamp-2 text-sm text-surface-faint">{p.notes}</p>}
+                </div>
+                <Button isIconOnly size="sm" variant="light" aria-label={`Edit ${p.name}`} onPress={() => open(p)}>
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button isIconOnly size="sm" variant="light" className="text-surface-faint hover:text-status-red" aria-label={`Remove ${p.name}`} onPress={() => remove(p)}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden max-h-full min-w-0 flex-1 overflow-auto border border-surface-liner md:block" data-testid="roster-list">
             <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm [&_td]:border-t [&_td]:border-surface-liner">
               <thead className="sticky top-0 z-[2] bg-surface-deep text-xs uppercase tracking-wider text-surface-faint">
                 <tr>

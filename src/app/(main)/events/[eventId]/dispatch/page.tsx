@@ -4136,8 +4136,8 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
     <div className="h-full flex flex-col overflow-hidden pt-2 pb-2" data-testid="right-panel">
       <div className="w-full flex flex-col flex-1 min-h-0">
         <div className="relative z-0 mx-1.5 pb-0 flex items-start justify-between gap-1 h-10 shrink-0">
-          <div className="flex items-end gap-1 min-w-0">
-            {extras.tabs.filter((tab) => tab.placement !== 'end').map(renderExtensionTab)}
+          <div className="flex flex-1 items-end gap-1 min-w-0">
+            {extras.tabs.filter((tab) => !tab.placement || tab.placement === 'start').map(renderExtensionTab)}
             <PanelTab active={selectedRightTab === 'calls'} onSelect={() => setSelectedRightTab('calls')} data-testid="calls-tab-button">
               {dispatchZones.length > 0 ? callZoneFilterLabel : t('Calls')} ({getActiveCallsForZoneSelection(callZoneFilter).length})
             </PanelTab>
@@ -4166,6 +4166,8 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
               </Tooltip>
             )}
             {extras.tabs.filter((tab) => tab.placement === 'end').map(renderExtensionTab)}
+            {extras.tabs.some((tab) => tab.placement === 'far') && <span className="flex-1" aria-hidden />}
+            {extras.tabs.filter((tab) => tab.placement === 'far').map(renderExtensionTab)}
           </div>
 
           <div className="flex items-start gap-1.5 shrink-0">

@@ -28,10 +28,10 @@ export default function ProfileInfoSection({ user }: { user: ServiceUser }) {
         {editing ? (
           <EditProfileForm user={user} onClose={() => setEditing(false)} onSaved={setSavedName} />
         ) : (
-          <div className="flex items-center justify-between gap-4">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
               <p className="text-lg font-medium">{displayName || 'No display name'}</p>
-              <p className="text-surface-light/70">{user.email}</p>
+              <p className="break-all text-surface-light/70">{user.email}</p>
             </div>
             <Button variant="bordered" size="md" radius="lg" className={PROFILE_ACTION_BUTTON} onPress={() => setEditing(true)}>
               Edit Profile
