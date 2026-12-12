@@ -16,6 +16,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ---
 
+## [1.7.1] - 2026-12-11
+
+Small fixes: nicer tooltips, phone layouts and the home screen icon.
+
+### Changed
+
+- Tooltips are HeroUI tooltips everywhere now instead of the browser's default ones
+- The home screen icon is the main logo instead of the compact one from the browser tab
+- Map symbols are fully opaque so they show up over any map, and the radio icon fits its box
+- Extension tabs can go at the far right of the tab row (`placement: 'far'`)
+
+### Fixed
+
+- Calendar, roster and profile don't run off the side of the screen on phones anymore. The roster is a list on phones instead of a wide table
+
+---
+
 ## [1.7.0] - 2026-12-07
 
 Security settings, an audit log and event records; staff roster, calendar and scheduled events; dispatcher training; OpenStreetMap maps, map zones and vehicles; and the condensed look with a new logo.

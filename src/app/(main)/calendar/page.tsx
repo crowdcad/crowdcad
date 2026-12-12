@@ -111,7 +111,7 @@ function CalendarPageInner() {
       <div className="mx-auto max-w-[1600px]">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-3xl font-bold">Calendar</h1>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1">
               <button type="button" aria-label="Previous month" onClick={() => shift(-1)} className="p-1 text-surface-faint transition-colors hover:text-surface-light">
                 <ChevronLeft className="h-5 w-5" />

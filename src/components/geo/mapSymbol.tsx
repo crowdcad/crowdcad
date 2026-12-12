@@ -150,10 +150,11 @@ function Glyph({ name, c }: { name: GlyphName; c: string }) {
     case 'radio':
       return (
         <>
-          {line('M-6 -2.6 H6 V3 H5 V8.2 H-5 V3 H-6 Z', 1.6, c)}
-          {line('M-3.4 -2.6 V-8.4 M3.6 -2.6 V-4.6', 1.6, c)}
-          <rect x={-3.2} y={-0.6} width={6.4} height={1.8} fill={c} />
-          {line('M-3 3.6 H3 M-3 6 H3', 1.3, c)}
+          {/* Kept within ±8.5 so the whole outline, bottom edge included, fits EquipmentGlyph's 24px box. */}
+          {line('M-6 -3.1 H6 V2.5 H5 V7.7 H-5 V2.5 H-6 Z', 1.6, c)}
+          {line('M-3.4 -3.1 V-8.5 M3.6 -3.1 V-5.1', 1.6, c)}
+          <rect x={-3.2} y={-1.1} width={6.4} height={1.8} fill={c} />
+          {line('M-3 3.1 H3 M-3 5.5 H3', 1.3, c)}
         </>
       );
     case 'aed':
@@ -291,7 +292,8 @@ export function MapSymbol({
   title,
 }: MapSymbolProps) {
   const d = FRAMES[kind];
-  const frameFill = resolved ? 'rgba(11,14,19,0.62)' : fill;
+  // Every symbol is fully opaque so it reads over any map; a closed call is a solid dark fill, a stale one a dashed frame.
+  const frameFill = resolved ? INK : fill;
   const gc = resolved ? '#ffffff' : kind === 'post' || kind === 'clinic' ? '#ffffff' : glyphOn(fill);
   const animate = !motionReduced();
   const [bx0, by0, bx1, by1] = BOUNDS[kind];
@@ -353,7 +355,7 @@ export function MapSymbol({
       aria-label={title}
       style={{ display: 'block', overflow: 'visible' }}
     >
-      <g pointerEvents="visiblePainted" opacity={stale ? 0.7 : 1}>
+      <g pointerEvents="visiblePainted">
         {stack?.fills.slice(0, 2).map((f, i) => ({ f, k: (i + 1) * 4 })).reverse().map(({ f, k }) => (
           <g key={k} transform={`translate(${k} ${-k})`}>
             {frame(false, f)}
