@@ -1,10 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button, Input } from '@heroui/react';
-import { ArrowRight } from '@/components/ui/icons';
+import { Check, X } from '@/components/ui/icons';
 import LiteStoredEvents, { LiteStorageNotice } from '@/components/lite/litestoredevents';
 
 /**
@@ -51,71 +50,88 @@ export default function LiteLandingPage() {
     router.push(`/lite/create?eventId=${localEventId}`);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      handleStartLiteMode();
-    }
-  };
-
   return (
-    <main className="h-[calc(100dvh-3.5rem)] w-full max-w-full overflow-x-hidden overflow-y-auto relative flex flex-col text-surface-light bg-surface-deepest">
-
-      {/* Main content */}
-      <div className="relative z-10 flex flex-col items-center justify-center flex-1 px-6 gap-12 py-12">
-        {/* Header and tagline */}
-        <div className="flex flex-col items-center gap-4 max-w-2xl">
-          <div className="flex items-center gap-2">
-            <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-surface-light text-center leading-tight">
-              CrowdCAD Lite
-            </h1>
-          </div>
-        </div>
-
-        {/* Event setup form */}
-        <div className="w-full max-w-md flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <label htmlFor="event-name" className="text-sm font-semibold text-surface-light">
-              Event Name
-            </label>
-            <Input
-              id="event-name"
-              // The label above isn't tied to HeroUI's inner input, so name it here too.
-              aria-label="Event Name"
-              placeholder="e.g., Big Game"
-              value={eventName}
-              onChange={(e) => setEventName(e.target.value)}
-              onKeyDown={handleKeyDown}
-              classNames={inputClassNames}
-              size="lg"
-              disabled={isCreating}
-            />
+    <main className="h-[calc(100dvh-3.5rem)] w-full overflow-y-auto bg-surface-deepest text-surface-light lg:overflow-hidden">
+      <div className="flex min-h-full flex-col lg:h-full lg:flex-row">
+        {/* start an event, then the ones already in this browser (their own scrolling box, so nothing moves) */}
+        <div className="flex min-w-0 flex-1 flex-col gap-8 px-4 py-8 sm:px-10 lg:min-h-0 lg:px-16 lg:py-14">
+          <div className="flex max-w-3xl flex-col gap-3">
+            <h1 className="text-5xl font-bold leading-none md:text-6xl">CrowdCAD Lite</h1>
+            <p className="text-lg text-surface-light/80">
+              Run an event&apos;s dispatch board in this browser. No account and no server: set up your teams, locations and
+              equipment, then dispatch. It keeps working if the network drops.
+            </p>
           </div>
 
-          <Button
-            onClick={handleStartLiteMode}
-            isLoading={isCreating}
-            variant="shadow"
-            color="primary"
-            size="lg"
-            // color="primary" resolves to this dark theme's near-black grey
-            // (see #49); override with the actual accent blue.
-            className="w-full flex items-center justify-center gap-2 bg-accent text-accent-foreground"
+          <form
+            className="flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-end"
+            onSubmit={(e) => { e.preventDefault(); handleStartLiteMode(); }}
           >
-            Start Lite Mode
-          </Button>
+            <div className="flex flex-1 flex-col gap-2">
+              <label htmlFor="event-name" className="text-sm font-semibold">Event name</label>
+              <Input
+                id="event-name"
+                // The label above isn't tied to HeroUI's inner input, so name it here too.
+                aria-label="Event Name"
+                placeholder="e.g., Big Game"
+                value={eventName}
+                onChange={(e) => setEventName(e.target.value)}
+                classNames={inputClassNames}
+                size="lg"
+                disabled={isCreating}
+              />
+            </div>
+            <Button
+              type="submit"
+              isLoading={isCreating}
+              size="lg"
+              // color="primary" resolves to this dark theme's near-black grey (see #49); use the accent blue.
+              className="flex items-center justify-center gap-2 bg-accent px-7 font-bold uppercase tracking-wider text-accent-foreground"
+            >
+              Start event
+            </Button>
+          </form>
 
-          <p className="text-xs text-surface-faint text-center">
-            You can also switch to the{' '}
-            <Link href="/" className="text-accent hover:text-accent/80 underline">
-              cloud version
-            </Link>
-            {' '}if you&apos;d like full features
-          </p>
-
-          <LiteStorageNotice className="text-center" />
-          <LiteStoredEvents />
+          <LiteStoredEvents className="max-h-[28rem] lg:max-h-none lg:flex-1" />
         </div>
+
+        {/* what Lite has and what needs a server */}
+        <aside className="flex flex-none flex-col gap-7 border-t border-surface-liner bg-surface-deep px-4 py-8 sm:px-10 lg:w-[25rem] lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-8 lg:py-10">
+          <section className="flex flex-col gap-3">
+            <h2 className="text-2xl font-bold">In Lite</h2>
+            <ul className="flex flex-col gap-3">
+              {IN_LITE.map((item) => (
+                <li key={item} className="flex gap-3"><Check className="mt-0.5 h-4 w-4 flex-none text-status-green" aria-hidden="true" /><span>{item}</span></li>
+              ))}
+            </ul>
+          </section>
+          <section className="flex flex-col gap-3 border-t border-surface-liner pt-6">
+            <h2 className="text-2xl font-bold">Needs your own server</h2>
+            <ul className="flex flex-col gap-3 text-surface-light/80">
+              {NEEDS_SERVER.map((item) => (
+                <li key={item} className="flex gap-3"><X className="mt-0.5 h-4 w-4 flex-none text-surface-faint" aria-hidden="true" /><span>{item}</span></li>
+              ))}
+            </ul>
+            <a href="https://www.crowdcad.org/docs/self-hosting" className="text-accent hover:text-accent/80">Set up your own server →</a>
+          </section>
+          <LiteStorageNotice className="mt-auto border-t border-surface-liner pt-5" />
+        </aside>
       </div>
     </main>
   );
 }
+
+const IN_LITE = [
+  'The full dispatch board: teams, calls, clinic and the log',
+  'Setup: teams, locations, equipment and the post schedule',
+  'A live map of the event’s area (needs internet)',
+  'Works offline once it’s open',
+  'The event summary and export',
+];
+const NEEDS_SERVER = [
+  'More than one dispatcher, or seeing it on another device',
+  'Sign-ins for your team',
+  'Saved venues and roster across events',
+  'Map images and GIS import',
+  'Live tracking',
+];
