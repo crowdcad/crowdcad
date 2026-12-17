@@ -50,7 +50,7 @@ Then('the Lite event is listed as stored in this browser', async ({ page, scenar
 
 When('I delete the Lite event from this browser', async ({ page, scenarioState }) => {
   await page.getByRole('button', { name: `More for ${scenarioState.liteName}` }).click();
-  await page.getByRole('menuitem', { name: `Delete ${scenarioState.liteName} from this browser` }).click();
+  await page.getByTestId('lite-delete-event').click();
   await page.getByTestId('confirm-dialog-confirm').click();
 });
 
