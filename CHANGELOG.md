@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ## [Unreleased]
 
+### Changed
+
+- Lite's start page fills the screen: start an event on the left, the events in this browser in their own list with a ⋮ menu for Resume and Delete, and what Lite does and doesn't do on the side
+
 ---
 
 ## [1.7.1] - 2026-12-11

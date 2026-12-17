@@ -32,7 +32,7 @@ Then('I should see the Lite storage notice', async ({ page }) => {
 When('I start a Lite event with a unique name', async ({ page, scenarioState }) => {
   scenarioState.liteName = `PrivacyCheck${Date.now()}`;
   await page.getByLabel('Event Name').fill(scenarioState.liteName);
-  await page.getByRole('button', { name: 'Start Lite Mode' }).click();
+  await page.getByRole('button', { name: 'Start event' }).click();
   await page.waitForURL(/\/lite\/create\?eventId=/, { timeout: NAV_TIMEOUT });
   // The create page saves the draft (with the name) to IndexedDB once it loads; the listing step checks it was.
   await page.waitForLoadState('networkidle');
@@ -49,7 +49,8 @@ Then('the Lite event is listed as stored in this browser', async ({ page, scenar
 });
 
 When('I delete the Lite event from this browser', async ({ page, scenarioState }) => {
-  await page.getByRole('button', { name: `Delete ${scenarioState.liteName} from this browser` }).click();
+  await page.getByRole('button', { name: `More for ${scenarioState.liteName}` }).click();
+  await page.getByTestId('lite-delete-event').click();
   await page.getByTestId('confirm-dialog-confirm').click();
 });
 
