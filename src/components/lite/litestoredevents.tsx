@@ -35,13 +35,7 @@ function when(iso: string): string {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-function summary(event: LiteEventDraft): string {
-  const teams = new Set((event.staff ?? []).map((s) => s.team)).size;
-  const calls = event.calls?.length ?? 0;
-  if (event.status !== 'active') return teams ? `Setup: ${plural(teams, 'team')} so far` : 'Setup not finished';
-  return `${plural(teams, 'team')}, ${plural(calls, 'call')}`;
-}
+const openLabel = (event: LiteEventDraft) => (event.status === 'active' ? 'Resume' : 'Set up');
 
 export default function LiteStoredEvents({ className = '' }: { className?: string }) {
   const [events, setEvents] = useState<LiteEventDraft[] | null>(null);
@@ -107,10 +101,7 @@ export default function LiteStoredEvents({ className = '' }: { className?: strin
               const name = event.name || 'Untitled event';
               return (
                 <li key={event.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_7rem_11rem_auto]">
-                  <div className="min-w-0">
-                    <span className="block truncate font-semibold text-surface-light">{name}</span>
-                    <span className="block truncate text-sm text-surface-faint">{summary(event)}</span>
-                  </div>
+                  <span className="min-w-0 truncate font-semibold text-surface-light">{name}</span>
                   <span
                     className={`hidden justify-self-start px-2 py-0.5 text-xs font-bold uppercase tracking-wider sm:block ${
                       running ? 'bg-status-green text-white' : 'border border-status-orange text-status-orange'
@@ -122,11 +113,11 @@ export default function LiteStoredEvents({ className = '' }: { className?: strin
                   <div className="flex items-center justify-end gap-1">
                     <Link
                       href={openHref(event)}
-                      className={`flex h-10 items-center px-4 text-sm font-bold uppercase tracking-wider ${
+                      className={`flex h-10 w-24 items-center justify-center text-sm font-bold uppercase tracking-wider ${
                         running ? 'bg-surface-light text-surface-deepest hover:bg-surface-light/85' : 'border border-surface-light/40 text-surface-light hover:bg-surface-light/10'
                       }`}
                     >
-                      {running ? 'Resume' : 'Finish setup'}
+                      {openLabel(event)}
                     </Link>
                     <Dropdown placement="bottom-end">
                       <DropdownTrigger>
@@ -136,7 +127,7 @@ export default function LiteStoredEvents({ className = '' }: { className?: strin
                       </DropdownTrigger>
                       <DropdownMenu aria-label={`${name} actions`}>
                         <DropdownItem key="open" href={openHref(event)}>
-                          {running ? 'Resume' : 'Finish setup'}
+                          {openLabel(event)}
                         </DropdownItem>
                         <DropdownItem
                           key="delete"

@@ -507,8 +507,9 @@ export default function EventCreation() {
     </div>
   );
 
+  // supervisors under the teams on phones, beside them from md up
   const teamsSupervisorsStep = (
-    <div className="grid h-full grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-10 px-6 pt-4 pb-2">
+    <div className="h-full space-y-8 overflow-y-auto px-6 pt-4 pb-2 md:grid md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] md:gap-10 md:space-y-0 md:overflow-visible">
       <div className="min-h-0 min-w-0">
         <TeamStaffingSection
           staff={eventData.staff || []}

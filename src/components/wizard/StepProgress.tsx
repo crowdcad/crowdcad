@@ -25,10 +25,19 @@ const STATUS_ANNOUNCEMENT: Record<WizardStepStatus, string> = {
 
 /** A step's mark: done once looked at with nothing left to do, a red asterisk while something's required, a dash until seen. */
 function StepMark({ step, seen, current }: { step: WizardStep; seen: boolean; current: boolean }) {
-  if (step.needsAction) return <span className="shrink-0 font-mono text-sm leading-none text-status-red" aria-hidden>*</span>;
+  if (step.needsAction) return <span className="hidden shrink-0 font-mono text-sm leading-none text-status-red sm:inline" aria-hidden>*</span>;
   if (current) return null;
-  if (seen && step.isComplete) return <Check className="h-3.5 w-3.5 shrink-0 text-status-green" aria-hidden />;
-  return <span className="h-px w-2.5 shrink-0 bg-surface-faint/70" aria-hidden />;
+  if (seen && step.isComplete) return <Check className="hidden h-3.5 w-3.5 shrink-0 text-status-green sm:block" aria-hidden />;
+  return <span className="hidden h-px w-2.5 shrink-0 bg-surface-faint/70 sm:block" aria-hidden />;
+}
+
+/** On phones the number carries the mark instead: red while something's required, green once done. */
+function numberColor(step: WizardStep, seen: boolean, current: boolean): string {
+  const wide = current ? 'sm:text-accent' : 'sm:text-surface-faint/70';
+  if (step.needsAction) return `text-status-red ${wide}`;
+  if (current) return 'text-accent';
+  if (seen && step.isComplete) return `text-status-green ${wide}`;
+  return 'text-surface-faint/70';
 }
 
 /**
@@ -36,7 +45,7 @@ function StepMark({ step, seen, current }: { step: WizardStep; seen: boolean; cu
  * rest of the width and gets the blue line underneath, growing and shrinking smoothly as you move. A step
  * gets its tick only once it's been looked at and has nothing left to do; until then a dash, or a red
  * asterisk while something on it is required. On a narrow screen the other steps' names shorten so the
- * current one keeps its name.
+ * current one keeps its name, and the number's colour stands in for the marks.
  */
 export default function StepProgress({ steps, currentStepId, onStepChange, className }: Props) {
   const [seen, setSeen] = useState<Set<string>>(() => new Set([currentStepId]));
@@ -58,7 +67,7 @@ export default function StepProgress({ steps, currentStepId, onStepChange, class
               aria-current={current ? 'step' : undefined}
               aria-label={`${step.label}: ${step.needsAction ? 'needs your input' : status === 'completed' && !seen.has(step.id) ? 'not looked at yet' : STATUS_ANNOUNCEMENT[status]}`}
               onClick={() => clickable && onStepChange(step.id)}
-              className={`relative flex h-full w-full min-w-0 items-center gap-2 px-4 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:cursor-default ${
+              className={`relative flex h-full w-full min-w-0 items-center gap-1.5 px-2.5 text-left sm:gap-2 sm:px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:cursor-default ${
                 current
                   ? 'text-surface-light'
                   : status === 'completed'
@@ -66,7 +75,7 @@ export default function StepProgress({ steps, currentStepId, onStepChange, class
                     : 'text-surface-faint'
               }`}
             >
-              <span className={`font-mono text-xs ${current ? 'text-accent' : 'text-surface-faint/70'}`}>{i + 1}</span>
+              <span className={`font-mono text-xs ${numberColor(step, seen.has(step.id), current)}`}>{i + 1}</span>
               <span className={current ? 'whitespace-nowrap' : 'truncate'}>{step.label}</span>
               <StepMark step={step} seen={seen.has(step.id)} current={current} />
               <span

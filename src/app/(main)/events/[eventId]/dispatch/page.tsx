@@ -4786,6 +4786,9 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
         notifyPostAssignmentChange={notifyPostAssignmentChange}
       />
 
+      {/* Lite's clear and delete confirms */}
+      {liteConfirmDialog}
+
       {!isLiteMode && (
         <>
           {/* Cloud-only modals */}
@@ -4795,8 +4798,6 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
             onExportCsv={handleExportSummaryCsv}
             eventId={event.id}
           />
-
-          {liteConfirmDialog}
 
           {/* Idle lock: signed-in dispatch only, never Lite. */}
           <IdleLock enabled={!isLiteMode && !!user} />
