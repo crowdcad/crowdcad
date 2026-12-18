@@ -16,7 +16,7 @@ Feature: Main navigation
 
   Scenario: Venues link navigates to venue selection
     Given I navigate to "/"
-    When I click the "Venues" link
+    When I click the "Venues" link in the navbar
     Then the URL should be "/venues/selection"
 
   Scenario: Profile page loads for authenticated user

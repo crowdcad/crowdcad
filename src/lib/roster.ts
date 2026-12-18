@@ -18,6 +18,8 @@ export interface RosterPerson {
   email?: string;
   phone?: string;
   notes?: string;
+  /** The person's role (src/lib/roles.ts): shown here, and set on their account too when they have one. */
+  role?: string;
   updatedAt?: number;
 }
 
@@ -27,9 +29,9 @@ export const ROSTER_COLLECTION = 'roster';
 /** Each person's notes, by the roster entry's id: admins only, so a person reading their own entry never sees them. */
 export const ROSTER_NOTES_COLLECTION = 'rosterNotes';
 
-const LIMITS: Record<keyof Omit<RosterFields, 'eventsStaffed'>, number> = { name: 80, licensure: 40, region: 80, email: 120, phone: 40, notes: 1000 };
+const LIMITS: Record<keyof Omit<RosterFields, 'eventsStaffed'>, number> = { name: 80, licensure: 40, region: 80, email: 120, phone: 40, notes: 1000, role: 20 };
 
-const OPTIONAL_FIELDS = ['licensure', 'region', 'email', 'phone', 'notes'] as const;
+const OPTIONAL_FIELDS = ['licensure', 'region', 'email', 'phone', 'notes', 'role'] as const;
 
 /** Trimmed, length-capped fields; empty optional fields dropped. */
 export function cleanRosterFields(input: RosterFields): RosterFields {
@@ -47,6 +49,18 @@ export function cleanRosterFields(input: RosterFields): RosterFields {
 /** A stored member string ("Jane Doe [EMT] (Lead)") as a plain name. */
 export function memberName(member: string): string {
   return member.replace(/\s*\(Lead\)\s*$/, '').replace(/\s*\[[^\]]*\]\s*$/, '').trim();
+}
+
+/**
+ * A stored member string as it reads in a list: "Jane Doe [EMT] (Lead)" becomes "Jane Doe (EMT, lead)".
+ * With no certification stored, the roster's licensure for that name is used when there is one.
+ */
+export function memberLabel(member: string, roster: RosterPerson[] = []): string {
+  const name = memberName(member);
+  const lead = /\(Lead\)\s*$/.test(member);
+  const cert = member.match(/\[([^\]]*)\]/)?.[1]?.trim() || findRosterPerson(roster, name)?.licensure?.trim() || '';
+  const extra = [cert, lead ? 'lead' : ''].filter(Boolean).join(', ');
+  return extra ? `${name} (${extra})` : name;
 }
 
 /** Everyone named on an event's teams and supervisor units. */
@@ -88,15 +102,25 @@ export function staffedUpdates(roster: RosterPerson[], eventId: string, names: s
  * Everyone on the roster, with their notes (admins only). Entries from before notes were kept apart (or with
  * a mixed-case email) are moved over the first time an admin loads them.
  */
-export async function listRoster(): Promise<RosterPerson[]> {
+export async function listRoster({ readOnly = false }: { readOnly?: boolean } = {}): Promise<RosterPerson[]> {
+  // readOnly: a role with "See the whole roster" (not an admin) gets the entries without notes, and moves nothing.
   const [docs, noteDocs] = await Promise.all([
     dbService.getCollection<Omit<RosterPerson, 'id'>>(ROSTER_COLLECTION),
-    dbService.getCollection<{ notes?: string }>(ROSTER_NOTES_COLLECTION).catch(() => []),
+    readOnly ? Promise.resolve([]) : dbService.getCollection<{ notes?: string }>(ROSTER_NOTES_COLLECTION).catch(() => []),
   ]);
   const notes = new Map(noteDocs.filter((d) => d.exists && d.data).map((d) => [d.id, d.data!.notes ?? '']));
   const people = docs
     .filter((d) => d.exists && d.data)
     .map((d) => ({ ...(d.data as Omit<RosterPerson, 'id'>), id: d.id }));
+  if (readOnly) {
+    return people
+      .map((p) => {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { notes: _notes, staffedEventIds: _ids, ...rest } = p;
+        return { ...rest, email: p.email?.toLowerCase() };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
   await Promise.all(
     people.map(async (p) => {
       const legacyNotes = p.notes && !notes.has(p.id);

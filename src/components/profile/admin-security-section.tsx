@@ -6,7 +6,8 @@
  * its own risk assessment. Every change is recorded in the audit log.
  */
 import { useEffect, useState } from 'react';
-import { Button, Card, CardBody, Input, Radio, RadioGroup, Switch } from '@heroui/react';
+import { Input, Switch } from '@heroui/react';
+import { Segmented, SettingRow, SettingsBlock, TextAction } from '@/components/settings/blocks';
 import { authService, type SecondFactorStatus } from '@/lib/services';
 import { useSecuritySettings } from '@/hooks/useSecuritySettings';
 import {
@@ -23,19 +24,6 @@ import { authErrorMessage } from '@/lib/authMessages';
 
 const SWITCH = { wrapper: 'group-data-[selected=true]:bg-accent' };
 // Radio defaults to the theme's near-black "primary"; mark the choice in accent blue.
-const RADIO = { wrapper: '!rounded-circle border-surface-faint group-data-[selected=true]:!border-accent', control: '!rounded-circle !bg-accent' };
-
-function Row({ title, description, children }: { title: string; description: React.ReactNode; children?: React.ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <p className="font-medium">{title}</p>
-        <p className="text-sm text-surface-light/70">{description}</p>
-      </div>
-      {children}
-    </div>
-  );
-}
 
 export default function AdminSecuritySection() {
   const { settings, loading } = useSecuritySettings();
@@ -93,19 +81,25 @@ export default function AdminSecuritySection() {
   const method = isApp ? 'a code from an authenticator app' : 'a code sent by email';
 
   return (
-    <Card isBlurred className="w-full border border-default-200 bg-surface-deep/40" data-testid="admin-security-section">
-      <CardBody className="space-y-6 p-6">
-        <div>
-          <h3 className="text-xl font-semibold">Security</h3>
-          <p className="mt-1 text-sm text-surface-light/70">
-            Off until you turn them on. Whether your organization needs them is its decision, based on its own risk assessment. Changes are recorded in the audit log.
+    <SettingsBlock
+      title="Sign-in and screens"
+      description="Off until you turn them on. Whether your organization needs them is its decision, based on its own risk assessment. Changes are recorded in the audit log."
+      testId="admin-security-section"
+      action={
+        <TextAction onClick={() => void save()} disabled={saving || !dirty || needsOwn || (lockOn && !minutesValid)}>
+          {saving ? 'Saving…' : 'Save changes'}
+        </TextAction>
+      }
+    >
+        {(message && !dirty) || error ? (
+          <p className={`mt-2 text-sm ${error ? 'text-status-red' : 'text-surface-faint'}`} role={error ? 'alert' : undefined}>
+            {error || message}
           </p>
-        </div>
-
-        <div className="space-y-3">
-          <Row
-            title="Idle lock"
-            description="After a set time without input, a signed-in dispatch page covers itself and asks for the password again. Live data keeps updating underneath."
+        ) : null}
+        <div>
+          <SettingRow
+            label="Idle lock"
+            hint="After a set time without input, a signed-in dispatch page covers itself and asks for the password again. Live data keeps updating underneath."
           >
             <Switch
               isSelected={lockOn}
@@ -113,7 +107,7 @@ export default function AdminSecuritySection() {
               aria-label="Idle lock"
               classNames={SWITCH}
             />
-          </Row>
+          </SettingRow>
           {lockOn && (
             <Input
               type="number"
@@ -125,15 +119,14 @@ export default function AdminSecuritySection() {
               isInvalid={!minutesValid}
               errorMessage={`Between ${IDLE_LOCK_LIMITS.min} and ${IDLE_LOCK_LIMITS.max} minutes.`}
               classNames={FIELD_CLASSNAMES}
-              className="max-w-xs"
+              className="max-w-xs py-3"
             />
           )}
         </div>
 
-        <div className="border-t border-default-200 pt-6">
-          <Row
-            title="This browser is a display board"
-            description="For a screen in a staffed, secured area, such as a team map on the wall. The idle lock never covers it. Applies only to this browser."
+          <SettingRow
+            label="This browser is a display board"
+            hint="For a screen in a staffed, secured area, such as a team map on the wall. The idle lock never covers it. Applies only to this browser."
           >
             <Switch
               isSelected={board}
@@ -144,29 +137,30 @@ export default function AdminSecuritySection() {
               aria-label="This browser is a display board"
               classNames={SWITCH}
             />
-          </Row>
-        </div>
+          </SettingRow>
 
-        <div className="space-y-3 border-t border-default-200 pt-6">
-          <Row
-            title="Two-step sign-in"
-            description={
+        <div>
+          <SettingRow
+            label="Two-step sign-in"
+            hint={
               <>
                 After their password, people enter {method}. Signing in once per device is enough until they sign out.
               </>
             }
-          />
-          <RadioGroup
-            aria-label="Who must use two-step sign-in"
-            value={draft.mfa}
-            onValueChange={(v) => setDraft((d) => ({ ...d, mfa: v as MfaPolicy }))}
           >
-            <Radio value="off" classNames={RADIO}>Off</Radio>
-            <Radio value="admins" classNames={RADIO}>Admins only</Radio>
-            <Radio value="everyone" classNames={RADIO}>Everyone (admins and dispatchers)</Radio>
-          </RadioGroup>
+            <Segmented<MfaPolicy>
+              label="Who must use two-step sign-in"
+              value={draft.mfa}
+              onChange={(v) => setDraft((d) => ({ ...d, mfa: v }))}
+              options={[
+                { value: 'off', label: 'Off' },
+                { value: 'admins', label: 'Admins' },
+                { value: 'everyone', label: 'Everyone' },
+              ]}
+            />
+          </SettingRow>
           {next.mfa !== settings.mfa && next.mfa !== 'off' && (
-            <p className="text-sm text-surface-light/80">
+            <p className="py-2 text-sm text-surface-light/80">
               {isApp
                 ? `${next.mfa === 'everyone' ? 'Everyone' : 'Admins'} without an authenticator app will be asked to set one up the next time they open CrowdCAD.`
                 : `${next.mfa === 'everyone' ? 'Everyone' : 'Admins'} will be asked for an emailed code at their next sign-in.`}
@@ -174,7 +168,7 @@ export default function AdminSecuritySection() {
           )}
 
           {needsOwn && own && (
-            <div className="space-y-3 border border-surface-liner p-4">
+            <div className="space-y-3 border-b border-surface-liner/60 py-3">
               <p className="text-sm font-medium">First, use two-step sign-in yourself</p>
               {isApp && own.enrolled ? (
                 <>
@@ -193,24 +187,6 @@ export default function AdminSecuritySection() {
             </div>
           )}
         </div>
-
-        <div className="flex items-center gap-3 border-t border-default-200 pt-6">
-          <Button
-            onPress={save}
-            isLoading={saving}
-            isDisabled={!dirty || needsOwn || (lockOn && !minutesValid)}
-            className="bg-accent text-accent-foreground"
-          >
-            Save changes
-          </Button>
-          {message && !dirty && <span className="text-sm text-surface-light/70">{message}</span>}
-          {error && (
-            <span className="text-sm text-status-red" role="alert">
-              {error}
-            </span>
-          )}
-        </div>
-      </CardBody>
-    </Card>
+    </SettingsBlock>
   );
 }

@@ -1,16 +1,19 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Button } from '@heroui/react';
+import { Button, Select, SelectItem } from '@heroui/react';
+import { Undo2 } from '@/components/ui/icons';
+import { useComplaintCategories } from '@/hooks/useComplaintCategories';
 import { toast } from 'react-toastify';
 import type { Call, Event } from '@/app/types';
 import { dbService } from '@/lib/services';
 import {
-  COMPLAINT_CATEGORIES,
   callsPerThousand,
+  formatPerThousand,
   complaintCategoryCounts,
   complaintCategoryLabel,
   complaintReviewRows,
+  trackedCategories,
   withComplaintCategory,
   type ComplaintCategoryId,
 } from '@/lib/complaintCategories';
@@ -23,9 +26,11 @@ import { GRID_CELL, GRID_WRAPPER } from './summaryGrid';
 export default function ComplaintCategories({ eventId, event, onCallsChange }: { eventId: string; event: Event; onCallsChange: (calls: Call[]) => void }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
+  const config = useComplaintCategories();
   const calls = useMemo(() => event.calls || [], [event.calls]);
-  const counts = useMemo(() => complaintCategoryCounts(calls), [calls]);
-  const rows = useMemo(() => complaintReviewRows(calls), [calls]);
+  const counts = useMemo(() => complaintCategoryCounts(calls, config), [calls, config]);
+  const rows = useMemo(() => complaintReviewRows(calls, config), [calls, config]);
+  const options = useMemo(() => trackedCategories(config), [config]);
   const toReview = rows.filter((r) => !r.reviewed && r.guess.confidence !== 'high').length;
   const max = counts[0]?.count ?? 0;
 
@@ -97,24 +102,37 @@ export default function ComplaintCategories({ eventId, event, onCallsChange }: {
                       </div>
                     )}
                   </div>
-                  <select
+                  <Select
                     aria-label={`Category for ${row.text}`}
-                    className="border border-surface-liner bg-surface-deepest px-2 py-1 text-surface-light"
-                    value={row.category === 'mixed' ? '' : row.category}
-                    disabled={saving === key}
-                    onChange={(e) => void setCategory(key, row.callIds, e.target.value as ComplaintCategoryId)}
+                    size="sm"
+                    radius="lg"
+                    className="w-56"
+                    placeholder="Mixed"
+                    selectedKeys={row.category === 'mixed' ? new Set<string>() : new Set([row.category])}
+                    disallowEmptySelection
+                    isDisabled={saving === key}
+                    onSelectionChange={(keys) => {
+                      const next = Array.from(keys as Set<string>)[0];
+                      if (next && next !== row.category) void setCategory(key, row.callIds, next as ComplaintCategoryId);
+                    }}
+                    data-testid={`complaint-review-category-${row.text}`}
                   >
-                    {row.category === 'mixed' && <option value="">Mixed</option>}
-                    {COMPLAINT_CATEGORIES.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
+                    {[...options, ...(row.category !== 'mixed' && !options.some((o) => o.id === row.category) ? [{ id: row.category, label: complaintCategoryLabel(row.category, config) }] : [])].map((c) => (
+                      <SelectItem key={c.id}>{c.label}</SelectItem>
                     ))}
-                  </select>
+                  </Select>
                   <span className="w-20 text-xs text-surface-faint">
                     {row.reviewed ? (
-                      <button type="button" className="underline" onClick={() => void setCategory(key, row.callIds, null)} title={`Back to the guess: ${complaintCategoryLabel(row.guess.category)}`}>
-                        Set · undo
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 hover:text-surface-light"
+                        onClick={() => void setCategory(key, row.callIds, null)}
+                        title={`Undo: back to the guess, ${complaintCategoryLabel(row.guess.category, config)}`}
+                        aria-label={`Undo: back to the guess, ${complaintCategoryLabel(row.guess.category, config)}`}
+                        data-testid={`complaint-review-undo-${row.text}`}
+                      >
+                        Set
+                        <Undo2 className="h-3.5 w-3.5" aria-hidden />
                       </button>
                     ) : (
                       'Guessed'
@@ -149,16 +167,16 @@ export function AttendanceCell({ eventId, event, onChange, className }: { eventI
   };
 
   return (
-    <div className={`${className} p-6`}>
-      <div className="text-sm opacity-70">Calls per 1,000 attendees</div>
-      <div className="mt-1 text-6xl font-extrabold leading-none md:text-7xl" data-testid="calls-per-thousand">
-        {perThousand ?? '—'}
+    <div className={`${className} p-4`}>
+      <div className="font-mono text-3xl font-bold leading-none text-surface-light" data-testid="calls-per-thousand">
+        {formatPerThousand(perThousand)}
       </div>
-      <label className="mt-3 flex items-center gap-2 text-sm">
-        <span className="opacity-70">Attendance</span>
+      <div className="mt-1.5 text-xs text-surface-faint">Calls per 1,000 attendees</div>
+      <label className="mt-2 flex items-center gap-2 text-xs print:hidden">
+        <span className="text-surface-faint">Attendance</span>
         <input
           inputMode="numeric"
-          className="w-28 border border-surface-liner bg-surface-deepest px-2 py-1 text-surface-light"
+          className="w-24 border border-surface-liner bg-transparent px-2 py-0.5 text-sm text-surface-light"
           placeholder="e.g. 42000"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

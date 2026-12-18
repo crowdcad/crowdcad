@@ -79,7 +79,9 @@ export async function seedDatabase() {
 
 export async function addUser(userData: { email: string; password: string }) {
 
-    await auth.createUser(userData);
+    const created = await auth.createUser(userData);
+    // A dispatcher, so the tests can open and start events (an account signing up on its own is a responder).
+    await db.collection('users').doc(created.uid).set({ email: userData.email.toLowerCase(), role: 'dispatcher' });
 
 
     // const AUTH_EMULATOR = (config.emulators as Emulator)?.auth;

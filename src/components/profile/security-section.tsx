@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { Button, Card, CardBody, Input } from '@heroui/react';
+import { SettingRow, SettingsBlock, TextAction } from '@/components/settings/blocks';
 import { authService, dbService, ServiceError, type ServiceUser } from '@/lib/services';
-import { Eye, EyeOff, LogOut, Trash2, Download } from '@/components/ui/icons';
-import { PROFILE_ACTION_BUTTON } from './buttonStyles';
+import { Eye, EyeOff } from '@/components/ui/icons';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import TwoStepCard from './two-step-card';
 
@@ -172,29 +172,14 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
   };
 
   return (
-    <div className="space-y-6 w-full">
-      <h2 className="text-3xl font-bold">Security</h2>
-
-      <Card isBlurred className="w-full border border-default-200 bg-surface-deep/40">
-        <CardBody className="p-6">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h3 className="text-xl font-semibold">Password</h3>
-              {lastPasswordChange && (
-                <p className="text-xs text-surface-light/70 mt-1">
-                  Last changed: {lastPasswordChange.toLocaleDateString()}
-                </p>
-              )}
-            </div>
-            {!showPasswordForm && (
-              <Button variant="bordered" size="md" radius="lg" className={PROFILE_ACTION_BUTTON} onPress={() => setShowPasswordForm(true)}>
-                Change Password
-              </Button>
-            )}
-          </div>
+    <div className="w-full space-y-12">
+      <SettingsBlock title="Security">
+          <SettingRow label="Password" hint={lastPasswordChange ? `Last changed ${lastPasswordChange.toLocaleDateString()}` : undefined}>
+            {!showPasswordForm && <TextAction onClick={() => setShowPasswordForm(true)}>Change Password</TextAction>}
+          </SettingRow>
 
           {showPasswordForm && (
-            <div className="space-y-4">
+            <div className="space-y-4 border-b border-surface-liner/60 py-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-2">Current Password</label>
@@ -254,51 +239,28 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
                   />
                 </div>
               </div>
-              <div className="flex items-center gap-3">
-                <Button onPress={handleChangePassword} disabled={passwordSaving} className="bg-accent">
+              <div className="flex items-center gap-5">
+                <TextAction onClick={() => void handleChangePassword()} disabled={passwordSaving}>
                   {passwordSaving ? 'Updating...' : 'Update Password'}
-                </Button>
-                <Button variant="bordered" onPress={handleCancelPasswordForm} disabled={passwordSaving}>
+                </TextAction>
+                <TextAction className="!text-surface-faint" onClick={handleCancelPasswordForm} disabled={passwordSaving}>
                   Cancel
-                </Button>
+                </TextAction>
               </div>
               {passwordError && <p className="text-status-red text-sm">{passwordError}</p>}
             </div>
           )}
-        </CardBody>
-      </Card>
+          <TwoStepCard />
+      </SettingsBlock>
 
-      <TwoStepCard />
-
-      <Card isBlurred className="w-full border border-default-200 bg-surface-deep/40">
-        <CardBody className="p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h3 className="text-xl font-semibold">Data &amp; Account</h3>
-              <p className="text-sm text-surface-light/70 mt-1">{dispatchLogs.length} dispatch log entries</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button onPress={handleExportData} variant="bordered" size="md" radius="lg" className={PROFILE_ACTION_BUTTON} startContent={<Download className="w-4 h-4" />}>
-                Export Data
-              </Button>
-              <Button
-                onPress={() => setShowDeleteConfirm(true)}
-                color="danger"
-                variant="flat"
-                size="md"
-                radius="lg"
-                className={PROFILE_ACTION_BUTTON}
-                startContent={<Trash2 className="w-4 h-4" />}
-              >
-                Delete Account
-              </Button>
-              <Button onPress={handleSignOut} size="md" radius="lg" startContent={<LogOut className="w-4 h-4" />} className={`${PROFILE_ACTION_BUTTON} bg-accent`}>
-                Sign Out
-              </Button>
-            </div>
-          </div>
-        </CardBody>
-      </Card>
+      <SettingsBlock title="Data &amp; Account" action={<TextAction onClick={() => void handleSignOut()}>Sign Out</TextAction>}>
+          <SettingRow label="Your data" hint={`${dispatchLogs.length} dispatch log entries`}>
+            <TextAction onClick={() => void handleExportData()}>Export Data</TextAction>
+          </SettingRow>
+          <SettingRow label="Delete your account" hint="Removes your account and everything kept for it.">
+            <TextAction danger onClick={() => setShowDeleteConfirm(true)}>Delete Account</TextAction>
+          </SettingRow>
+      </SettingsBlock>
 
       {message && (
         <div className="fixed bottom-4 right-4 z-50 p-4 bg-accent/90 border border-accent/20 rounded shadow-lg">

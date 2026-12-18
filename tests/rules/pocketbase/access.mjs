@@ -62,6 +62,10 @@ try {
   const shared = await account('users', 'shared@x.org');
   const stranger = await account('users', 'stranger@x.org');
   const admin = await account('users', 'admin@x.org', { isAdmin: true });
+  // Member roles (src/lib/roles.ts): owner, shared and stranger have no role (accounts from before roles,
+  // so dispatchers).
+  const responder = await account('users', 'responder@x.org', { role: 'responder' });
+  const supervisor = await account('users', 'supervisor@x.org', { role: 'supervisor' });
 
   const event = (extra = {}) => create('events', { name: 'Game', userId: owner.id, sharedWith: ['shared@x.org'], ended: false, ...extra });
   const e1 = await event();
@@ -114,16 +118,40 @@ try {
   const r1 = await create('roster', { name: 'Jane Doe', licensure: 'EMT' });
   await sees('admin lists the roster', admin.token, 'roster', r1, true);
   await allowed('admin adds a person', api(admin.token, 'POST', '/api/collections/roster/records', { name: 'Sam Lee' }), true);
-  await sees("non-admin doesn't list it", owner.token, 'roster', r1, false);
-  await allowed("non-admin can't view", api(owner.token, 'GET', `/api/collections/roster/records/${r1}`), false);
+  await sees('a dispatcher lists it (See the whole roster is on)', owner.token, 'roster', r1, true);
+  await sees("a responder doesn't list it", responder.token, 'roster', r1, false);
+  await allowed("a responder can't view", api(responder.token, 'GET', `/api/collections/roster/records/${r1}`), false);
   await allowed("non-admin can't add", api(owner.token, 'POST', '/api/collections/roster/records', { name: 'X' }), false);
-  const rOwn = await create('roster', { name: 'Owner One', email: 'owner@x.org' });
-  await sees('a person lists their own entry', owner.token, 'roster', rOwn, true);
-  await sees("a person doesn't list someone else's", stranger.token, 'roster', rOwn, false);
+  const rOwn = await create('roster', { name: 'Rae Responder', email: 'responder@x.org' });
+  await sees('a responder lists their own entry', responder.token, 'roster', rOwn, true);
   await allowed("a person can't edit their own entry", api(owner.token, 'PATCH', `/api/collections/roster/records/${rOwn}`, { name: 'x' }), false);
   const notes = await create('rosterNotes', { notes: 'Admins only' });
   await sees('admin lists notes', admin.token, 'rosterNotes', notes, true);
   await sees("non-admin doesn't list notes", owner.token, 'rosterNotes', notes, false);
+
+  section('roles');
+  const eResp = await event({ sharedWith: ['responder@x.org'] });
+  await allowed("a responder can't view an event shared with them", api(responder.token, 'GET', `/api/collections/events/records/${eResp}`), false);
+  await sees("a responder doesn't list an org event", responder.token, 'events', eOrg, false);
+  await allowed("a responder can't start an event", api(responder.token, 'POST', '/api/collections/events/records', { name: 'R', userId: responder.id }), false);
+  await allowed('a supervisor starts an event', api(supervisor.token, 'POST', '/api/collections/events/records', { name: 'S', userId: supervisor.id }), true);
+  await sees('a supervisor lists an org event', supervisor.token, 'events', eOrg, true);
+  await allowed("a responder can't make itself a dispatcher", api(responder.token, 'PATCH', `/api/collections/users/records/${responder.id}`, { role: 'dispatcher' }), false);
+  await allowed('a responder still edits its own name', api(responder.token, 'PATCH', `/api/collections/users/records/${responder.id}`, { name: 'Rae' }), true);
+  await allowed('signing up as a responder works', api(null, 'POST', '/api/collections/users/records', { email: 'r2@x.org', password: PASSWORD, passwordConfirm: PASSWORD, role: 'responder' }), true);
+  await allowed('signing up without a role is refused', api(null, 'POST', '/api/collections/users/records', { email: 'r3@x.org', password: PASSWORD, passwordConfirm: PASSWORD }), false);
+  await allowed('signing up as a dispatcher is refused', api(null, 'POST', '/api/collections/users/records', { email: 'r4@x.org', password: PASSWORD, passwordConfirm: PASSWORD, role: 'dispatcher' }), false);
+  await allowed("a non-admin can't change role permissions", api(owner.token, 'PATCH', '/api/collections/settings/records/rolepermissions', { value: {} }), false);
+  const perms = (await api(su, 'GET', '/api/collections/settings/records/rolepermissions')).json.value;
+  const setPerms = (value) => api(admin.token, 'PATCH', '/api/collections/settings/records/rolepermissions', { value });
+  await allowed('an admin turns off Start new events for dispatchers', setPerms({ ...perms, dispatcher: { ...perms.dispatcher, createEvents: false } }), true);
+  await allowed("then a dispatcher can't start one", api(stranger.token, 'POST', '/api/collections/events/records', { name: 'D', userId: stranger.id }), false);
+  await allowed('a supervisor still can', api(supervisor.token, 'POST', '/api/collections/events/records', { name: 'S2', userId: supervisor.id }), true);
+  await setPerms({ ...perms, responder: { ...perms.responder, viewRoster: true, viewEvents: true } });
+  await sees('with See the whole roster on, a responder lists it', responder.token, 'roster', r1, true);
+  await allowed('with View events on, a responder views an event shared with them', api(responder.token, 'GET', `/api/collections/events/records/${eResp}`), true);
+  await setPerms(perms);
+  await allowed('an admin sets a role', api(admin.token, 'PATCH', `/api/collections/users/records/${responder.id}`, { role: 'supervisor' }), true);
 
   section('calendar');
   const day = await create('calendar', { eventId: 'e1', name: 'Game', day: '2026-12-01', status: 'scheduled' });

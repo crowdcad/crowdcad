@@ -16,7 +16,10 @@ import {
   ArrowDownWideNarrow as LArrowDownWideNarrow,
   ArrowUp as LArrowUp,
   ArrowRight as LArrowRight,
+  Bell as LBell,
+  BellOff as LBellOff,
   Briefcase as LBriefcase,
+  QrCode as LQrCode,
   BriefcaseMedical as LBriefcaseMedical,
   Building2 as LBuilding2,
   Calendar as LCalendar,
@@ -87,6 +90,7 @@ import {
   Share2 as LShare2,
   ShieldAlert as LShieldAlert,
   ShieldCheck as LShieldCheck,
+  Settings as LSettings,
   Siren as LSiren,
   Smartphone as LSmartphone,
   createLucideIcon,
@@ -144,6 +148,27 @@ export const ArrowUp = withCompact(LArrowUp, (
   <>
     <path d="M12 20 V5"/>
     <path d="M6 11 L12 5 L18 11"/>
+  </>
+));
+export const Bell = withCompact(LBell, (
+  <>
+    <path d="M6 17 V10 L8 6 L12 4 L16 6 L18 10 V17 L20 19 H4 Z"/>
+    <path d="M10 21 H14"/>
+  </>
+));
+export const BellOff = withCompact(LBellOff, (
+  <>
+    <path d="M8 6 L12 4 L16 6 L18 10 V15 M18 19 H4 L6 17 V10"/>
+    <path d="M10 21 H14"/>
+    <path d="M3 3 L21 21"/>
+  </>
+));
+export const QrCode = withCompact(LQrCode, (
+  <>
+    <path d="M3 3 H10 V10 H3 Z"/>
+    <path d="M14 3 H21 V10 H14 Z"/>
+    <path d="M3 14 H10 V21 H3 Z"/>
+    <path d="M14 14 H17 V17 H14 Z M17 17 H21 M21 14 V21 M17 21 H21"/>
   </>
 ));
 export const Briefcase = withCompact(LBriefcase, (
@@ -694,6 +719,13 @@ export const Upload = withCompact(LUpload, (
     <path d="M12 15 V3"/>
     <path d="M6.5 8.5 L12 3 L17.5 8.5"/>
     <path d="M3 15 V21 H21 V15"/>
+  </>
+));
+export const Settings = withCompact(LSettings, (
+  <>
+    <circle cx="12" cy="12" r="6.5"/>
+    <circle cx="12" cy="12" r="2.5"/>
+    <path d="M12 2 V5.5 M12 18.5 V22 M2 12 H5.5 M18.5 12 H22 M4.9 4.9 L7.4 7.4 M16.6 16.6 L19.1 19.1 M4.9 19.1 L7.4 16.6 M16.6 7.4 L19.1 4.9"/>
   </>
 ));
 export const UserRound = withCompact(LUserRound, (

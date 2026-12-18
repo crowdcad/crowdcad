@@ -112,6 +112,16 @@ import { STATIC_CLOSE_BUTTON_CLASS, staticSelectorButtonProps } from '@/lib/hero
 
 HeroUI gives neither button a stable `data-slot`, so a global CSS rule can't target them reliably (unlike the focus-ring rule above). A modal without an X needs a Cancel or Close button in its footer on every step.
 
+## Picking from a list, and undoing a choice
+
+The same choice looks and works the same on every page:
+
+- **Choosing one or more of a known list uses HeroUI**: `Select` for a short list (multiple with `selectionMode="multiple"`), `Autocomplete` when typing narrows a long one, and `Dropdown` for a menu of actions. Never a native `<select>`, which can't take the app's look in either UI style. A row in a list can carry small icons after its name for what it already has, such as a team's equipment.
+- **A shortcut that picks several rows at once goes at the top of the list**, above the options, as one row (for example, every team without an item). It selects; the form's own button still does the action.
+- **Option rows have no color swatches.** A status's color shows on the current value (the field or pill), and its check mark in a menu takes that color.
+- **Chief complaints go through `ChiefComplaintField`** (`src/components/ui/ChiefComplaintField.tsx`). It is free text, or the organization's categories when an admin set it so, ranked by `suggestComplaintCategories`. Don't add a bare chief complaint `Input`.
+- **Undo is one button**: the state, then the undo icon (`Undo2`), with no separator. For example, "Set ↶" in the summary's complaint review. Its tooltip and `aria-label` say what it goes back to.
+
 ## Third-party UI libraries
 
 - HeroUI for higher-level components

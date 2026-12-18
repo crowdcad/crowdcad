@@ -155,6 +155,8 @@ export default function AddSupervisorModal({
                 allowsCustomValue
                 menuTrigger="input"
                 inputValue={memberName}
+                // No selected item: picking a roster name would otherwise empty the box (see addteammodal).
+                selectedKey={null}
                 onInputChange={pickName}
                 onSelectionChange={(key) => {
                   const picked = key !== null ? roster.find((p) => p.id === String(key)) : undefined;

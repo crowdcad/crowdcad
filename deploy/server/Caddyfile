@@ -1,0 +1,19 @@
+# Routes for a CrowdCAD server (docker-compose.yml's proxy service). A server
+# that already runs its own Caddy needs the same routes, pointing at the
+# published ports (127.0.0.1:3200 for the app, 127.0.0.1:8790 for PocketBase).
+{$CROWDCAD_SITE} {
+	# PocketBase, on the app's own site.
+	handle_path /pb/* {
+		# Its admin screens stay off the internet: reach them through the
+		# loopback port (an SSH tunnel) instead.
+		@admin path /_ /_/*
+		respond @admin 404
+
+		# Realtime updates are a long-lived stream, so don't buffer them.
+		reverse_proxy {$CROWDCAD_POCKETBASE} {
+			flush_interval -1
+		}
+	}
+
+	reverse_proxy {$CROWDCAD_WEB}
+}

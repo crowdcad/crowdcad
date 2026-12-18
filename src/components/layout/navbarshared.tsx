@@ -7,19 +7,28 @@ import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, NavbarContent, NavbarItem, NavbarMenuItem, NavbarMenuToggle } from '@heroui/react';
-import { LogOut, Menu, Moon, Sun, UserRound } from '@/components/ui/icons';
-import { CrowdcadIcon } from '@/components/brand/brandlogo';
+import { LogOut, Menu, Settings, UserRound } from '@/components/ui/icons';
+import { Segmented } from '@/components/settings/blocks';
+import { THEME_OPTIONS, useThemePref } from '@/lib/theme';
+import { CrowdcadIcon, CrowdcadLockup } from '@/components/brand/brandlogo';
 
 export const LoginModalLazy = dynamic(() => import('@/components/modals/auth/loginmodal'), { ssr: false });
 
 export type LoginMode = 'login' | 'signup';
 
-/** The round icon buttons on the navbar's right (Help, light/dark): the same outline as the profile button. */
+/**
+ * A navbar link off the dispatch screen, as on the website: uppercase and tracked, the open page underlined in the
+ * text colour along the bar's bottom edge.
+ */
+export function navLinkClass(active: boolean) {
+  return `inline-flex h-14 items-center px-3 text-[14.5px] font-semibold uppercase leading-none tracking-[0.05em] transition-colors ${
+    active ? 'text-surface-light shadow-[inset_0_-2px_0_currentColor]' : 'text-surface-light/75 hover:text-surface-light'
+  }`;
+}
+
+/** The icon buttons on the navbar's right (Help, profile): the pill token, so square in condensed, round in classic. */
 export const NAVBAR_ICON_BUTTON_CLASS =
-  'h-8 w-8 min-w-8 !rounded-circle border border-surface-liner bg-surface-base text-surface-light hover:bg-surface-deeper';
-/** The marketing pages' icon button: square, outlined, no fill until hovered. */
-const SQUARE_ICON_BUTTON_CLASS =
-  'h-8 w-8 min-w-8 !rounded-none border border-surface-liner bg-transparent text-surface-light hover:bg-surface-deep';
+  'h-8 w-8 min-w-8 !rounded-full border border-surface-liner bg-surface-base text-surface-light hover:bg-surface-deeper';
 
 /**
  * HH:mm:ss wall clock shown next to the logo on dispatch pages. A box as tall as the navbar's buttons
@@ -40,52 +49,46 @@ export function LiveClock() {
 }
 
 /**
- * Light/dark toggle backed by the `dark` class + data-theme on <html>,
- * persisted to localStorage("ccad-theme") for the pre-paint theme script.
+ * A plain light/dark switch (the field app's header): saves an explicit light or dark choice (src/lib/theme.ts).
+ * Everywhere else the theme is picked in Profile > Preferences or the mobile menu.
  */
 export function useThemeToggle() {
   const [isDarkTheme, setIsDarkTheme] = useState(true);
-
+  const [pref, setPref] = useThemePref();
   useEffect(() => {
     setIsDarkTheme(document.documentElement.classList.contains('dark'));
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    const nextIsDark = !isDarkTheme;
-    const root = document.documentElement;
-
-    root.classList.toggle('dark', nextIsDark);
-    root.setAttribute('data-theme', nextIsDark ? 'dark' : 'light');
-
-    try {
-      localStorage.setItem('ccad-theme', nextIsDark ? 'dark' : 'light');
-    } catch {
-      // Ignore localStorage failures (private mode / restricted storage).
-    }
-
-    setIsDarkTheme(nextIsDark);
-  }, [isDarkTheme]);
-
+  }, [pref]);
+  const toggleTheme = useCallback(() => setPref(isDarkTheme ? 'light' : 'dark'), [isDarkTheme, setPref]);
   return { isDarkTheme, toggleTheme };
+}
+
+/** Light / Dark / System in one strip, for the mobile menu. */
+function MobileThemeChoice() {
+  const [pref, setPref] = useThemePref();
+  return (
+    <div className="flex items-center justify-between gap-3 px-2 py-2">
+      <span className="text-sm font-medium text-surface-light">Theme</span>
+      <Segmented label="Theme" value={pref} options={THEME_OPTIONS} onChange={setPref} />
+    </div>
+  );
 }
 
 const menuItemClass = 'block w-full rounded-md px-2 py-2 text-left text-sm font-medium transition';
 
-/** Divider + theme toggle + log in/sign up (or profile/logout) at the bottom of the mobile menu. */
+/** Divider + theme choice + log in/sign up (or profile/logout) at the bottom of the mobile menu. */
 export function MobileMenuAccountItems({
   signedIn,
-  isDarkTheme,
-  toggleTheme,
   closeMenu,
   openLogin,
   onLogout,
+  showSettings = false,
 }: {
   signedIn: boolean;
-  isDarkTheme: boolean;
-  toggleTheme: () => void;
   closeMenu: () => void;
   openLogin: (mode: LoginMode) => void;
   onLogout: () => void;
+  /** Admins: a Settings item under Profile. */
+  showSettings?: boolean;
 }) {
   const action = (fn: () => void) => () => {
     closeMenu();
@@ -97,9 +100,7 @@ export function MobileMenuAccountItems({
       <div className="my-2 border-t border-surface-liner" />
 
       <NavbarMenuItem className="mt-1">
-        <button className={`${menuItemClass} text-surface-light hover:text-accent`} onClick={action(toggleTheme)}>
-          {isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
-        </button>
+        <MobileThemeChoice />
       </NavbarMenuItem>
 
       {!signedIn ? (
@@ -122,6 +123,13 @@ export function MobileMenuAccountItems({
               Profile
             </Link>
           </NavbarMenuItem>
+          {showSettings && (
+            <NavbarMenuItem>
+              <Link href="/settings" className={`${menuItemClass} text-surface-light hover:text-accent`} onClick={closeMenu}>
+                Settings
+              </Link>
+            </NavbarMenuItem>
+          )}
           <NavbarMenuItem>
             <button className={`${menuItemClass} text-status-red hover:text-status-red/80`} onClick={action(onLogout)}>
               Logout
@@ -133,11 +141,14 @@ export function MobileMenuAccountItems({
   );
 }
 
-/** The square CrowdCAD icon, a button home: what every in-app navbar shows (no ™, per the brand guide). */
-export function BrandLogo({ onClick }: { onClick: () => void }) {
+/**
+ * A button home. Off the dispatch screen (`full`) it is the wordmark with its ™, like the website's navbar; on the
+ * dispatch screen, where the clock and the event's actions need the room, just the square icon (no ™).
+ */
+export function BrandLogo({ onClick, full = false }: { onClick: () => void; full?: boolean }) {
   return (
     <button onClick={onClick} className="flex shrink-0 items-center text-surface-light" aria-label="CrowdCAD home">
-      <CrowdcadIcon className="h-6 w-auto" />
+      {full ? <CrowdcadLockup className="h-7 w-auto" /> : <CrowdcadIcon className="h-6 w-auto" />}
     </button>
   );
 }
@@ -181,12 +192,11 @@ export function NavbarEndActions({
   isMenuOpen,
   slot,
   help,
-  isDarkTheme,
-  toggleTheme,
   ready,
   signedIn,
   onLogin,
   onProfile,
+  onSettings,
   onLogout,
   square = false,
 }: {
@@ -194,33 +204,20 @@ export function NavbarEndActions({
   /** Before the other items: a page's own (NavbarSlot). */
   slot?: React.ReactNode;
   help?: React.ReactNode;
-  isDarkTheme: boolean;
-  toggleTheme: () => void;
   ready: boolean;
   signedIn: boolean;
   onLogin: () => void;
   onProfile: () => void;
+  /** Admins: a Settings item under Profile. */
+  onSettings?: () => void;
   onLogout: () => void;
-  /** The marketing pages' look: square controls. */
+  /** Off the dispatch screen, the website's look: a plain Log in and a square profile button. */
   square?: boolean;
 }) {
-  const iconButton = square ? SQUARE_ICON_BUTTON_CLASS : NAVBAR_ICON_BUTTON_CLASS;
   return (
     <NavbarContent justify="end" className="gap-1 sm:gap-2 md:gap-2">
       {slot}
       {help && <NavbarItem>{help}</NavbarItem>}
-
-      <NavbarItem>
-        <Button
-          isIconOnly
-          variant="flat"
-          aria-label={isDarkTheme ? 'Switch to light mode' : 'Switch to dark mode'}
-          className={iconButton}
-          onPress={toggleTheme}
-        >
-          {isDarkTheme ? <Sun className="size-4" /> : <Moon className="size-4" />}
-        </Button>
-      </NavbarItem>
 
       {!ready ? (
         <NavbarItem>
@@ -233,7 +230,9 @@ export function NavbarEndActions({
             <Button
               variant="bordered"
               aria-label="Log in"
-              className={`h-8 min-w-8 ${square ? '!rounded-none border border-surface-liner hover:bg-surface-deep' : '!rounded-circle border-surface-liner hover:bg-surface-deeper'} px-3 text-surface-light`}
+              className={square
+                ? 'h-8 min-w-8 !rounded-none border-0 bg-transparent px-3 text-[14.5px] font-semibold uppercase tracking-[0.05em] text-surface-light/75 hover:text-surface-light data-[hover=true]:!bg-transparent'
+                : 'h-8 min-w-8 !rounded-full border-surface-liner px-3 text-surface-light hover:bg-surface-deeper'}
               onPress={onLogin}
             >
               {square ? 'Log in' : 'Log In'}
@@ -244,8 +243,8 @@ export function NavbarEndActions({
         <NavbarItem className="hidden lg:flex">
           <Dropdown placement="bottom-end">
             <DropdownTrigger>
-              <button aria-label="Open profile menu" className="relative rounded-circle cursor-pointer">
-                <span className={`flex h-8 w-8 items-center justify-center ${square ? '' : 'rounded-circle '}border border-surface-liner bg-surface-base text-surface-light`}>
+              <button aria-label="Open profile menu" className="relative rounded-full cursor-pointer">
+                <span className={`flex h-8 w-8 items-center justify-center ${square ? '' : 'rounded-full '}border border-surface-liner bg-surface-base text-surface-light`}>
                   <UserRound className="size-4" />
                 </span>
               </button>
@@ -254,6 +253,11 @@ export function NavbarEndActions({
               <DropdownItem key="profile" startContent={<UserRound className="size-4" />} className="transition-colors" onPress={onProfile}>
                 Profile
               </DropdownItem>
+              {onSettings ? (
+                <DropdownItem key="settings" startContent={<Settings className="size-4" />} className="transition-colors" onPress={onSettings}>
+                  Settings
+                </DropdownItem>
+              ) : null}
               <DropdownItem key="logout" className="text-status-red" startContent={<LogOut className="size-4" />} onPress={onLogout}>
                 Logout
               </DropdownItem>

@@ -4,7 +4,7 @@ import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { Event, Venue, Staff, Supervisor, Post, EventEquipment } from '@/app/types';
 import { auditLog, authService, dbService } from '@/lib/services';
-import { Button, Card, ScrollShadow } from '@heroui/react';
+import { Button, Card } from '@heroui/react';
 import { ChevronLeft, ChevronRight } from '@/components/ui/icons';
 import { syncClinicsFromVenue } from '@/lib/clinics';
 import { syncDispatchZonesFromVenue } from '@/lib/zones';
@@ -22,7 +22,7 @@ import { EquipmentSelectionSection, PostsSelectionSection } from '@/components/e
 import { VehiclesSection } from '@/components/event-create/VehiclesSection';
 import { eventVehicles, throughVehicle, venueVehicles } from '@/lib/vehicles';
 import { todayCalendarDay } from '@/lib/eventDate';
-import { WizardShell, StepProgress, ReviewColumns, type WizardStep, type ReviewColumn } from '@/components/wizard';
+import { WizardShell, StepProgress, ReviewColumns, NavButton, type WizardStep, type ReviewColumn } from '@/components/wizard';
 import { countLabel, eventConfigReviewFields, staffReviewFields, postScheduleReviewValue, getStepNavigation, primaryStepLabel } from '@/components/wizard/eventReview';
 import { randomId, stripUndefined } from '@/lib/utils';
 import AddTeamModal, { TeamDraft } from '@/components/modals/event/addteammodal';
@@ -45,6 +45,9 @@ import { saveCalendarEntry } from '@/lib/calendar';
 import { venueStandardPosts } from '@/lib/standardPosts';
 
 import { withMember } from '@/extensions';
+import { useIsMobile } from '@/hooks/use-mobile';
+import SetupOnComputer from '@/components/layout/setup-on-computer';
+import { SettingsBlock } from '@/components/settings/blocks';
 import { useMapFocus } from '@/hooks/useMapFocus';
 
 // Helper to get post name regardless of type
@@ -67,6 +70,8 @@ const withLayers = (venue: Venue): Venue =>
       };
 
 export default function EventCreation() {
+  // Setup needs a big screen: phones get a note instead (scheduled events still launch from their page).
+  const isPhone = useIsMobile();
   const router = useRouter();
   const params = useParams();
   const eventId = params?.eventId as string | undefined;
@@ -158,8 +163,6 @@ export default function EventCreation() {
   const [samName, setSamName] = useState('');
   const [samMemberName, setSamMemberName] = useState('');
   const [samCert, setSamCert] = useState('');
-  const [openTeams, setOpenTeams] = useState<Record<number, boolean>>({});
-  const [openSupervisors, setOpenSupervisors] = useState<Record<number, boolean>>({});
   const [lastSelectedPostIndex, setLastSelectedPostIndex] = useState<number | null>(null);
   const [scheduleChips, setScheduleChips] = useState<{ id: string; time: string; editable: boolean }[]>([]);
   const [editingChipId, setEditingChipId] = useState<string | null>(null);
@@ -449,42 +452,67 @@ export default function EventCreation() {
     }));
   };
 
+  // Two columns like Settings: name, times and advanced on the left; the venue and packs' settings on the right.
+  const venueForSummary = eventData.venue;
+  const floorCount = venueForSummary?.layers?.length ?? 0;
+  const locationCount = venueForSummary?.layers?.length
+    ? venueForSummary.layers.reduce((n, l) => n + (l.posts?.length ?? 0), 0)
+    : venueForSummary?.posts?.length ?? 0;
+  const leadCount = venueForSummary?.leads?.length ?? 0;
   const basicsStep = (
-    <div className="px-6 pt-4 h-full overflow-y-auto">
-      <MetadataSection
-        eventData={eventData}
-        setEventData={setEventData}
-        scheduleFrom={scheduleFrom}
-        setScheduleFrom={setScheduleFrom}
-        scheduleTo={scheduleTo}
-        setScheduleTo={setScheduleTo}
-        inputClassNames={inputClassNames}
-      />
-      {eventId && authService.currentUser &&
-        // Extension packs' settings on the basics step (e.g. a map mode), saved once the event exists.
-        withMember('eventCreate').map(({ id, eventCreate: { Settings } }) =>
-          Settings ? (
-            <Settings
-              key={id}
-              eventId={isNew ? null : eventId}
-              uid={authService.currentUser!.uid}
-              event={eventData}
-              setEvent={(update) => setEventData((prev) => ({ ...prev, ...update(prev) }))}
-              layers={eventData.venue?.layers ?? []}
-              onPendingChange={(pending) => setPendingByExtension((prev) => ({ ...prev, [id]: pending }))}
-            />
-          ) : null
-        )}
+    <div className="h-full overflow-y-auto px-6 pt-4 pb-2">
+      <div className="mx-auto grid w-full max-w-6xl gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        <MetadataSection
+          eventData={eventData}
+          setEventData={setEventData}
+          scheduleFrom={scheduleFrom}
+          setScheduleFrom={setScheduleFrom}
+          scheduleTo={scheduleTo}
+          setScheduleTo={setScheduleTo}
+          inputClassNames={inputClassNames}
+        />
+        <div className="flex min-w-0 flex-col gap-6">
+          {venueForSummary && (
+            <SettingsBlock title="Venue">
+              <p className="pt-3 text-surface-light">{venueForSummary.name || 'Untitled venue'}</p>
+              <p className="text-sm text-surface-faint">
+                {[
+                  venueForSummary.address,
+                  floorCount ? `${floorCount} ${floorCount === 1 ? 'floor' : 'floors'}` : '',
+                  `${locationCount} ${locationCount === 1 ? 'location' : 'locations'}`,
+                  leadCount ? `${leadCount} ${leadCount === 1 ? 'lead' : 'leads'}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </SettingsBlock>
+          )}
+          {eventId && authService.currentUser &&
+            // Extension packs' settings on the basics step (e.g. a map mode), saved once the event exists.
+            withMember('eventCreate').map(({ id, eventCreate: { Settings } }) =>
+              Settings ? (
+                <Settings
+                  key={id}
+                  eventId={isNew ? null : eventId}
+                  uid={authService.currentUser!.uid}
+                  event={eventData}
+                  setEvent={(update) => setEventData((prev) => ({ ...prev, ...update(prev) }))}
+                  layers={eventData.venue?.layers ?? []}
+                  onPendingChange={(pending) => setPendingByExtension((prev) => ({ ...prev, [id]: pending }))}
+                />
+              ) : null
+            )}
+        </div>
+      </div>
     </div>
   );
 
   const teamsSupervisorsStep = (
-    <div className="flex h-full px-6 pt-4">
-      <div className="flex-1 min-w-0">
+    <div className="grid h-full grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-10 px-6 pt-4 pb-2">
+      <div className="min-h-0 min-w-0">
         <TeamStaffingSection
           staff={eventData.staff || []}
-          openTeams={openTeams}
-          setOpenTeams={setOpenTeams}
+          roster={roster}
           onDeleteTeam={handleDeleteTeam}
           onEditTeam={(idx) => {
             setEditingTeamIndex(idx);
@@ -497,12 +525,10 @@ export default function EventCreation() {
           onUploadCSV={() => setBulkImportMode('team')}
         />
       </div>
-      <div className="w-px bg-surface-liner mx-2 flex-shrink-0" />
-      <div className="flex-1 min-w-0">
+      <div className="min-h-0 min-w-0">
         <SupervisorStaffingSection
           supervisors={eventData.supervisor || []}
-          openSupervisors={openSupervisors}
-          setOpenSupervisors={setOpenSupervisors}
+          roster={roster}
           onDeleteSupervisor={handleDeleteSupervisor}
           onUploadCSV={() => setBulkImportMode('supervisor')}
           onAddSupervisor={() => setIsSupervisorModalOpen(true)}
@@ -544,8 +570,8 @@ export default function EventCreation() {
   );
 
   const postScheduleStep = (
-    <div className="px-6 pt-4 h-full min-h-0 flex flex-col">
-      <ScrollShadow className="space-y-4 pr-2 scrollbar-hide flex-1 min-h-0" hideScrollBar style={{ overflow: 'auto' }}>
+    <div className="h-full min-h-0 overflow-y-auto px-6 pt-4 pb-2">
+      <div className={`grid grid-cols-1 gap-x-10 ${hasMap ? '' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]'}`}>
         <PostsSelectionSection
           hasVenue={hasVenue}
           postsEnabled={postsEnabled}
@@ -578,7 +604,7 @@ export default function EventCreation() {
           }
           inputClassNames={inputClassNames}
         />
-      </ScrollShadow>
+      </div>
     </div>
   );
 
@@ -594,6 +620,7 @@ export default function EventCreation() {
           date: eventData.date,
           scheduleFrom,
           scheduleTo,
+          callTime: eventData.callTime,
           surgeLimitPercent: eventData.surgeLimitPercent,
           pendingTransportSurgeThreshold: eventData.pendingTransportSurgeThreshold,
           unassignedCallSurgeSeconds: eventData.unassignedCallSurgeSeconds,
@@ -606,6 +633,7 @@ export default function EventCreation() {
       fields: [
         ...staffReviewFields((eventData.staff || []).length, (eventData.supervisor || []).length),
       ],
+      warning: (eventData.staff || []).length === 0 ? 'No teams yet. They can be added on the dispatch page too.' : undefined,
     },
     ...(hasVenueEquipment
       ? [
@@ -638,13 +666,14 @@ export default function EventCreation() {
           value: postScheduleReviewValue(postsEnabled, (eventData.eventPosts || []).length, scheduleChips.length),
         },
       ],
+      warning: postsEnabled && (eventData.eventPosts || []).length === 0 ? "Posts are on but none are ticked, so nobody gets posted." : undefined,
     },
   ];
 
   const reviewStep = (
     <div className="px-6 pt-4 h-full overflow-y-auto space-y-4">
       <h3 className="text-surface-light font-semibold text-xl mb-1">Review</h3>
-      <ReviewColumns columns={reviewColumns} onEdit={setCurrentStepId} columnClassName="w-[220px]" />
+      <ReviewColumns columns={reviewColumns} onEdit={setCurrentStepId} />
     </div>
   );
 
@@ -655,7 +684,7 @@ export default function EventCreation() {
   // this step to offer beyond the "event only" add flow — skip it entirely
   // rather than show an empty tab.
   const steps: WizardStep[] = [
-    { id: 'basics', label: 'Event Configuration', component: basicsStep, isComplete: hasRequiredBasics },
+    { id: 'basics', label: 'Event Configuration', component: basicsStep, isComplete: hasRequiredBasics, needsAction: !hasRequiredBasics },
     { id: 'teams', label: 'Staff Assignments', component: teamsSupervisorsStep, isComplete: hasRequiredBasics },
     ...(hasVenueEquipment
       ? [{ id: 'equipment', label: 'Equipment', component: equipmentStep, isComplete: hasRequiredBasics }]
@@ -683,27 +712,26 @@ export default function EventCreation() {
   };
 
   const backButton = !isFirstStep && (
-    <Button variant="flat" size="md" onPress={goBack} className="px-6">
+    <NavButton kind="back" onPress={goBack}>
       Back
-    </Button>
+    </NavButton>
   );
 
   // The last step's primary action creates the event instead of advancing.
-  const primaryButton = (
-    <Button
-      size="md"
-      onPress={isLastStep ? handleSubmit : goNext}
-      isDisabled={currentStepId === 'basics' && !hasRequiredBasics}
-      isLoading={isLastStep && isSubmitting}
-      className="px-6 bg-accent hover:bg-accent/90 text-surface-light"
-    >
-      {primaryStepLabel(isLastStep, stepHasInput[currentStepId as StepId], scheduling ? (isNew ? 'Schedule Event' : 'Save Schedule') : 'Create Event')}
+  const primaryLabel = primaryStepLabel(isLastStep, stepHasInput[currentStepId as StepId], scheduling ? (isNew ? 'Schedule Event' : 'Save Schedule') : 'Create Event');
+  const primaryButton = isLastStep ? (
+    <Button size="md" onPress={handleSubmit} isLoading={isSubmitting} className="px-6 bg-accent hover:bg-accent/90 text-surface-light">
+      {primaryLabel}
     </Button>
+  ) : (
+    <NavButton kind="next" onPress={goNext} isDisabled={currentStepId === 'basics' && !hasRequiredBasics}>
+      {primaryLabel}
+    </NavButton>
   );
 
   const leftPanelContent = (
     <div className="flex flex-col h-full relative overflow-hidden">
-      <div className="flex-1 flex flex-col overflow-hidden pt-2 pb-4">
+      <div className="flex-1 flex flex-col overflow-hidden pt-2 pb-1">
         <WizardShell
           steps={steps}
           currentStepId={currentStepId}
@@ -714,9 +742,9 @@ export default function EventCreation() {
       </div>
 
       {showMapColumn ? (
-        <div className="flex pl-6 pr-3 pt-4 pb-4 flex-shrink-0">{backButton}</div>
+        <div className="flex pl-6 pr-3 py-2.5 flex-shrink-0">{backButton}</div>
       ) : (
-        <div className="flex items-center justify-between px-6 pt-4 pb-4 flex-shrink-0">
+        <div className="flex items-center justify-between px-6 py-2.5 flex-shrink-0">
           <div>{backButton}</div>
           <div>{primaryButton}</div>
         </div>
@@ -725,7 +753,7 @@ export default function EventCreation() {
   );
 
   const rightPanelContent = (
-    <div className="flex flex-col h-full relative pl-3 pr-6 pt-4 pb-4 overflow-hidden">
+    <div className="flex flex-col h-full relative pl-3 pr-6 pt-4 pb-2.5 overflow-hidden">
       <div className="flex flex-col gap-2 flex-1 min-h-0">
         {/* Map — this panel only renders when showMapColumn is true, which already
             requires hasMap, so there's no "no map" fallback to render here. Reuses
@@ -820,13 +848,15 @@ export default function EventCreation() {
         </div>
       </div>
 
-      <div className="flex justify-end pt-4 flex-shrink-0">{primaryButton}</div>
+      <div className="flex justify-end pt-2.5 flex-shrink-0">{primaryButton}</div>
     </div>
   );
 
+  if (isPhone) return <SetupOnComputer kind="event" />;
+
   return (
     <main className="relative bg-surface-deepest text-surface-light h-[calc(100dvh-3.5rem)] overflow-hidden leading-none">
-      <div className="relative z-10 max-w-[1200px] mx-auto h-full overflow-hidden flex flex-col">
+      <div className="relative z-10 max-w-[1360px] mx-auto h-full overflow-hidden flex flex-col">
         <div className="px-6 pt-4 flex-shrink-0">
           <StepProgress steps={steps} currentStepId={currentStepId} onStepChange={setCurrentStepId} />
         </div>

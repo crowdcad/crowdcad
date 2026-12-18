@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AUTO_BASEMAP_ID, basemapChoices, basemapOptions, NO_BASEMAP_ID, resolveBasemap } from './basemaps';
-import { geocoderUrl, parsePhotonResults, searchPlaces } from './geocode';
+import { geocoderUrl, parsePhotonResults, searchPlaces, viewOfPlace } from './geocode';
 
 describe('basemapOptions', () => {
   it('offers Light, Dark, Streets and no basemap by default, with "match light/dark mode" first', () => {
@@ -89,5 +89,10 @@ describe('place search', () => {
     expect(geocoderUrl('off')).toBeNull();
     expect(geocoderUrl('https://geo.example.org/')).toBe('https://geo.example.org');
     expect(geocoderUrl(undefined)).toBe('https://photon.komoot.io');
+  });
+
+  it('opens a picked place at its extent, or close in on its point', () => {
+    expect(viewOfPlace({ label: 'Park', lat: 1, lon: 2, bbox: [0, 0, 3, 3] })).toEqual({ bounds: [0, 0, 3, 3] });
+    expect(viewOfPlace({ label: '1 Main St', lat: 1, lon: 2 })).toEqual({ center: { lat: 1, lon: 2 }, zoom: 17 });
   });
 });

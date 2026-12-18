@@ -21,7 +21,7 @@ import {
 } from "@heroui/react";
 
 import HelpButton from '@/components/training/HelpButton';
-import { BrandLogo, NavbarEndActions, NavbarSlot, LiveClock, LoginModalLazy, MobileMenuAccountItems, useThemeToggle } from '@/components/layout/navbarshared';
+import { BrandLogo, navLinkClass, NavbarEndActions, NavbarSlot, LiveClock, LoginModalLazy, MobileMenuAccountItems } from '@/components/layout/navbarshared';
 
 export default function AppNavbar() {
   const router = useRouter();
@@ -37,7 +37,6 @@ export default function AppNavbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginMode, setLoginMode] = useState<"login" | "signup">("login");
-  const { isDarkTheme, toggleTheme } = useThemeToggle();
 
   const isDispatch = !!(pathname && /^\/events\/[^/]+\/dispatch(?:$|\/|\?)/.test(pathname));
   const dispatchEventId = pathname?.match(/^\/events\/([^/?#]+)\/dispatch(?:$|[/?#])/)?.[1] ?? null;
@@ -174,7 +173,7 @@ export default function AppNavbar() {
         <div className={`flex w-full items-center justify-between ${containerWidthClass} mx-auto`}>
           <div className="relative z-[30] min-w-0 flex items-center gap-2 sm:gap-4 md:gap-6">
             <NavbarBrand>
-              <BrandLogo onClick={() => router.push("/")} />
+              <BrandLogo full={!isDispatch} onClick={() => router.push("/")} />
               {/* LiveClock next to logo when on dispatch page */}
               {isDispatch && (
                 <div className="ml-3 flex items-center sm:ml-4 md:ml-6">
@@ -206,12 +205,7 @@ export default function AppNavbar() {
             ) : (
               navItems.map(({ label, href }) => (
                 <NavbarItem key={href} isActive={isActive(href)}>
-                  <Link
-                    href={href}
-                    className={`inline-flex items-center gap-1 rounded-none px-2 py-1 text-sm font-medium transition ${
-                      isActive(href) ? "text-surface-light shadow-[inset_0_-2px_0_#e8823c]" : "text-surface-faint hover:text-accent"
-                    }`}
-                  >
+                  <Link href={href} className={navLinkClass(isActive(href))}>
                     {label}
                   </Link>
                 </NavbarItem>
@@ -224,8 +218,6 @@ export default function AppNavbar() {
               isMenuOpen={isMenuOpen}
               slot={isDispatch ? <NavbarSlot /> : null}
               help={isDispatch ? <HelpButton /> : null}
-              isDarkTheme={isDarkTheme}
-              toggleTheme={toggleTheme}
               ready={ready}
               signedIn={!!user}
               onLogin={() => {
@@ -234,6 +226,7 @@ export default function AppNavbar() {
                 setLoginOpen(true);
               }}
               onProfile={() => router.push("/profile")}
+              onSettings={isAdmin ? () => router.push("/settings") : undefined}
               onLogout={onLogout}
               square={!isDispatch}
             />
@@ -273,14 +266,13 @@ export default function AppNavbar() {
 
           <MobileMenuAccountItems
             signedIn={!!user}
-            isDarkTheme={isDarkTheme}
-            toggleTheme={toggleTheme}
             closeMenu={() => setIsMenuOpen(false)}
             openLogin={(mode) => {
               setLoginMode(mode);
               setLoginOpen(true);
             }}
             onLogout={onLogout}
+            showSettings={isAdmin}
           />
         </NavbarMenu>
       </Navbar>

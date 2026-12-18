@@ -1,6 +1,7 @@
 // components/modals/QuickCallModal.tsx
 "use client";
 
+import ChiefComplaintField from '@/components/ui/ChiefComplaintField';
 import * as React from "react";
 import {
   Button,
@@ -351,17 +352,14 @@ export default function QuickCallModal({
                 />
               </div>
 
-              <Input
+              <ChiefComplaintField
                 autoFocus={firstEmptyField === "chiefComplaint"}
                 label={t("Chief Complaint")}
-                labelPlacement="inside"
-                variant="flat"
                 size="lg"
                 radius="lg"
                 classNames={inputClassNames}
                 value={quickCall.chiefComplaint}
                 onValueChange={(v) => setQuickCall((p) => ({ ...p, chiefComplaint: v }))}
-                aria-label="Chief Complaint"
               />
               <Select
               autoFocus={firstEmptyField === "assignedTeam"}

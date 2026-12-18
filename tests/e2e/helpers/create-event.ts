@@ -23,7 +23,7 @@ export async function createEventAndOpenDispatch(page: Page, onBasics?: () => Pr
   const venueLink = page.getByRole('region', { name: 'Venue list' }).getByText(venueName, { exact: true });
   await expect(venueLink).toBeVisible();
   await venueLink.click();
-  await page.getByRole('button', { name: 'Start New Event' }).click();
+  await page.getByRole('button', { name: 'Start now' }).click();
   await page.waitForURL(/\/events\/.*\/create/, { timeout: 10_000 });
 
   // Name and launch the event (auth.currentUser stays set across SPA navigation)

@@ -1,117 +1,56 @@
 import React from 'react';
-import { Button, ButtonGroup, Card, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, ScrollShadow } from '@heroui/react';
-import { Trash2, ChevronDown, Pencil } from '@/components/ui/icons';
 import type { Staff } from '@/app/types';
 import TutorialTip from '@/components/ui/TutorialTip';
+import { AddRow, DeleteAction, EditAction, SettingsBlock, TextAction } from '@/components/settings/blocks';
+import { memberLabel, type RosterPerson } from '@/lib/roster';
 
 type Props = {
   staff: Staff[];
-  openTeams: Record<number, boolean>;
-  setOpenTeams: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
   onDeleteTeam: (idx: number) => void;
   onEditTeam: (idx: number) => void;
   onAddTeam: () => void;
   onUploadCSV: () => void;
-  /** A tutorial callout pointing at Add Team (Lite mode), shown until the first team exists. */
+  /** For each member's licensure when it isn't stored with the name. */
+  roster?: RosterPerson[];
+  /** A tutorial callout pointing at Add team (Lite mode), shown until the first team exists. */
   addTeamHint?: string;
 };
 
-export default function TeamStaffingSection({
-  staff,
-  openTeams,
-  setOpenTeams,
-  onDeleteTeam,
-  onEditTeam,
-  onAddTeam,
-  onUploadCSV,
-  addTeamHint,
-}: Props) {
+/** The event's teams as rows: name, then its members as "Name (license)", comma separated. Add team at the end. */
+export default function TeamStaffingSection({ staff, onDeleteTeam, onEditTeam, onAddTeam, onUploadCSV, roster = [], addTeamHint }: Props) {
   return (
-    <div className="flex flex-col h-full overflow-hidden">
-      <div className="relative flex-shrink-0 px-4 py-3 flex items-center justify-between">
-        <h3 className="text-surface-light font-semibold text-lg">Teams</h3>
-        <ButtonGroup radius="full">
-          <Button
-            size="sm"
-            onPress={onAddTeam}
-            className="h-8 px-3 text-sm text-surface-light bg-default/40 hover:bg-default/60"
-            data-testid="add-team-button"
-          >
-            Add Team
-          </Button>
-          <Dropdown>
-            <DropdownTrigger>
-              <Button
-                isIconOnly
-                size="sm"
-                className="h-8 min-w-8 w-8 text-surface-light bg-default/40 hover:bg-default/60"
-                aria-label="More add-team options"
-              >
-                <ChevronDown className="h-4 w-4 text-surface-light" />
-              </Button>
-            </DropdownTrigger>
-            <DropdownMenu
-              aria-label="Team add options"
-              onAction={(key) => {
-                if (key === 'upload-csv') onUploadCSV();
-              }}
-            >
-              <DropdownItem key="upload-csv">Upload CSV</DropdownItem>
-            </DropdownMenu>
-          </Dropdown>
-        </ButtonGroup>
-        {addTeamHint && staff.length === 0 && (
-          // The pointer sits under the Add Team half of the button group.
-          <TutorialTip className="top-full mt-2 right-4 w-[240px]" arrowClassName="right-[64px]">
-            {addTeamHint}
-          </TutorialTip>
-        )}
-      </div>
-
-      <div className="px-4 py-3 flex-1 min-h-0 flex flex-col">
-        <ScrollShadow className="space-y-2 pr-2 scrollbar-hide flex-1 min-h-0" hideScrollBar style={{ overflow: 'auto' }}>
-          {staff.map((team, idx) => (
-            <Card key={idx} radius="sm" className="bg-default/40">
-              <div
-                className="flex items-center justify-between px-3 py-2 gap-2 cursor-pointer"
-                onClick={() => setOpenTeams((prev) => ({ ...prev, [idx]: !prev[idx] }))}
-              >
-                <span className="text-surface-light font-medium truncate leading-normal">{team.team}</span>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEditTeam(idx);
-                    }}
-                    className="p-1 rounded bg-transparent"
-                    aria-label="Edit team"
-                  >
-                    <Pencil className="h-4 w-4 text-surface-light" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDeleteTeam(idx);
-                    }}
-                    className="p-1 rounded bg-transparent"
-                    aria-label="Delete team"
-                  >
-                    <Trash2 className="h-4 w-4 text-status-red" />
-                  </button>
-                </div>
-              </div>
-              {openTeams[idx] && (
-                <ul className="px-3 pb-2 list-disc list-inside text-sm text-surface-faint">
-                  {team.members.map((member, mIdx) => (
-                    <li key={mIdx}>{member}</li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          ))}
-        </ScrollShadow>
+    <div className="flex h-full min-h-0 flex-col">
+      <SettingsBlock
+        title={
+          <>
+            Teams <span className="font-mono text-sm font-normal text-surface-faint">{staff.length || ''}</span>
+          </>
+        }
+        action={<TextAction onClick={onUploadCSV}>Upload CSV</TextAction>}
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {staff.map((team, idx) => (
+          <div key={team.id ?? idx} className="flex items-center gap-4 border-b border-surface-liner/60 py-1.5" data-testid="setup-team-row">
+            <span className="w-28 shrink-0 truncate font-medium text-surface-light">{team.team}</span>
+            <span className="min-w-0 flex-1 text-sm text-surface-light/85">
+              {team.members.length ? team.members.map((m) => memberLabel(m, roster)).join(', ') : <span className="text-surface-faint">No members</span>}
+            </span>
+            <span className="flex shrink-0 gap-1">
+              <EditAction onClick={() => onEditTeam(idx)} aria-label={`Edit ${team.team}`} data-testid="edit-team" />
+              <DeleteAction onClick={() => onDeleteTeam(idx)} aria-label={`Delete ${team.team}`} data-testid="delete-team" />
+            </span>
+          </div>
+        ))}
+        <div className="relative">
+          <AddRow onClick={onAddTeam} data-testid="add-team-button">
+            Add team
+          </AddRow>
+          {addTeamHint && staff.length === 0 && (
+            <TutorialTip className="left-0 top-full mt-2 w-[240px]" arrowClassName="left-6">
+              {addTeamHint}
+            </TutorialTip>
+          )}
+        </div>
       </div>
     </div>
   );

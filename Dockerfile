@@ -79,4 +79,8 @@ ENV PORT 3000
 # set hostname to localhost
 ENV HOSTNAME "0.0.0.0"
 
+# /health answers 200 while the app is serving (src/app/health/route.ts)
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+    CMD wget -qO /dev/null http://127.0.0.1:3000/health || exit 1
+
 CMD ["node", "server.js"]

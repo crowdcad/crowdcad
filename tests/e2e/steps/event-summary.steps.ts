@@ -24,7 +24,7 @@ Given('I have ended an event and am on the summary page', async ({ page }) => {
 
   // 2. Select venue and start event
   await page.getByRole('region', { name: 'Venue list' }).getByText(venueName, { exact: true }).click();
-  await page.getByRole('button', { name: 'Start New Event' }).click();
+  await page.getByRole('button', { name: 'Start now' }).click();
   await page.waitForURL(/\/events\/.*\/create/, { timeout: 10_000 });
 
   // 3. Name and launch the event
@@ -104,12 +104,24 @@ Then('I should see call log entries', async ({ page }) => {
 });
 
 // CSV download — set up the listener before clicking to avoid a race condition
-Then('clicking {string} should trigger a CSV download', async ({ page }, buttonName: string) => {
-  const [download] = await Promise.all([
-    page.waitForEvent('download', { timeout: 10_000 }),
-    page.getByRole('button', { name: buttonName }).click(),
-  ]);
-  expect(download.suggestedFilename()).toContain('_Summary.csv');
+// The summary's Export panel (SummaryExport.tsx).
+When('I open the summary\'s export on {string}', async ({ page }, tab: string) => {
+  await page.getByTestId('summary-export').click();
+  await page.getByTestId('summary-export-panel').getByRole('tab', { name: tab }).click();
+});
+
+When('I turn on Anonymize', async ({ page }) => {
+  await page.getByTestId('summary-export-anonymize').click();
+});
+
+Then('downloading should give a file ending {string}', async ({ page }, ending: string) => {
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), page.getByTestId('summary-export-download').click()]);
+  expect(download.suggestedFilename().endsWith(ending)).toBe(true);
+});
+
+Then('downloading should give a file matching {string}', async ({ page }, part: string) => {
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), page.getByTestId('summary-export-download').click()]);
+  expect(download.suggestedFilename()).toContain(part);
 });
 
 // Attendance and chief complaint categories (src/lib/complaintCategories.ts).
@@ -134,13 +146,13 @@ When('I open the chief complaint review', async ({ page }) => {
 });
 
 When('I set the category of {string} to {string}', async ({ page }, complaint: string, category: string) => {
-  await page.getByLabel(`Category for ${complaint}`).selectOption({ label: category });
+  await page.getByTestId(`complaint-review-category-${complaint}`).click();
+  await page.getByRole('option', { name: category, exact: true }).click();
 });
 
 const expectSet = async (page: import('@playwright/test').Page, complaint: string, category: string) => {
-  const select = page.getByLabel(`Category for ${complaint}`);
-  await expect(select.locator('option:checked')).toHaveText(category, { timeout: 15_000 });
-  await expect(page.getByTestId('complaint-review').getByText('Set · undo')).toBeVisible();
+  await expect(page.getByTestId(`complaint-review-category-${complaint}`)).toContainText(category, { timeout: 15_000 });
+  await expect(page.getByTestId(`complaint-review-undo-${complaint}`)).toHaveText('Set');
 };
 
 Then('the review should show {string} as set to {string}', async ({ page }, complaint: string, category: string) => {

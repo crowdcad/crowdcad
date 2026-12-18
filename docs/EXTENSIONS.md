@@ -34,7 +34,7 @@ Packs install after modules load. **Read the registry inside a function, a hook 
 - **Summary page** (`useSummary`): `sections`, step `charts` and `csvLines`.
 - **Elsewhere:**
   - `eventCreate` (settings on the basics step, saved by `afterCreate` once the event exists; `onOpen` as the builder opens the event's dispatch page);
-  - `adminSections`;
+  - `settingsSections` (a section in one of Settings' groups: `general`, `roles`, `people`, `dispatch`, `venues`, `security`, `records`, `integrations`; the older `adminSections` land in Integrations);
   - `auth` (`signInEmail` maps a typed username to an account; `confinedTo` keeps an account on its own pages);
   - `postMarker` (a medical map pin);
   - `logKinds`;

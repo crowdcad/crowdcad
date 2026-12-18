@@ -85,10 +85,13 @@ export class PocketbaseAuthService implements IAuthService {
 
   async signUp(email: string, password: string): Promise<ServiceUser> {
     try {
+      // New accounts start as responders (DEFAULT_ROLE in src/lib/roles.ts, not imported here: it
+      // imports the services); the users createRule allows only that.
       await pb.collection('users').create({
         email,
         password,
         passwordConfirm: password,
+        role: 'responder',
       });
       const auth = await pb.collection('users').authWithPassword(email, password);
       return toServiceUser(auth.record as unknown as Record<string, unknown>);

@@ -18,7 +18,7 @@ Given('I have created an event with posts enabled and am on the dispatch page', 
   const venueLink = page.getByRole('region', { name: 'Venue list' }).getByText(venueName, { exact: true });
   await expect(venueLink).toBeVisible();
   await venueLink.click();
-  await page.getByRole('button', { name: 'Start New Event' }).click();
+  await page.getByRole('button', { name: 'Start now' }).click();
   await page.waitForURL(/\/events\/.*\/create/, { timeout: 10_000 });
 
   const eventName = `PostSched-Event-${uniqueSuffix()}`;
@@ -27,7 +27,7 @@ Given('I have created an event with posts enabled and am on the dispatch page', 
   // Posts are on by default, so a posting schedule gets generated: the Posting Schedule nav item only appears
   // once postingTimes is non-empty. Check it rather than click it (a click would turn posts off).
   await page.getByRole('button', { name: /^Post schedule:/ }).click();
-  await expect(page.getByRole('checkbox', { name: 'Enable Posts' })).toBeChecked();
+  await expect(page.getByRole('radiogroup', { name: 'Enable Posts' }).getByRole('radio', { name: 'On' })).toBeChecked();
 
   await page.getByRole('button', { name: /^Review:/ }).click();
   await page.getByRole('button', { name: 'Create Event' }).click();

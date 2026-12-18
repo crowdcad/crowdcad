@@ -13,6 +13,7 @@ import { eventCalendarDay, formatEventDate, todayCalendarDay } from '@/lib/event
 import { eventPath, isEventScheduled } from '@/lib/eventStatus';
 import { saveCalendarEntry } from '@/lib/calendar';
 import { scheduledEventEditPath } from '@/lib/newEvent';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 /**
  * A scheduled event (set up ahead from the calendar, src/lib/calendar.ts): Launch makes it active and opens its
@@ -21,6 +22,8 @@ import { scheduledEventEditPath } from '@/lib/newEvent';
  */
 export default function ScheduledEventPage() {
   const router = useRouter();
+  // Changing the setup is for computers; a phone can still launch it.
+  const isPhone = useIsMobile();
   const eventId = useParams()?.eventId as string;
   const { user, ready } = useAuth();
   const { isAdmin } = useAdmin();
@@ -97,7 +100,7 @@ export default function ScheduledEventPage() {
               Launch event
             </Button>
           )}
-          {canManage && (
+          {canManage && !isPhone && (
             <Button radius="lg" variant="flat" startContent={<Pencil className="h-4 w-4" />} onPress={() => router.push(scheduledEventEditPath(event.id))} data-testid="scheduled-edit">
               Edit setup
             </Button>

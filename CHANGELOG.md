@@ -14,11 +14,70 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ## [Unreleased]
 
+Roles, a Settings page, venue overviews, a new event setup and the new look.
+
+### Added
+
+- Member roles: admin, supervisor, dispatcher and responder. New accounts are responders, accounts from before are dispatchers
+- Settings > Roles lets admins pick what each role can do: view events, start new events, view past events, export logs and see the whole roster. The database rules enforce viewing and starting events and the roster
+- Responders can't open events yet. They see venue overviews and what's coming up, and show up with their role on the roster
+- Settings page for admins, split into General, Roles, People, Dispatch, Venues, Security, Records and Integrations
+- Venue setup has a description, address, contact info and venue leads (pick supervisors from the roster or type them in)
+- Venue overview with the map, address, leads to contact and upcoming events with call, start and end times
+- Optional call time in event setup
+- Extension packs can put settings sections in a Settings group (`settingsSections`) and add to what ending an event saves (`endPatch`)
+- Light, Dark or System theme in Profile > Preferences and the phone menu
+- Run it all on one server with Docker (`deploy/server`): PocketBase on the app's own site, a setup step that makes the first admin, and `/health` and `/version`
+
 ### Changed
 
+- Status colours are solid now instead of see-through tints, with text that stays readable on them (yellow is darker in light mode). A call's team chip is an outline in the same colour as its status button
+- Coloured buttons get a darker shade of their colour on hover instead of going grey
+- Settings > Venues is one list: each venue on a single row with when it was last used and an Everyone / Only me switch
+- Profile only has your own account and preferences now; everything admin moved to Settings
+- The organization logo option for the home page is gone
+- Profile and Settings have a section bar on the left on computers; phones look the same as before
+- Admins pick a role for each person instead of an admin switch
+- Settings and Profile are plain rows with thin lines instead of boxed cards, with actions as text on each heading
+- Home shows the date and time instead of Good morning, lines up with the navbar, and Set up an event is an outlined button
+- Signed out on a phone, home only shows Sign in
+- No more big blue buttons: New venue and Add person are the last row of their list (it stays at the bottom when the list scrolls), and venues start events from + Start now and + Schedule on the Live and Upcoming headings
+- Venue setup is split in half: name, address, contact and leads on the left, the description on the right. Leads are rows now instead of boxes
+- Press Enter in the venue address to find it on the map, and the map steps open zoomed in on it with the address already in the search box
+- The venue Map step starts on the real map, with upload an image and import a GIS map beside it
+- Scheduling an event: type to find the venue instead of scrolling a dropdown
+- Event setup's first step is rows like Settings: name, then the times with what each one means, with the venue and extra settings beside them
+- On phones you can launch events that are already set up, but setting up events and venues is for computers
+- The + on add buttons is as tall as the text next to it and lines up with it
+- Roster fits medium and small screens instead of scrolling sideways; licensure, events and region go under the name when there's no room. City / region is just Region
+- Venues page is one table: no gap and no grey behind the list and the venue. On phones the event rows use the whole width, the headers don't let rows show through, Back is just Back and the venue menu sits in the top right
+- Setup's step bar spans the whole width: each step is its number and name, the one you're on stretches with a blue line under it, and done steps get a small tick
+- Back and Continue in setup are just the word and an arrow, underlined on hover, and steps slide in when you move between them
+- Setup is a little wider
+- Staff assignments are rows: each team's members as "Name (license)", comma separated, and supervisors the same way
+- Post schedule is a checklist of posts with All, Standard only and None, and the change times wrap onto as many lines as they need. Click a time to change it, or add one
+- Review in venue and event setup is rows like Settings, with Edit on each step and a note when something's missing
+- Place searches show their results and errors in a dropdown over the page instead of pushing things down, and the loading mark is as tall as the text
+- Venues page: the scrollbars start under the grey header instead of beside it
+- The event summary has one Export button (report, call log with Anonymize, full record) and a lock for legal hold
+- The summary's complaint review is a dropdown with one undo button
+- Setup's steps get a tick only once you've seen them and a red asterisk where something's missing, and they fill the height of the screen
+- Setup has edit and delete icons, Enter in a member's name keeps it, and an organization's event needs one of its venues
+- Ages only count in the summary when they were given
+- The navbar's light/dark button is gone (the theme is in Profile), and its buttons on the dispatch screen are square
+- Off the dispatch screen the navbar looks like crowdcad.org's: the CrowdCAD wordmark, uppercase links with the open page underlined, a plain Log in and a square profile button
+- The page scrollbar floats over the page instead of taking up room
+- Training's catalog uses the same boxy grid as the rest
 - Lite's start page fills the screen: start an event on the left, the events in this browser in their own list with a ⋮ menu for Resume and Delete, and what Lite does and doesn't do on the side
+- Lite's navbar and start page sit in the same frame as the rest of the app, with a line between the start page and its side list
 
 ---
+
+### Fixed
+
+- On a new PocketBase server pages don't wait 30 seconds for a missing settings record anymore, and custom vocabulary presets save
+- The toast's close X follows the theme instead of a fixed colour
+- The surge strip's pulse only animates the inside now, the outline stays put
 
 ## [1.7.1] - 2026-12-11
 

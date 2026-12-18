@@ -7,12 +7,11 @@
  * (and records that it did).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, CardBody, Input } from '@heroui/react';
-import { Download, RefreshCw } from '@/components/ui/icons';
+import { Input } from '@heroui/react';
+import { SettingsBlock, TextAction } from '@/components/settings/blocks';
 import { auditCsv, auditLog, type AuditEntry } from '@/lib/services';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import { downloadTextFile } from '@/lib/downloadFile';
-import { PROFILE_ACTION_BUTTON } from './buttonStyles';
 import CrowdcadLoader from '@/components/ui/crowdcad-loader';
 
 type Row = AuditEntry & { id: string };
@@ -75,31 +74,21 @@ export default function AdminAuditSection() {
   };
 
   return (
-    <Card isBlurred className="w-full border border-default-200 bg-surface-deep/40" data-testid="admin-audit-section">
-      <CardBody className="p-6">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xl font-semibold">Audit log</h3>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="bordered"
-              size="md"
-              radius="lg"
-              className={PROFILE_ACTION_BUTTON}
-              startContent={<Download className="h-4 w-4" />}
-              onPress={exportCsv}
-              isDisabled={loading || failed || filtered.length === 0}
-              data-testid="audit-export-csv"
-            >
-              Export CSV
-            </Button>
-            <Button isIconOnly size="sm" radius="full" variant="light" onPress={load} isDisabled={loading} aria-label="Refresh audit log">
-              <RefreshCw className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-        <p className="mb-4 text-sm text-surface-light/70">
-          Sign-ins, exports, sharing, admin and event changes from the last 30 days. Entries can&apos;t be edited or deleted.
-        </p>
+    <SettingsBlock
+      title="Audit log"
+      description="Sign-ins, exports, sharing, admin and event changes from the last 30 days. Entries can't be edited or deleted."
+      testId="admin-audit-section"
+      action={
+        <>
+          <TextAction onClick={() => void load()} disabled={loading} aria-label="Refresh audit log">
+            Refresh
+          </TextAction>
+          <TextAction onClick={exportCsv} disabled={loading || failed || filtered.length === 0} data-testid="audit-export-csv">
+            Export CSV
+          </TextAction>
+        </>
+      }
+    >
 
         <Input
           value={search}
@@ -107,7 +96,7 @@ export default function AdminAuditSection() {
           placeholder="Search by person, action, event or detail"
           aria-label="Search the audit log"
           classNames={FIELD_CLASSNAMES}
-          className="mb-4"
+          className="my-3 max-w-md"
         />
 
         {loading ? (
@@ -123,32 +112,32 @@ export default function AdminAuditSection() {
             <div
               ref={listRef}
               onScroll={onScroll}
-              className="max-h-[28rem] overflow-auto overscroll-contain rounded border border-default-200"
+              className="max-h-[28rem] overflow-auto overscroll-contain border-b border-surface-liner/60"
               tabIndex={0}
               role="region"
               aria-label="Audit log entries"
               data-testid="audit-log-list"
             >
               <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 z-10 hidden bg-surface-deep text-xs text-surface-light/60 sm:table-header-group">
+                <thead className="sticky top-0 z-10 hidden bg-surface-deepest text-xs uppercase tracking-wider text-surface-faint sm:table-header-group">
                   <tr>
-                    <th className="px-3 py-2 font-semibold">When</th>
-                    <th className="px-3 py-2 font-semibold">Who</th>
-                    <th className="px-3 py-2 font-semibold">Action</th>
-                    <th className="px-3 py-2 font-semibold">On</th>
+                    <th className="py-2 pr-3 font-semibold">When</th>
+                    <th className="py-2 pr-3 font-semibold">Who</th>
+                    <th className="py-2 pr-3 font-semibold">Action</th>
+                    <th className="py-2 pr-3 font-semibold">On</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visible.map((r) => (
                     // On a phone each entry stacks into lines; from sm up it's a table row.
-                    <tr key={r.id} className="block border-t border-default-200 px-3 py-2 first:border-t-0 sm:table-row sm:p-0 sm:first:border-t">
-                      <td className="block text-xs tabular-nums text-surface-light/70 sm:table-cell sm:whitespace-nowrap sm:px-3 sm:py-2 sm:align-top">
+                    <tr key={r.id} className="block border-t border-surface-liner/60 py-2 first:border-t-0 sm:table-row sm:p-0 sm:first:border-t">
+                      <td className="block text-xs tabular-nums text-surface-light/70 sm:table-cell sm:whitespace-nowrap sm:py-2 sm:pr-3 sm:align-top">
                         {when(r.t)}
                         <span className="sm:hidden"> · {r.action}</span>
                       </td>
-                      <td className="block break-words sm:table-cell sm:px-3 sm:py-2 sm:align-top">{r.actor}</td>
-                      <td className="hidden whitespace-nowrap text-xs sm:table-cell sm:px-3 sm:py-2 sm:align-top">{r.action}</td>
-                      <td className="block break-words text-surface-light/80 sm:table-cell sm:px-3 sm:py-2 sm:align-top">
+                      <td className="block break-words sm:table-cell sm:py-2 sm:pr-3 sm:align-top">{r.actor}</td>
+                      <td className="hidden whitespace-nowrap text-xs sm:table-cell sm:py-2 sm:pr-3 sm:align-top">{r.action}</td>
+                      <td className="block break-words text-surface-light/80 sm:table-cell sm:py-2 sm:pr-3 sm:align-top">
                         {[r.target, r.detail].filter(Boolean).join(' · ')}
                       </td>
                     </tr>
@@ -163,7 +152,6 @@ export default function AdminAuditSection() {
             </p>
           </>
         )}
-      </CardBody>
-    </Card>
+    </SettingsBlock>
   );
 }

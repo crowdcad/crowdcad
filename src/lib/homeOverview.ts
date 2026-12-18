@@ -82,11 +82,3 @@ export function homeOverview(events: Event[], calendar: CalendarEntry[], now: nu
 
   return { live, past: past.slice(0, limit), upcoming: upcoming.slice(0, limit) };
 }
-
-/** "Good morning" / "Good afternoon" / "Good evening" for the hour. */
-export function greetingFor(at: Date = new Date()): string {
-  const h = at.getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 18) return 'Good afternoon';
-  return 'Good evening';
-}

@@ -3,8 +3,8 @@ const { heroui } = require("@heroui/react");
 const { BORDER_RADIUS, HEROUI_RADIUS, FONT_FAMILY, scaledPadding } = require("./src/lib/designTokens");
 const {
   STATUS_COLORS_HEX,
-  STATUS_CARD_FILL_OPACITY,
-  STATUS_CARD_RING_OPACITY,
+  STATUS_SOLID,
+  STATUS_TINT_OPACITY,
   hexToRgb,
 } = require("./src/lib/colorTokens");
 
@@ -14,31 +14,36 @@ function rgbTriplet(hex) {
   return `${r} ${g} ${b}`;
 }
 
-// Turns an opacity map's { light, dark } pairs (STATUS_CARD_FILL_OPACITY,
-// STATUS_CARD_RING_OPACITY) into CSS custom properties named
-// `--{varPrefix}-{key}`, read via var() by the corresponding status-card-*
-// / status-card-ring-* Tailwind colors, declared once on :root and
-// overridden on .dark — same light/dark pattern globals.css uses for the
-// surface-* tokens.
-function themedOpacityVars(varPrefix, opacityMap) {
+// The status fills, the text on them and the faint tints as CSS custom
+// properties: `--status-fill-{key}` and `--status-on-{key}` ("r g b" triplets)
+// and `--status-tint-opacity-{key}`, declared on :root and overridden on .dark,
+// the same light/dark pattern globals.css uses for the surface-* tokens.
+// Values are strings: addBase appends "px" to bare numbers.
+function statusColorBase() {
   const root = {};
   const dark = {};
-  for (const [key, { light, dark: darkValue }] of Object.entries(opacityMap)) {
-    // String, not number — addBase appends "px" to bare numeric values,
-    // which would make these invalid as an rgb() alpha component.
-    root[`--${varPrefix}-${key}`] = String(light);
-    dark[`--${varPrefix}-${key}`] = String(darkValue);
+  for (const [key, theme] of Object.entries(STATUS_SOLID)) {
+    root[`--status-fill-${key}`] = rgbTriplet(theme.light.fill);
+    root[`--status-on-${key}`] = rgbTriplet(theme.light.on);
+    dark[`--status-fill-${key}`] = rgbTriplet(theme.dark.fill);
+    dark[`--status-on-${key}`] = rgbTriplet(theme.dark.on);
   }
-  return { root, dark };
+  for (const [key, { light, dark: darkValue }] of Object.entries(STATUS_TINT_OPACITY)) {
+    root[`--status-tint-opacity-${key}`] = String(light);
+    dark[`--status-tint-opacity-${key}`] = String(darkValue);
+  }
+  return { ':root': root, '.dark': dark };
 }
 
-function statusCardOpacityBase() {
-  const fill = themedOpacityVars('status-card-fill-opacity', STATUS_CARD_FILL_OPACITY);
-  const ring = themedOpacityVars('status-card-ring-opacity', STATUS_CARD_RING_OPACITY);
-  return {
-    ':root': { ...fill.root, ...ring.root },
-    '.dark': { ...fill.dark, ...ring.dark },
-  };
+const TINT_HEX = { red: STATUS_COLORS_HEX.red, blue: STATUS_COLORS_HEX.blue, green: STATUS_COLORS_HEX.green, yellow: STATUS_COLORS_HEX.orange };
+const statusCards = {};
+for (const key of Object.keys(STATUS_SOLID)) {
+  statusCards[`card-${key}`] = `rgb(var(--status-fill-${key}) / <alpha-value>)`;
+  statusCards[`card-ring-${key}`] = `rgb(var(--status-fill-${key}) / <alpha-value>)`;
+  statusCards[`on-${key}`] = `rgb(var(--status-on-${key}) / <alpha-value>)`;
+  // the fill a shade darker, for hover and press (instead of HeroUI's grey)
+  statusCards[`card-hover-${key}`] = `color-mix(in srgb, rgb(var(--status-fill-${key})) 86%, #000)`;
+  statusCards[`tint-${key}`] = `rgb(${rgbTriplet(TINT_HEX[key])} / var(--status-tint-opacity-${key}))`;
 }
 
 module.exports = {
@@ -82,26 +87,18 @@ module.exports = {
           foreground: '#ffffff',  // text on accent backgrounds
         },
 
-        // Semantic status colours — see src/lib/colorTokens.js for the
-        // central place to adjust these hex values and their card opacities.
-        // The 'card-*' fills and 'card-ring-*' borders each read their own
-        // opacity from a CSS custom property (see the statusCardOpacityBase
-        // plugin below) so the same classes render different fill/ring
-        // opacities, independently, in light vs. dark mode.
+        // Semantic status colours: see src/lib/colorTokens.js. 'card-*' are the
+        // solid fills (chips' status buttons, status selects), 'card-ring-*' the
+        // same colour for outlines, 'on-*' the text on a fill and 'tint-*' the
+        // faint backgrounds that stay (busy rows and menu items). Each reads a
+        // CSS custom property from statusColorBase, so it follows the theme.
         status: {
           red:    STATUS_COLORS_HEX.red,     // errors, danger, destructive actions
           green:  STATUS_COLORS_HEX.green,   // success, active indicators
           blue:   STATUS_COLORS_HEX.blue,    // informational, selected states
           orange: STATUS_COLORS_HEX.orange,  // non-lead members, equipment runs (gold/amber)
           alarm:  STATUS_COLORS_HEX.alarm,   // true orange — pending-call blinking alarm
-          'card-red': `rgb(${rgbTriplet(STATUS_COLORS_HEX.red)} / var(--status-card-fill-opacity-red))`,
-          'card-blue': `rgb(${rgbTriplet(STATUS_COLORS_HEX.blue)} / var(--status-card-fill-opacity-blue))`,
-          'card-green': `rgb(${rgbTriplet(STATUS_COLORS_HEX.green)} / var(--status-card-fill-opacity-green))`,
-          'card-yellow': `rgb(${rgbTriplet(STATUS_COLORS_HEX.orange)} / var(--status-card-fill-opacity-yellow))`,
-          'card-ring-red': `rgb(${rgbTriplet(STATUS_COLORS_HEX.red)} / var(--status-card-ring-opacity-red))`,
-          'card-ring-blue': `rgb(${rgbTriplet(STATUS_COLORS_HEX.blue)} / var(--status-card-ring-opacity-blue))`,
-          'card-ring-green': `rgb(${rgbTriplet(STATUS_COLORS_HEX.green)} / var(--status-card-ring-opacity-green))`,
-          'card-ring-yellow': `rgb(${rgbTriplet(STATUS_COLORS_HEX.orange)} / var(--status-card-ring-opacity-yellow))`,
+          ...statusCards,
         },
 
         /* ── Radix / shadcn-ui primitives (CSS-variable based) ── */
@@ -146,15 +143,14 @@ module.exports = {
           from: { transform: 'translate3d(0, 0, 0) scale(1.06)' },
           to:   { transform: 'translate3d(-14%, 0, 0) scale(1.06)' },
         },
-        // Fast fade between the default grey liner and the alarm orange —
-        // used by the Pending call chip once it's been waiting 2+ minutes.
+        // Fast fade of the fill between the default grey liner and the alarm orange, used by the Pending
+        // call chip once it's been waiting and by the active Surge button. Only the fill pulses: the
+        // outline holds the alarm orange (surgeAlarmClass sets it).
         'pending-alarm': {
           '0%, 100%': {
-            borderColor: 'hsl(var(--surface-border))',
             backgroundColor: 'hsl(var(--surface-border) / 0.3)',
           },
           '50%': {
-            borderColor: `rgb(${rgbTriplet(STATUS_COLORS_HEX.alarm)})`,
             backgroundColor: `rgb(${rgbTriplet(STATUS_COLORS_HEX.alarm)} / 0.45)`,
           },
         },
@@ -163,7 +159,7 @@ module.exports = {
   },
   plugins: [
     function ({ addBase }) {
-      addBase(statusCardOpacityBase());
+      addBase(statusColorBase());
     },
     heroui({
       layout: {

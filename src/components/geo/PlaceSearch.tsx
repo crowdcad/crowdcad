@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Input } from '@heroui/react';
 import { searchPlaces, type PlaceResult } from '@/lib/geo/geocode';
 import type { LatLon } from '@/lib/geo/types';
 import CrowdcadLoader from '@/components/ui/crowdcad-loader';
+import SearchDropdown from './SearchDropdown';
+import { INPUT_LOADER_SM } from './inputLoader';
 
 /**
  * Place search for the live map (D55): a place name, address or typed
@@ -15,37 +17,46 @@ export default function PlaceSearch({
   near,
   onPick,
   className,
+  initialQuery,
+  autoGo = false,
 }: {
   /** Results near this position rank first (usually the map's center). */
   near?: () => LatLon | undefined;
   onPick: (result: PlaceResult) => void;
   className?: string;
+  /** Text already in the box when it opens (the venue's address), still editable. */
+  initialQuery?: string;
+  /** Search `initialQuery` once on open and go to its best match, without listing the others. */
+  autoGo?: boolean;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery ?? '');
   const [results, setResults] = useState<PlaceResult[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  // The results list closes on a click elsewhere or Escape.
-  useEffect(() => {
-    if (!results) return;
-    const onDown = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setResults(null);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setResults(null);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [results]);
+  const close = useCallback(() => {
+    setResults(null);
+    setError(null);
+  }, []);
 
   const pick = (r: PlaceResult) => {
     setResults(null);
+    setError(null);
     onPick(r);
   };
+
+  // Opening at the venue's address: go to its best match once.
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (!autoGo || autoRan.current || !initialQuery?.trim()) return;
+    autoRan.current = true;
+    searchPlaces(initialQuery, near?.())
+      .then((found) => found[0] && onPick(found[0]))
+      .catch(() => {});
+    // Runs once, on open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const run = async () => {
     setError(null);
@@ -75,32 +86,19 @@ export default function PlaceSearch({
           aria-label="Find a place or coordinates (press Enter)"
           placeholder="Find a place, address, or coordinates (37.7694, -122.4862)"
           value={query}
-          onValueChange={setQuery}
-          isInvalid={Boolean(error)}
-          errorMessage={error ?? undefined}
+          onValueChange={(v) => {
+            setQuery(v);
+            setError(null);
+          }}
           classNames={{
             input: 'outline-none focus:outline-none data-[focus=true]:outline-none focus:ring-0 focus-visible:ring-0',
             inputWrapper: 'group-data-[focus-visible=true]:ring-0 group-data-[focus-visible=true]:ring-offset-0',
           }}
-          endContent={
-            searching ? (
-              <CrowdcadLoader className="h-4 w-4 text-accent" label="Searching" />
-            ) : undefined
-          }
+          endContent={searching ? <CrowdcadLoader className={INPUT_LOADER_SM} label="Searching" /> : undefined}
         />
       </form>
-      {results && results.length > 1 && (
-        // A dropdown over what's below, rather than pushing it down.
-        <ul className="absolute left-0 right-0 top-full z-50 mt-1 max-h-56 overflow-y-auto rounded-lg border border-surface-liner bg-surface-deep text-sm shadow-lg">
-          {results.map((r, i) => (
-            <li key={i}>
-              <button type="button" className="w-full px-3 py-1.5 text-left hover:bg-surface-liner/30" onClick={() => pick(r)}>
-                {r.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* Results and messages drop down over what's below, rather than pushing it down. */}
+      <SearchDropdown results={results && results.length > 1 ? results : null} message={error} onPick={pick} onClose={close} rootRef={rootRef} />
     </div>
   );
 }

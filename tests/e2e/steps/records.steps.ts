@@ -5,10 +5,10 @@ import { test } from '../fixtures';
 
 const { When, Then } = createBdd(test);
 
-Then('clicking {string} should download the event\'s full record', async ({ page }, buttonName: string) => {
+Then('downloading should give the event\'s full record', async ({ page }) => {
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 15_000 }),
-    page.getByRole('button', { name: buttonName }).click(),
+    page.getByTestId('summary-export-download').click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/_Record_\d{4}-\d{2}-\d{2}\.json$/);
   const record = JSON.parse(await readFile(await download.path(), 'utf8'));
@@ -38,10 +38,10 @@ When('I reload the page', async ({ page }) => {
 
 Then('the event shows a legal hold', async ({ page }) => {
   await expect(page.getByTestId('legal-hold-chip')).toBeVisible();
-  await expect(page.getByTestId('legal-hold-toggle')).toHaveText(/Release Hold/);
+  await expect(page.getByTestId('legal-hold-toggle')).toHaveAccessibleName('Release legal hold');
 });
 
 Then('the event shows no legal hold', async ({ page }) => {
   await expect(page.getByTestId('legal-hold-chip')).not.toBeVisible();
-  await expect(page.getByTestId('legal-hold-toggle')).toHaveText(/Legal Hold/);
+  await expect(page.getByTestId('legal-hold-toggle')).toHaveAccessibleName('Place legal hold');
 });

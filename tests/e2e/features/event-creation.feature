@@ -25,6 +25,14 @@ Feature: Event creation
     And I click the "Save & close" button in the modal
     Then I should see the text "Alpha"
 
+  Scenario: Enter in a member name keeps the name and moves to a new member
+    When I fill the event name with "Member Enter Event"
+    And I go to the "Staff Assignments" step
+    And I click the add team button
+    And I type "Jordan Lee" in member name 1 and press Enter
+    Then member name 1 should be "Jordan Lee"
+    And member name 2 should be focused
+
   Scenario: Creating event navigates to dispatch
     When I fill the event name with "Test Event"
     And I go to the "Review" step

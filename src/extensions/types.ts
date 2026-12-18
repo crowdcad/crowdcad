@@ -190,13 +190,37 @@ export interface StepChartSpec {
   lines: { key: string; name: string; color: string }[];
 }
 
+/** A line drawn over the summary's calls chart, on its own scale (e.g. the temperature through the event). */
+export interface SummaryLine {
+  label: string;
+  /** After each value on the scale ("°F"). */
+  unit: string;
+  points: { t: number; v: number }[];
+}
+
+/** What the summary page hands a pack's overview. */
+export interface SummaryOverviewHost {
+  /** The schedule window the page's charts use. */
+  window: { start: number; end: number };
+  /** The attendance box (typed after the event), to sit among the overview's numbers. */
+  attendanceCell: ReactNode;
+  /** A line over the calls chart from any pack (e.g. the temperature). */
+  callsLine?: SummaryLine;
+}
+
 export interface SummaryContribution {
+  /** The overview at the top (headline numbers and figures), in place of the built-in totals; the first pack's is shown. */
+  overview?: (host: SummaryOverviewHost) => ReactNode;
+  /** Saves the overview's figures as one picture: Export > Figures. */
+  exportFigures?: (root: HTMLElement, heading: string, filename: string) => Promise<void>;
   /** Sections after the built-in ones (lay them out with `sectionClassName`). */
   sections?: ReactNode;
   /** Charts after the built-in charts. */
   charts?: StepChartSpec[];
   /** Extra CSV export lines, already formatted (see the summary page's export). */
   csvLines?: string[];
+  /** A line over the calls chart; the first pack to give one is drawn. */
+  callsLine?: SummaryLine;
   /** Layers for the summary's event map, each with a checkbox. */
   mapLayers?: SummaryMapLayer[];
 }
@@ -216,6 +240,9 @@ export interface SummaryMapLayer {
 }
 
 /* ---------------------------------------------------------------- pack */
+
+/** The groups of the Settings page, in order (src/app/settings/page.tsx). */
+export type SettingsGroup = 'general' | 'roles' | 'people' | 'dispatch' | 'venues' | 'security' | 'records' | 'integrations';
 
 export interface CrowdcadExtension {
   id: string;
@@ -240,6 +267,8 @@ export interface CrowdcadExtension {
   freshen?: (prev: Event | undefined, incoming: Event) => Event;
   /** Automatic alerts (e.g. surge) stay off while this returns true. */
   alertsMuted?: (event: Event) => boolean;
+  /** Ending an event: the pack's part of the same write (e.g. closing something still open on it). */
+  endPatch?: (event: Event, now: number) => Partial<Event>;
   /** Called on every render of the dispatch page; may use hooks (packs are fixed per build, so order is stable). */
   useDispatch?: (host: DispatchHost) => DispatchContribution;
   /** Called on every render of the summary page. `sectionClassName` lays a section out like the built-in ones. */
@@ -277,8 +306,14 @@ export interface CrowdcadExtension {
     signIn?: (email: string, password: string) => Promise<void> | null;
     /** For an account confined to its own pages (e.g. a field login): where it lands and which paths it may stay on. */
     confinedTo?: (email: string | null | undefined) => { home: string; allows: (pathname: string) => boolean } | null;
+    /** Another way to sign in, under the signed-out home page's Sign in button (e.g. scanning a code). */
+    SignInAlternative?: ComponentType;
   };
-  /** Sections in Profile > Admin. */
+  /** Rendered once on every page, from the root layout (e.g. the page's details for a phone's Home Screen). Renders nothing visible. */
+  Global?: ComponentType;
+  /** Sections in Settings, each under one of its groups (src/app/settings). */
+  settingsSections?: { group: SettingsGroup; Section: ComponentType<{ uid: string }> }[];
+  /** Older form of settingsSections: these land under Settings > Integrations. */
   adminSections?: ComponentType<{ uid: string }>[];
   training?: {
     tracks?: TrainingTrack[];

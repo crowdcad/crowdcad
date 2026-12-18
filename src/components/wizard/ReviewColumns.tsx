@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pencil } from '@/components/ui/icons';
+import { EditAction } from '@/components/settings/blocks';
 
 export interface ReviewField {
   label: string;
@@ -8,66 +8,47 @@ export interface ReviewField {
 
 export interface ReviewColumn {
   id: string;
-  /** Matches the label of the wizard step this column summarizes. */
+  /** Matches the label of the wizard step this block summarizes. */
   label: string;
   fields: ReviewField[];
+  /** A note under the block, in orange (something to look at before saving). */
+  warning?: React.ReactNode;
+}
+
+const EMPTY = new Set(['', '0', 'none', '(none)', 'off', 'not set', '0 items', '0 locations', '0 teams', '0 supervisors']);
+
+function isEmptyValue(value: React.ReactNode) {
+  return typeof value === 'string' && EMPTY.has(value.trim().toLowerCase());
 }
 
 /**
- * A wizard's Review step, laid out as one column per earlier step (mirroring
- * the "dots" in StepProgress) instead of one long stacked list — the list
- * form had no cap on height and just ran off the bottom of the panel once a
- * step had enough fields.
- *
- * Columns are separated by a thin `surface-liner` line, the same divider
- * color used for card grids on the marketing home page, but scoped to the
- * column content's own height rather than the full page. Column width is
- * fixed rather than shrinking to fit, since this renders inside wizard
- * panels of very different widths (a narrow one-third column next to a map,
- * or the full wizard width) — a fixed width keeps fields readable, with
- * horizontal scroll as the overflow behavior instead of illegibly squeezed
- * text.
+ * A setup's Review step, laid out like Settings: one block per earlier step, its name on the heading line
+ * with Edit (back to that step) on the right, then label / value rows. Empty things read in faint text so
+ * gaps stand out. Two columns, or three when there are more than four steps.
  */
-/** `onEdit`: a column's heading goes back to its step (the column's id is the step's), to change what it shows. */
-/** `columnClassName`: each column's width (170px unless a wider wizard panel asks for more). */
-export default function ReviewColumns({ columns, onEdit, columnClassName = 'w-[170px]' }: { columns: ReviewColumn[]; onEdit?: (stepId: string) => void; columnClassName?: string }) {
+export default function ReviewColumns({ columns, onEdit }: { columns: ReviewColumn[]; onEdit?: (stepId: string) => void }) {
+  const cols = columns.length > 4 ? 'lg:grid-cols-3' : 'lg:grid-cols-2';
   return (
-    <div className="overflow-x-auto">
-      {/* w-max + mx-auto rather than justify-center: centering this way just
-          collapses to flush-left once the columns are wider than the
-          container (auto margins resolve to 0), instead of flexbox's
-          justify-center-with-overflow quirk of clipping evenly off both
-          ends and forcing a scroll left before anything is visible. */}
-      <div className="flex divide-x divide-surface-liner/70 w-max mx-auto">
-        {columns.map((column) => (
-          <div key={column.id} className={`${columnClassName} shrink-0 space-y-3 px-5 first:pl-0 last:pr-0`}>
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-surface-faint">
-              {onEdit ? (
-                <button
-                  type="button"
-                  onClick={() => onEdit(column.id)}
-                  className="group inline-flex items-center gap-1.5 uppercase tracking-wide transition-colors hover:text-surface-light"
-                  title={`Edit ${column.label}`}
-                  data-testid={`review-edit-${column.id}`}
-                >
-                  {column.label}
-                  <Pencil className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
-                </button>
-              ) : (
-                column.label
-              )}
-            </h4>
-            <div className="space-y-3">
-              {column.fields.map((field) => (
-                <div key={field.label}>
-                  <span className="text-xs text-surface-faint">{field.label}</span>
-                  <p className="text-surface-light text-sm font-medium">{field.value}</p>
-                </div>
-              ))}
-            </div>
+    <div className={`grid grid-cols-1 content-start gap-x-10 gap-y-8 ${cols}`}>
+      {columns.map((column) => (
+        <section key={column.id} aria-label={column.label} className="min-w-0">
+          <div className="flex items-center justify-between border-b border-surface-liner pb-0.5">
+            <h4 className="text-base font-semibold text-surface-light">{column.label}</h4>
+            {onEdit && <EditAction onClick={() => onEdit(column.id)} aria-label={`Edit ${column.label}`} data-testid={`review-edit-${column.id}`} />}
           </div>
-        ))}
-      </div>
+          <dl className="grid grid-cols-[minmax(7rem,40%)_1fr]">
+            {column.fields.map((field) => (
+              <React.Fragment key={field.label}>
+                <dt className="border-b border-surface-liner/60 py-2 text-sm text-surface-faint">{field.label}</dt>
+                <dd className={`min-w-0 break-words border-b border-surface-liner/60 py-2 text-sm ${isEmptyValue(field.value) ? 'text-surface-faint/70' : 'text-surface-light'}`}>
+                  {field.value}
+                </dd>
+              </React.Fragment>
+            ))}
+          </dl>
+          {column.warning && <p className="mt-2 text-sm text-status-orange">{column.warning}</p>}
+        </section>
+      ))}
     </div>
   );
 }

@@ -1,11 +1,12 @@
 'use client';
 /**
- * The summary page's record actions, for the event's owner or an admin: export the full record as JSON
- * (#41) and place or release a legal hold (#42). Others see only whether a hold is on.
+ * The summary page's record actions, for the event's owner or an admin: place or release a legal hold (#42)
+ * and export the full record as JSON (#41, offered in the summary's Export panel). Others see only whether a
+ * hold is on.
  */
 import { useState } from 'react';
-import { Button, Chip } from '@heroui/react';
-import { Download, Lock, LockOpen } from '@/components/ui/icons';
+import { usePermissions } from '@/hooks/usePermissions';
+import { Lock, LockOpen } from '@/components/ui/icons';
 import type { Event } from '@/app/types';
 import { useAuth } from '@/hooks/useauth';
 import { useAdmin } from '@/hooks/useAdmin';
@@ -13,15 +14,19 @@ import { useConfirmDialog } from '@/components/ui/confirmdialog';
 import { downloadTextFile } from '@/lib/downloadFile';
 import { exportEventRecord, setLegalHold } from '@/lib/records/client';
 
-export default function EventRecordActions({ eventId, event, onHoldChange }: { eventId: string; event: Event; onHoldChange: (held: boolean) => void }) {
+function useMayManage(event: Event) {
   const { user } = useAuth();
   const { isAdmin } = useAdmin();
-  const { confirm, dialog } = useConfirmDialog();
+  return !!user && (event.userId === user.uid || isAdmin);
+}
+
+/** The full record export: only for the owner or an admin who may export logs. */
+export function useFullRecordExport(eventId: string, event: Event) {
+  const { user } = useAuth();
+  const canExport = usePermissions().can('exportEventLogs');
+  const allowed = useMayManage(event) && canExport;
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const held = event.legalHold === true;
-  const mayManage = !!user && (event.userId === user.uid || isAdmin);
-
   const exportRecord = async () => {
     setExporting(true);
     setError(null);
@@ -35,6 +40,15 @@ export default function EventRecordActions({ eventId, event, onHoldChange }: { e
       setExporting(false);
     }
   };
+  return { allowed, exportRecord, exporting, error };
+}
+
+/** The legal hold: a lock button for the owner or an admin, and a "Legal hold" tag for everyone while it's on. */
+export default function LegalHoldButton({ eventId, event, onHoldChange }: { eventId: string; event: Event; onHoldChange: (held: boolean) => void }) {
+  const { user } = useAuth();
+  const mayManage = useMayManage(event);
+  const { confirm, dialog } = useConfirmDialog();
+  const held = event.legalHold === true;
 
   const toggleHold = () =>
     confirm(
@@ -59,42 +73,27 @@ export default function EventRecordActions({ eventId, event, onHoldChange }: { e
           },
     );
 
+  const label = held ? 'Release legal hold' : 'Place legal hold';
   return (
     <>
       {held && (
-        <Chip size="sm" variant="flat" startContent={<Lock className="h-3.5 w-3.5" />} className="self-center bg-status-yellow/20 text-status-yellow" data-testid="legal-hold-chip">
+        <span className="text-sm font-semibold uppercase tracking-wider text-status-yellow" data-testid="legal-hold-chip">
           Legal hold
-        </Chip>
+        </span>
       )}
       {mayManage && (
-        <>
-          <Button
-            onPress={toggleHold}
-            variant="flat"
-            radius="lg"
-            startContent={held ? <LockOpen className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-            className="px-4 py-2 hover:bg-surface-liner text-surface-light font-semibold"
-            data-testid="legal-hold-toggle"
-          >
-            {held ? 'Release Hold' : 'Legal Hold'}
-          </Button>
-          <Button
-            onPress={exportRecord}
-            isLoading={exporting}
-            variant="flat"
-            radius="lg"
-            startContent={exporting ? null : <Download className="h-4 w-4" />}
-            className="px-4 py-2 hover:bg-surface-liner text-surface-light font-semibold"
-            data-testid="export-full-record"
-          >
-            Full Record
-          </Button>
-        </>
-      )}
-      {error && (
-        <span className="self-center text-sm text-status-red" role="alert">
-          {error}
-        </span>
+        <button
+          type="button"
+          onClick={toggleHold}
+          aria-label={label}
+          title={held ? 'Legal hold is on: click to release it' : 'Legal hold: stops this event from being deleted, by hand or by retention'}
+          className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+            held ? 'border-status-yellow/60 bg-status-yellow/15 text-status-yellow hover:bg-status-yellow/25' : 'border-surface-liner bg-surface-deep text-surface-faint hover:text-surface-light'
+          }`}
+          data-testid="legal-hold-toggle"
+        >
+          {held ? <Lock className="h-[18px] w-[18px]" /> : <LockOpen className="h-[18px] w-[18px]" />}
+        </button>
       )}
       {dialog}
     </>

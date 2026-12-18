@@ -57,7 +57,7 @@ export function UnitPickerItems({
         <DropdownMenuItem
           key={o.name}
           data-testid={testIdPrefix ? `${testIdPrefix}-${o.name}` : undefined}
-          className={`${ITEM} ${o.inactive ? 'bg-status-card-blue' : ''}`}
+          className={`${ITEM} ${o.inactive ? 'bg-status-tint-blue' : ''}`}
           onClick={() => onPick(o.name)}
         >
           <UnitPickerLabel option={o} />

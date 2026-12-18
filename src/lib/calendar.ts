@@ -6,7 +6,7 @@
  */
 import type { Event } from '@/app/types';
 import { dbService } from '@/lib/services';
-import { eventCalendarDay } from '@/lib/eventDate';
+import { eventCalendarDay, todayCalendarDay } from '@/lib/eventDate';
 import { getScheduleBounds, isEventEnded, isEventScheduled } from '@/lib/eventStatus';
 
 export const CALENDAR_COLLECTION = 'calendar';
@@ -25,6 +25,8 @@ export interface CalendarEntry {
   status: CalendarStatus;
   scheduleStart?: number;
   scheduleEnd?: number;
+  /** When staff should arrive, "HH:MM". */
+  callTime?: string;
   updatedAt?: number;
 }
 
@@ -48,10 +50,11 @@ export function calendarEntryOf(event: Event, now: number = Date.now()): Calenda
     status: calendarStatusOf(event, now),
     ...(start !== null ? { scheduleStart: start } : {}),
     ...(end !== null ? { scheduleEnd: end } : {}),
+    ...(event.callTime ? { callTime: event.callTime } : {}),
   };
 }
 
-const SAME_FIELDS = ['name', 'day', 'venueId', 'venueName', 'status', 'scheduleStart', 'scheduleEnd'] as const;
+const SAME_FIELDS = ['name', 'day', 'venueId', 'venueName', 'status', 'scheduleStart', 'scheduleEnd', 'callTime'] as const;
 
 /** The entries to write so the calendar matches these events: missing ones, and ones whose details have changed. */
 export function entriesToBackfill(entries: CalendarEntry[], events: Event[], now: number = Date.now()): CalendarEntry[] {
@@ -111,4 +114,11 @@ export function monthWeeks(year: number, month: number): string[][] {
     d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
   }
   return weeks;
+}
+
+/** Coming up at a venue: entries from today on that haven't ended, soonest first. */
+export function upcomingAt(venueId: string, entries: CalendarEntry[], today = todayCalendarDay()): CalendarEntry[] {
+  return entries
+    .filter((e) => e.venueId === venueId && e.day >= today && e.status !== 'ended')
+    .sort((a, b) => a.day.localeCompare(b.day) || (a.scheduleStart ?? 0) - (b.scheduleStart ?? 0));
 }

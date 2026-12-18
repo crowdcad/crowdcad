@@ -3,6 +3,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import VenueDetailsFields, { VenueDescriptionField, cleanVenueDetails, type VenueDetails } from '@/components/venues/venuedetailsfields';
+import type { PlaceResult } from '@/lib/geo/geocode';
+import { SettingsBlock } from '@/components/settings/blocks';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -44,7 +47,7 @@ import MapZoomControls from '@/components/ui/map-zoom-controls';
 import MapPanSurface from '@/components/ui/map-pan-surface';
 import { VenueMapWithPosts } from '@/components/modals/event/venuemapmodal';
 import { geoEquipmentPins } from '@/components/dispatch/geoPins';
-import { WizardShell, StepProgress, ReviewColumns, type WizardStep, type ReviewColumn } from '@/components/wizard';
+import { WizardShell, StepProgress, ReviewColumns, NavButton, type WizardStep, type ReviewColumn } from '@/components/wizard';
 import {
   Button,
   Checkbox,
@@ -58,7 +61,6 @@ import {
   ChevronRight,
   MapPin,
   Plus,
-  Upload,
   Trash2,
   Edit2,
   MapPinned,
@@ -66,6 +68,8 @@ import {
   HousePlus,
 } from '@/components/ui/icons';
 import { SMALL_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
+import { useIsMobile } from '@/hooks/use-mobile';
+import SetupOnComputer from '@/components/layout/setup-on-computer';
 
 
 // Real-world maps (P8, D64): the Map alignment step and the drawn-area map
@@ -89,6 +93,8 @@ interface EquipmentWithLocation extends Equipment {
 }
 
 export default function VenueManagementPageClient() {
+  // Setup needs a big screen: phones get a note instead.
+  const isPhone = useIsMobile();
   const router = useRouter();
   const searchParams = useSearchParams();
   const venueId = searchParams.get('venueId');
@@ -105,6 +111,8 @@ export default function VenueManagementPageClient() {
     vehiclesEnabled: boolean;
     vehicles: Vehicle[];
     defaultHospitals: DefaultHospital[];
+    /** Description, address, contact info and leads, for the venue's overview. */
+    details: VenueDetails;
     /** Fields that packs' venue setup steps keep (VenueSetupStep.fields), by name. */
     packFields: Record<string, unknown>;
   }>({
@@ -114,6 +122,7 @@ export default function VenueManagementPageClient() {
     vehiclesEnabled: false,
     vehicles: [],
     defaultHospitals: [],
+    details: { description: '', address: '', contactInfo: '', leads: [] },
     packFields: {},
   });
 
@@ -260,6 +269,8 @@ export default function VenueManagementPageClient() {
   const hasMapImage = venueData.layers.some((l) => !!l.mapUrl) || !!mapFile;
   const STEP_ORDER: string[] = ['basics', 'map', ...(hasMapImage ? ['align'] : []), 'locations', 'equipment', 'vehicles', ...PACK_STEPS.map((s) => s.id), 'review'];
   const [currentStepId, setCurrentStepId] = useState<string>('basics');
+  // Where the address picked in Venue Configuration is, so the Map steps open there (not saved).
+  const [addressPlace, setAddressPlace] = useState<PlaceResult | null>(null);
 
   // The venue as packs' settings and steps see it: its own fields plus the fields their steps keep.
   const packVenue = useMemo(() => {
@@ -361,6 +372,12 @@ export default function VenueManagementPageClient() {
               vehiclesEnabled: !!venue.vehiclesEnabled,
               vehicles: venue.vehicles || [],
               defaultHospitals: venue.defaultHospitals || [],
+              details: {
+                description: venue.description ?? '',
+                address: venue.address ?? '',
+                contactInfo: venue.contactInfo ?? '',
+                leads: venue.leads ?? [],
+              },
               packFields: Object.fromEntries(
                 PACK_VENUE_FIELDS.filter((f) => (venue as unknown as Record<string, unknown>)[f] !== undefined).map((f) => [f, (venue as unknown as Record<string, unknown>)[f]])
               ),
@@ -988,6 +1005,7 @@ export default function VenueManagementPageClient() {
         vehiclesEnabled: venueData.vehiclesEnabled,
         vehicles: venueData.vehicles.map((v) => stripUndefined(v)),
         defaultHospitals: venueData.defaultHospitals.map((h) => stripUndefined(h)),
+        ...cleanVenueDetails(venueData.details),
         ...venueData.packFields,
         layers: updatedLayers,
         posts: allPosts.map(item => item.post),
@@ -1214,44 +1232,6 @@ export default function VenueManagementPageClient() {
           />
         </div>
       )}
-    </div>
-  );
-
-  // Upload prompt shown full-width whenever the current step would show a
-  // map but none exists yet for this layer.
-  const mapUploadPrompt = (
-    <div className="rounded-sm relative flex flex-col items-center justify-start w-full h-full">
-      <Card className="rounded-sm bg-default/40 w-full h-full px-3 py-2">
-        <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-sm">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex flex-col items-center gap-3 text-surface-light/70 transition hover:text-status-blue"
-          >
-            <Upload className="h-12 w-12" />
-            <div className="text-center">
-              <p className="text-sm font-medium">Upload Venue Map</p>
-              <p className="mt-1 text-xs text-surface-light/50">
-                Optional - Upload a map here, and overlay it over a street map on the next screen
-              </p>
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsGeoJsonImportModalOpen(true)}
-            className="text-xs text-surface-light/60 underline transition hover:text-status-blue"
-          >
-            Or import a GIS map with pre-placed points and areas
-          </button>
-          <button
-            type="button"
-            onClick={() => setCurrentArea({ polygon: [] })}
-            className="text-xs text-surface-light/60 underline transition hover:text-status-blue"
-          >
-            Or draw the area on the real map, with no image
-          </button>
-        </div>
-      </Card>
     </div>
   );
 
@@ -1684,27 +1664,34 @@ export default function VenueManagementPageClient() {
         ? geoReadOnlyPanel
         : readOnlyMapPanel;
 
+  // Half and half: everything short on the left, the description filling the right.
   const basicsStep = (
-    <div className="flex h-full items-center justify-center">
-      <div className="w-full max-w-md">
-        <Input
-          label="Venue Name"
-          placeholder="e.g., Convention Center Hall A"
-          value={venueData.name}
-          onValueChange={handleChange}
-          isRequired
-          labelPlacement="outside"
-          variant="flat"
-          classNames={{
-            label: 'text-surface-light font-medium',
-            inputWrapper: 'rounded-large px-4 hover:bg-surface-deep',
-            input: 'text-surface-light outline-none focus:outline-none data-[focus=true]:outline-none',
-          }}
-        />
-        {/* Extension packs' venue settings (e.g. default hospitals), saved with the venue. */}
-        {withMember('venueCreate').map(({ id, venueCreate: { Settings } }) =>
-          Settings ? <Settings key={id} venue={packVenue} setVenue={setPackVenue} layers={venueData.layers} /> : null
-        )}
+    <div className="h-full overflow-y-auto px-1 py-2">
+      <div className="mx-auto grid min-h-full w-full max-w-6xl gap-x-10 gap-y-6 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-5">
+          <Input
+            label="Venue Name"
+            placeholder="e.g., Convention Center Hall A"
+            value={venueData.name}
+            onValueChange={handleChange}
+            isRequired
+            labelPlacement="outside"
+            variant="flat"
+            classNames={{
+              label: 'text-surface-light font-medium',
+              inputWrapper: 'rounded-large px-4 hover:bg-surface-deep',
+              input: 'text-surface-light outline-none focus:outline-none data-[focus=true]:outline-none',
+            }}
+          />
+          <VenueDetailsFields value={venueData.details} onChange={(details) => setVenueData((prev) => ({ ...prev, details }))} onPlace={setAddressPlace} />
+          {/* Extension packs' venue settings (e.g. default hospitals), saved with the venue. */}
+          {withMember('venueCreate').map(({ id, venueCreate: { Settings } }) =>
+            Settings ? <Settings key={id} venue={packVenue} setVenue={setPackVenue} layers={venueData.layers} /> : null
+          )}
+        </div>
+        <div className="flex min-h-[16rem] min-w-0 flex-col">
+          <VenueDescriptionField value={venueData.details} onChange={(details) => setVenueData((prev) => ({ ...prev, details }))} />
+        </div>
       </div>
     </div>
   );
@@ -1722,28 +1709,41 @@ export default function VenueManagementPageClient() {
         return rest.name === CUSTOM_AREA_LAYER_NAME ? { ...rest, name: `Floor ${i + 1}` } : rest;
       }),
     }));
-  const areaEditor = (
-    <div className="flex h-full min-h-0 flex-col gap-2">
+  // With no image yet the Map step is the real map, opened at the venue's address: click around the venue to
+  // draw its area there, or use one of the other ways to add a map in the column beside it. Same AreaEditor
+  // in both states, so the first click doesn't remount it.
+  const SIDE_ROW = 'flex w-full flex-col items-start gap-0.5 border-b border-surface-liner/60 py-3 text-left transition-colors hover:bg-surface-deep disabled:opacity-50';
+  const noImagePanel = (
+    <div className="grid h-full min-h-0 gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
       <AreaEditor
-        className="min-h-0 flex-1"
-        heightClassName="min-h-[240px] flex-1"
+        className="min-h-0"
+        heightClassName="min-h-[320px] flex-1"
         area={currentArea?.polygon.length ? currentArea : undefined}
         onChange={(area) => setCurrentArea(area ?? { polygon: [] })}
+        startQuery={venueData.details.address || undefined}
+        startAt={addressPlace ?? undefined}
       />
-      <button
-        type="button"
-        onClick={() => setCurrentArea(null)}
-        className="self-start text-xs text-surface-light/60 underline transition hover:text-status-blue"
-      >
-        Use an image instead
-      </button>
+      <SettingsBlock title="Your map">
+        <button type="button" className={SIDE_ROW} onClick={() => fileInputRef.current?.click()} data-testid="venue-map-upload">
+          <span className="text-sm font-semibold uppercase tracking-wider text-accent">Upload a map image</span>
+          <span className="text-sm text-surface-faint">A picture of your venue map. You line it up with the street map on the next step.</span>
+        </button>
+        <button type="button" className={SIDE_ROW} onClick={() => setIsGeoJsonImportModalOpen(true)}>
+          <span className="text-sm font-semibold uppercase tracking-wider text-accent">Import a GIS map</span>
+          <span className="text-sm text-surface-faint">With points and areas already placed.</span>
+        </button>
+        <div className="flex flex-col gap-0.5 border-b border-surface-liner/60 py-3">
+          <span className="text-sm font-semibold uppercase tracking-wider text-surface-light">Or draw it here</span>
+          <span className="text-sm text-surface-faint">Click around the venue on the map. Nothing else to upload.</span>
+        </div>
+      </SettingsBlock>
     </div>
   );
 
   const mapFloorsStep = (
     <div className="flex flex-col h-full">
       {mapStepHeader}
-      <div className="flex-1 min-h-0">{previewUrl ? interactiveMapPanel : currentArea ? areaEditor : mapUploadPrompt}</div>
+      <div className="flex-1 min-h-0">{previewUrl ? interactiveMapPanel : noImagePanel}</div>
     </div>
   );
 
@@ -1972,7 +1972,15 @@ export default function VenueManagementPageClient() {
     {
       id: 'basics',
       label: 'Venue Configuration',
-      fields: [{ label: 'Venue name', value: venueData.name.trim() || '(untitled)' }],
+      fields: [
+        { label: 'Venue name', value: venueData.name.trim() || '(untitled)' },
+        ...(venueData.details.address.trim() ? [{ label: 'Address', value: venueData.details.address.trim() }] : []),
+        {
+          label: 'Leads',
+          value: cleanVenueDetails(venueData.details).leads.map((l) => l.name).join(', ') || 'None',
+        },
+      ],
+      warning: venueData.details.address.trim() ? undefined : "No address: the map and weather can't start at the venue.",
     },
     {
       id: 'map',
@@ -2017,7 +2025,7 @@ export default function VenueManagementPageClient() {
     label,
     component: (
       <div className="h-full overflow-y-auto">
-        <div className="mx-auto w-full max-w-2xl py-2">
+        <div className="w-full py-2 pr-2">
           <Step venue={packVenue} setVenue={setPackVenue} layers={venueData.layers} />
         </div>
       </div>
@@ -2025,7 +2033,7 @@ export default function VenueManagementPageClient() {
     isComplete: hasName,
   }));
   const steps: WizardStep[] = [
-    { id: 'basics', label: 'Venue Configuration', component: basicsStep, isComplete: hasName },
+    { id: 'basics', label: 'Venue Configuration', component: basicsStep, isComplete: hasName, needsAction: !hasName },
     { id: 'map', label: 'Map', component: mapFloorsStep, isComplete: hasName },
     ...(hasMapImage ? [{
       id: 'align',
@@ -2034,6 +2042,8 @@ export default function VenueManagementPageClient() {
         <MapAlignmentStep
           uid={userId}
           layers={layersForMapDisplay}
+          startQuery={venueData.details.address || undefined}
+          startAt={addressPlace ?? undefined}
           onAlignmentChange={(layerId, alignment) =>
             setVenueData((prev) => ({
               ...prev,
@@ -2071,26 +2081,19 @@ export default function VenueManagementPageClient() {
   // Bottom-left slot: Cancel only ever shows on the first step; every other
   // step gets Back in that same corner instead.
   const leftFooterButton = isFirstStep ? (
-    <Button variant="bordered" size="md" onPress={() => router.push('/venues/selection')} className="px-6">
-      Cancel
-    </Button>
+    <NavButton onPress={() => router.push('/venues/selection')}>Cancel</NavButton>
   ) : (
-    <Button variant="flat" size="md" onPress={goBack} className="px-6">
+    <NavButton kind="back" onPress={goBack}>
       Back
-    </Button>
+    </NavButton>
   );
 
   // Bottom-right slot: Continue on every step but the last, where it
   // becomes the save actions instead.
   const rightFooterButtons = !isLastStep ? (
-    <Button
-      size="md"
-      onPress={goNext}
-      isDisabled={currentStepId === 'basics' && !hasName}
-      className="px-6 bg-accent hover:bg-accent/90 text-surface-light"
-    >
+    <NavButton kind="next" onPress={goNext} isDisabled={currentStepId === 'basics' && !hasName}>
       Continue
-    </Button>
+    </NavButton>
   ) : (
     <div className="flex gap-2">
       <Button
@@ -2117,7 +2120,7 @@ export default function VenueManagementPageClient() {
 
   const leftPanelContent = (
     <div className="flex flex-col h-full relative overflow-hidden">
-      <div className={`flex-1 flex flex-col overflow-hidden pt-2 pb-4 pl-6 ${showMapColumn ? 'pr-3' : 'pr-6'}`}>
+      <div className={`flex-1 flex flex-col overflow-hidden pt-2 pb-1 pl-6 ${showMapColumn ? 'pr-3' : 'pr-6'}`}>
         <WizardShell
           steps={steps}
           currentStepId={currentStepId}
@@ -2128,9 +2131,9 @@ export default function VenueManagementPageClient() {
       </div>
 
       {showMapColumn ? (
-        <div className="flex pl-6 pr-3 pt-4 pb-4 flex-shrink-0">{leftFooterButton}</div>
+        <div className="flex pl-6 pr-3 py-2.5 flex-shrink-0">{leftFooterButton}</div>
       ) : (
-        <div className="flex items-center justify-between px-6 pt-4 pb-4 flex-shrink-0">
+        <div className="flex items-center justify-between px-6 py-2.5 flex-shrink-0">
           <div>{leftFooterButton}</div>
           <div>{rightFooterButtons}</div>
         </div>
@@ -2139,11 +2142,13 @@ export default function VenueManagementPageClient() {
   );
 
   const rightPanel = (
-    <div className="flex flex-col h-full relative pl-3 pr-6 pt-4 pb-4 overflow-hidden">
+    <div className="flex flex-col h-full relative pl-3 pr-6 pt-4 pb-2.5 overflow-hidden">
       <div className="flex-1 min-h-0">{rightPanelContent}</div>
-      <div className="flex justify-end pt-4 flex-shrink-0">{rightFooterButtons}</div>
+      <div className="flex justify-end pt-2.5 flex-shrink-0">{rightFooterButtons}</div>
     </div>
   );
+
+  if (isPhone) return <SetupOnComputer kind="venue" />;
 
   return (
     <main className="relative bg-surface-deepest text-surface-light h-[calc(100dvh-3.5rem)] flex flex-col overflow-hidden">
@@ -2155,12 +2160,15 @@ export default function VenueManagementPageClient() {
         className="hidden"
         data-testid="map-file-input"
         onChange={(e) => {
-          setMapFile(e.target.files?.[0] ?? null);
+          const file = e.target.files?.[0] ?? null;
+          // An image takes the place of an area drawn on the real map.
+          if (file && venueData.layers[currentLayer]?.area) setCurrentArea(null);
+          setMapFile(file);
           setPendingLayer(currentLayer);
         }}
       />
 
-      <div className="relative z-10 max-w-[1200px] mx-auto h-full overflow-hidden flex flex-col w-full">
+      <div className="relative z-10 max-w-[1360px] mx-auto h-full overflow-hidden flex flex-col w-full">
         <div className="px-6 pt-4 flex-shrink-0">
           <StepProgress steps={steps} currentStepId={currentStepId} onStepChange={setCurrentStepId} />
         </div>

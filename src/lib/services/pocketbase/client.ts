@@ -1,4 +1,5 @@
 import PocketBase from 'pocketbase';
+import { pocketbaseUrl } from './url';
 
 function createPocketBaseClient(): PocketBase {
   const backend = process.env.NEXT_PUBLIC_BACKEND ?? 'firebase';
@@ -15,7 +16,7 @@ function createPocketBaseClient(): PocketBase {
     );
   }
 
-  const client = new PocketBase(url ?? 'http://127.0.0.1:8090');
+  const client = new PocketBase(pocketbaseUrl(url));
   client.autoCancellation(false);
   return client;
 }

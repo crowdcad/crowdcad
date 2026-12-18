@@ -30,7 +30,7 @@ Given('I have a venue with location {string} and equipment {string} and am on th
   const venueLink = page.getByRole('region', { name: 'Venue list' }).getByText(venueName, { exact: true });
   await expect(venueLink).toBeVisible();
   await venueLink.click();
-  await page.getByRole('button', { name: 'Start New Event' }).click();
+  await page.getByRole('button', { name: 'Start now' }).click();
   await page.waitForURL(/\/events\/.*\/create/, { timeout: NAV_TIMEOUT });
 
   await page.getByPlaceholder('Enter event name').fill(`Adv Event ${uniqueSuffix()}`);

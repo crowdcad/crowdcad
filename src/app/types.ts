@@ -75,6 +75,21 @@ export interface Venue {
   vehicles?: Vehicle[];
   /** Hospitals picked in venue setup (optional), with their location when found on the map. */
   defaultHospitals?: DefaultHospital[];
+  /** Venue setup's details, shown on the venue's overview (everyone who can see the venue, responders too). */
+  description?: string;
+  address?: string;
+  /** Who to reach about the venue in general, e.g. the front office's phone. */
+  contactInfo?: string;
+  /** The venue's leads: supervisors picked from the roster, or typed in. */
+  leads?: VenueLead[];
+}
+
+/** A venue lead, with how to reach them. `rosterId` is set when picked from the roster. */
+export interface VenueLead {
+  name: string;
+  phone?: string;
+  email?: string;
+  rosterId?: string;
 }
 
 /**
@@ -134,6 +149,8 @@ export interface Event {
   postingEnd?: string | number;
   scheduleStart?: string | number;
   scheduleEnd?: string | number;
+  /** When staff should arrive, "HH:MM" on the event's day (optional, event setup). */
+  callTime?: string;
   startTime?: string | number;
   endTime?: string | number;
   start?: string | number;

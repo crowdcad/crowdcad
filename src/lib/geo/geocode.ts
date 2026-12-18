@@ -69,3 +69,8 @@ export async function searchPlaces(query: string, near?: LatLon, fetchImpl: type
   if (!res.ok) throw new Error(`Place search failed (HTTP ${res.status}). Try again, or type coordinates.`);
   return parsePhotonResults(await res.json());
 }
+
+/** Where a map should go to show a place: its extent when it has one, otherwise close in on its point. */
+export function viewOfPlace(r: PlaceResult): { bounds: [number, number, number, number] } | { center: LatLon; zoom: number } {
+  return r.bbox ? { bounds: r.bbox } : { center: { lat: r.lat, lon: r.lon }, zoom: 17 };
+}

@@ -134,6 +134,19 @@ Use the email of the account you created in step 7. After that user signs in, th
 4. Allow inbound connections on ports 3000 and 8090 in the host firewall.
 5. Other devices open `http://192.168.1.20:3000`.
 
+## One server, set up from a settings file
+
+`deploy/server` runs CrowdCAD on a single server (a VPS or a box at the venue) with no manual steps: copy `deploy/server/.env.example` to `deploy/server/.env`, fill it in, then from that folder:
+
+```bash
+docker compose --profile proxy up -d --build
+```
+
+- PocketBase's superuser, the collections and rules, and the first CrowdCAD admin (`CROWDCAD_ADMIN_EMAIL`) are made on start, every time it starts, so updating is just running that command again.
+- PocketBase is served on the app's own site at `/pb`, so the same images work on any domain. The bundled Caddy (`--profile proxy`) gets an HTTPS certificate when `CROWDCAD_SITE` is a domain pointing at the server. A server that already has a reverse proxy leaves the profile off and adds the routes in `deploy/server/Caddyfile`.
+- PocketBase's admin screens aren't served on the site. Reach them on the server's loopback port (`127.0.0.1:8790`, through an SSH tunnel).
+- `/health` and `/version` on the app, and `/pb/api/health`, are for monitoring.
+
 ## Stopping and restarting
 
 ```bash

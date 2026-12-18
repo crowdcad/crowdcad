@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import type { WizardStep } from './types';
 import StepProgress from './StepProgress';
 
@@ -26,6 +27,14 @@ type Props = {
 export default function WizardShell({ steps, currentStepId, onStepChange, className, hideProgress }: Props) {
   const currentStep = steps.find((s) => s.id === currentStepId) ?? steps[0];
   const contentRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
+  // Which way the new step slides in from: forward steps come from the right, going back from the left.
+  const index = Math.max(0, steps.findIndex((s) => s.id === currentStep.id));
+  const lastIndex = useRef(index);
+  const direction = index >= lastIndex.current ? 1 : -1;
+  useEffect(() => {
+    lastIndex.current = index;
+  }, [index]);
 
   // Move focus to the new step's content whenever the step changes (via a
   // progress dot, or a "Continue"/"Back" control the caller renders outside
@@ -44,15 +53,19 @@ export default function WizardShell({ steps, currentStepId, onStepChange, classN
       {!hideProgress && (
         <StepProgress steps={steps} currentStepId={currentStep.id} onStepChange={onStepChange} />
       )}
-      <div
+      <motion.div
+        key={currentStep.id}
         ref={contentRef}
         tabIndex={-1}
         role="group"
         aria-label={currentStep.label}
         className="flex-1 min-h-0 outline-none"
+        initial={reduceMotion ? false : { opacity: 0, x: 16 * direction }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.22, ease: 'easeOut' }}
       >
         {currentStep.component}
-      </div>
+      </motion.div>
     </div>
   );
 }

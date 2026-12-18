@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { clearPageCache } from '@/lib/pageCache';
 import { authService, dbService, isPocketbaseBackend, type ServiceUser } from '@/lib/services';
 import { firstOf } from '@/extensions';
+import { DEFAULT_ROLE } from '@/lib/roles';
 
 // Tracks which uids have already had their `users/{uid}` doc synced with
 // email/displayName this session, so the merge write below only fires once
@@ -75,8 +76,17 @@ function start() {
     // trigger its email-change/verification flow, so skip it there.
     if (u && !isPocketbaseBackend && !hasSyncedUser(u.uid)) {
       markUserSynced(u.uid);
+      // A new account's record starts it as a responder (src/lib/roles.ts); an existing one keeps its role.
       dbService
-        .setDocument('users', u.uid, { email: u.email, displayName: u.displayName }, { merge: true })
+        .getDocument('users', u.uid)
+        .then((snap) =>
+          dbService.setDocument<Record<string, unknown>>(
+            'users',
+            u.uid,
+            snap.exists ? { email: u.email, displayName: u.displayName } : { email: u.email, displayName: u.displayName, role: DEFAULT_ROLE },
+            { merge: true },
+          ),
+        )
         .catch(() => {
           clearUserSynced(u.uid);
         });

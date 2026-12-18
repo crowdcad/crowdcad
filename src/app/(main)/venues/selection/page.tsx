@@ -10,16 +10,20 @@ import type { Venue, Event } from '@/app/types';
 import { eventPath, isEventEnded, isEventScheduled } from '@/lib/eventStatus';
 import { useAuth } from '@/hooks/useauth';
 import { useAdmin } from '@/hooks/useAdmin';
+import { usePermissions } from '@/hooks/usePermissions';
 import LoadingScreen from '@/components/ui/loading-screen';
 import { useCachedState } from '@/lib/pageCache';
 import { newEventCreatePath } from '@/lib/newEvent';
+import { useIsMobile } from '@/hooks/use-mobile';
 import ShareModal from '@/components/modals/sharemodal';
-import { Button, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, Input } from '@heroui/react';
+import { Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, Input } from '@heroui/react';
 import { useConfirmDialog } from '@/components/ui/confirmdialog';
-import { Plus, MoreVertical, Edit, Trash2, Play, Search, ChevronLeft, Share2, Building2 } from '@/components/ui/icons';
+import { MoreVertical, Edit, Trash2, Play, Search, ChevronLeft, Share2, Building2, MapPin } from '@/components/ui/icons';
 import CrowdcadLoader from '@/components/ui/crowdcad-loader';
 import VenuePreviewMap, { venueLayers, type MapPick } from '@/components/venues/venuepreviewmap';
 import { isStandardPost, postName } from '@/lib/standardPosts';
+import { WithPlus } from '@/components/settings/blocks';
+import { toast } from 'react-toastify';
 
 type Access = 'all' | 'mine' | 'shared' | 'org';
 type Tab = 'events' | 'locations' | 'equipment';
@@ -41,7 +45,36 @@ const GROUPS: { key: EventGroup; label: string; color: string }[] = [
 
 // Shared look: sticky section and table headers inside each scroll box.
 const LABEL = 'text-xs font-semibold uppercase tracking-wider text-surface-faint';
-const STICKY_HEAD = `sticky top-0 z-[2] bg-surface-deep ${LABEL}`;
+const STICKY_HEAD = `sticky top-0 z-20 bg-surface-deep ${LABEL}`;
+
+/** A section label in the venue list: sticky, on the page's own colour (no grey box beside the scrollbar). */
+const LIST_LABEL = `sticky top-0 z-20 bg-surface-deepest ${LABEL}`;
+
+const TABLE = 'w-full table-fixed border-separate border-spacing-0 text-left text-sm';
+
+/**
+ * A table whose grey header row stays put above its scrolling rows, so the scrollbar starts under the header
+ * instead of beside it. The header is drawn once above the scroll box; inside it the same row is kept at no
+ * height (it sets the columns, and screen readers still get it). Both reserve the scrollbar's gutter, so
+ * the columns line up.
+ */
+function ScrollTable({ head, children, testId }: { head: React.ReactNode; children: React.ReactNode; testId?: string }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0 overflow-y-hidden bg-surface-deep [scrollbar-gutter:stable]" aria-hidden="true">
+        <table className={TABLE}>
+          <thead>{head}</thead>
+        </table>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        <table className={TABLE} data-testid={testId}>
+          <thead className="[&_th]:!h-0 [&_th]:!border-0 [&_th]:!py-0 [&_th]:!text-[0px] [&_th]:!leading-[0]">{head}</thead>
+          {children}
+        </table>
+      </div>
+    </div>
+  );
+}
 // Text that acts as a button inside a list or table row.
 const ROW_ACTION = 'text-xs font-semibold uppercase tracking-wider text-accent hover:underline underline-offset-2';
 
@@ -49,7 +82,20 @@ const timeOf = (e: Event) => new Date(e.date).getTime() || 0;
 
 export default function VenueSelection() {
   const router = useRouter();
+  // Venue and event setup are for computers: phones open venues and launch events already set up.
+  const isPhone = useIsMobile();
+  // Columns the events table shows at this width, so its full-width rows span exactly those (a wider span
+  // makes empty columns and squeezes the rest into part of the width).
+  const isXl = !useIsMobile(1280);
+  const is2xl = !useIsMobile(1536);
+  const eventColumns = 2 + (isPhone ? 0 : 2) + (isXl ? 1 : 0) + (is2xl ? 1 : 0);
   const { user, ready } = useAuth();
+  const { can, loading: permissionsLoading } = usePermissions();
+  // A role that can't open events gets the venues' overviews instead.
+  const overviewOnly = !!user && !permissionsLoading && !can('viewEvents');
+  useEffect(() => {
+    if (overviewOnly) router.replace('/venues/overview');
+  }, [overviewOnly, router]);
   const uid = user?.uid ?? null;
   // Each list starts from what it held last visit (src/lib/pageCache.ts) while the live queries catch up.
   const cacheKey = (name: string) => uid && `venues:${name}:${uid}`;
@@ -131,8 +177,16 @@ export default function VenueSelection() {
       setRecentEvents(prev => prev.map(e => (e.id === event.id ? { ...e, isOrgEvent: !e.isOrgEvent } : e)));
     } catch (error) {
       console.error('Error updating event:', error);
-      alert('Failed to update event.');
+      toast.error("Couldn't change the org event setting. Please try again.");
     }
+  };
+
+  // Only an event at an org venue can be an org event: members couldn't open the venue's map otherwise.
+  // Turning it off is always allowed.
+  const atOrgVenue = (event: Event) => {
+    const id = event.venue?.id;
+    const venue = id ? venues.find((v) => v.id === id) : undefined;
+    return (venue ?? event.venue)?.isOrgVenue === true;
   };
 
   // Mirrors firestore.rules exactly, so a button is only ever enabled when
@@ -396,7 +450,7 @@ export default function VenueSelection() {
     }
   }, [user, ready, router]);
 
-  if (!ready) {
+  if (!ready || overviewOnly) {
     return <LoadingScreen label="Loading…" />;
   }
 
@@ -419,11 +473,14 @@ export default function VenueSelection() {
           <MoreVertical className="h-4 w-4" />
         </button>
       </DropdownTrigger>
-      <DropdownMenu aria-label="Venue actions" disabledKeys={canManageVenue(venue) ? [] : ['edit', 'share', 'delete']}>
+      <DropdownMenu aria-label="Venue actions" disabledKeys={canManageVenue(venue) ? (isPhone ? ['edit'] : []) : ['edit', 'share', 'delete']}>
+        <DropdownItem key="overview" startContent={<MapPin className="w-4 h-4" />} onPress={() => router.push(`/venues/overview?venueId=${venue.id}`)}>
+          Overview
+        </DropdownItem>
         <DropdownItem
           key="edit"
           startContent={<Edit className="w-4 h-4" />}
-          description={canManageVenue(venue) ? undefined : 'Only the owner or an admin can edit'}
+          description={!canManageVenue(venue) ? 'Only the owner or an admin can edit' : isPhone ? 'On a computer' : undefined}
           onPress={() => router.push(`/venues/management?venueId=${venue.id}`)}
         >
           Edit
@@ -461,7 +518,13 @@ export default function VenueSelection() {
           <MoreVertical className="h-4 w-4" />
         </button>
       </DropdownTrigger>
-      <DropdownMenu aria-label="Event actions" disabledKeys={canManageEvent(event) ? (event.legalHold ? ['delete'] : []) : ['share', 'delete']}>
+      <DropdownMenu
+        aria-label="Event actions"
+        disabledKeys={[
+          ...(canManageEvent(event) ? (event.legalHold ? ['delete'] : []) : ['share', 'delete']),
+          ...(!event.isOrgEvent && !atOrgVenue(event) ? ['org'] : []),
+        ]}
+      >
         <DropdownItem key="resume" startContent={<Play className="w-4 h-4" />} onPress={() => router.push(destination)}>
           {group === 'upcoming' ? 'Launch or edit' : group === 'past' ? 'View Summary' : 'Resume Event'}
         </DropdownItem>
@@ -474,7 +537,12 @@ export default function VenueSelection() {
           Share Event
         </DropdownItem>
         {isAdmin ? (
-          <DropdownItem key="org" startContent={<Building2 className="w-4 h-4" />} onPress={() => handleToggleOrgEvent(event)}>
+          <DropdownItem
+            key="org"
+            startContent={<Building2 className="w-4 h-4" />}
+            description={!event.isOrgEvent && !atOrgVenue(event) ? 'Make its venue an org venue in Settings first' : undefined}
+            onPress={() => handleToggleOrgEvent(event)}
+          >
             {event.isOrgEvent ? 'Remove from org events' : 'Designate as org event'}
           </DropdownItem>
         ) : null}
@@ -532,9 +600,14 @@ export default function VenueSelection() {
     group === 'live' ? 'Dispatch' : group === 'upcoming' ? 'Set up' : group === 'drafts' ? 'Continue' : 'Summary';
 
   // Fixed column widths (table-fixed), so the tables keep their shape whatever is in them.
+  const canStart = canStartEventAt(selectedVenue);
+  // Adding an event here: the venue's owner, in a role that may start events.
+  const mayCreate = canStart && can('createEvents') && !isPhone;
+
   const eventsTable = (
-    <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm" data-testid="venue-events-table">
-      <thead>
+    <ScrollTable
+      testId="venue-events-table"
+      head={
         <tr>
           <th className={`${STICKY_HEAD} h-8 border-b border-surface-liner px-3 md:px-4`}>Event</th>
           <th className={`${STICKY_HEAD} hidden h-8 w-36 border-b border-surface-liner px-3 md:table-cell`}>Date</th>
@@ -545,19 +618,43 @@ export default function VenueSelection() {
             <span className="sr-only">Open and actions</span>
           </th>
         </tr>
-      </thead>
+      }
+    >
       {GROUPS.map(({ key, label, color }) => {
         const list = eventGroups[key];
-        if (!list.length) return null;
+        // Live and Upcoming carry the ways to add an event (start now, schedule), so they show even when empty.
+        const action = !mayCreate || !selectedVenue || q
+          ? null
+          : key === 'live'
+            ? { label: 'Start now', run: () => handleStartNewEvent(selectedVenue.id) }
+            : key === 'upcoming'
+              ? { label: 'Schedule', run: () => router.push(newEventCreatePath(selectedVenue.id, { schedule: true })) }
+              : null;
+        if (!list.length && !action) return null;
         return (
           <tbody key={key} data-testid={`venue-events-${key}`}>
             <tr>
               <th
-                colSpan={6}
+                colSpan={eventColumns}
                 scope="colgroup"
-                className={`sticky top-8 z-[1] border-b border-surface-liner bg-surface-deeper px-3 py-1 text-left text-xs font-semibold uppercase tracking-wider md:px-4 ${color}`}
+                className={`sticky top-0 z-10 border-b border-surface-liner bg-surface-deepest px-3 py-1 text-left text-xs font-semibold uppercase tracking-wider md:px-4 ${color}`}
               >
-                {label} <span className="font-mono font-normal text-surface-faint">{list.length}</span>
+                <div className="flex items-center justify-between gap-3">
+                  <span>
+                    {label} <span className="font-mono font-normal text-surface-faint">{list.length}</span>
+                  </span>
+                  {action && (
+                    <button
+                      type="button"
+                      onClick={action.run}
+                      disabled={isStartingEvent}
+                      className={`${ROW_ACTION} disabled:opacity-60`}
+                      data-testid={`venue-events-${key}-add`}
+                    >
+                      <WithPlus>{action.label}</WithPlus>
+                    </button>
+                  )}
+                </div>
               </th>
             </tr>
             {list.map((event) => {
@@ -599,21 +696,23 @@ export default function VenueSelection() {
           </tbody>
         );
       })}
-    </table>
+    </ScrollTable>
   );
 
   const rowPickClass = (key: string) =>
     `cursor-pointer transition-colors ${pickKey(picked) === key ? 'bg-accent/10' : 'hover:bg-surface-deep/60'}`;
 
   const locationsList = (
-    <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm" data-testid="venue-locations">
-      <thead>
+    <ScrollTable
+      testId="venue-locations"
+      head={
         <tr>
           <th className={`${STICKY_HEAD} h-8 border-b border-surface-liner px-3 md:px-4`}>Location</th>
           <th className={`${STICKY_HEAD} hidden h-8 w-36 border-b border-surface-liner px-3 sm:table-cell`}>Map layer</th>
           <th className={`${STICKY_HEAD} h-8 w-32 border-b border-surface-liner px-3 text-right md:px-4`}>Type</th>
         </tr>
-      </thead>
+      }
+    >
       <tbody className="[&>tr>td]:border-b [&>tr>td]:border-surface-liner/60">
         {shownLocations.map(({ post, layer, layerIdx }, i) => {
           const standard = isStandardPost(post);
@@ -630,17 +729,19 @@ export default function VenueSelection() {
           );
         })}
       </tbody>
-    </table>
+    </ScrollTable>
   );
 
   const equipmentList = (
-    <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm" data-testid="venue-equipment">
-      <thead>
+    <ScrollTable
+      testId="venue-equipment"
+      head={
         <tr>
           <th className={`${STICKY_HEAD} h-8 border-b border-surface-liner px-3 md:px-4`}>Equipment</th>
           <th className={`${STICKY_HEAD} h-8 w-48 border-b border-surface-liner px-3 text-right md:px-4`}>Default location</th>
         </tr>
-      </thead>
+      }
+    >
       <tbody className="[&>tr>td]:border-b [&>tr>td]:border-surface-liner/60">
         {shownEquipment.map((item) => {
           const pick: MapPick = { kind: 'equipment', name: item.name };
@@ -652,7 +753,7 @@ export default function VenueSelection() {
           );
         })}
       </tbody>
-    </table>
+    </ScrollTable>
   );
 
   const emptyNote = (text: string) => <p className="px-4 py-6 text-sm text-surface-faint">{text}</p>;
@@ -665,7 +766,6 @@ export default function VenueSelection() {
       ]
     : [];
 
-  const canStart = canStartEventAt(selectedVenue);
 
   return (
     // A fixed-height page: each pane scrolls on its own under its sticky headers, at every width.
@@ -673,16 +773,13 @@ export default function VenueSelection() {
       <div className="mx-auto flex w-full max-w-[1600px] min-h-0 flex-1 flex-col">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-3xl font-bold">Venues</h1>
-          <Button radius="lg" className="bg-accent text-surface-light" startContent={<Plus className="h-4 w-4" />} onPress={() => router.push('/venues/management')}>
-            New Venue
-          </Button>
         </div>
 
-        <div className="flex min-h-0 flex-1 gap-4">
+        <div className="flex min-h-0 flex-1 border border-surface-liner">
           {/* Venues: the whole page on a narrow screen until one is picked. */}
           <section
             aria-label="Venue list"
-            className={`${selectedVenueId ? 'hidden lg:flex' : 'flex'} w-full flex-col border border-surface-liner bg-surface-deep/50 lg:w-72 lg:shrink-0 xl:w-80`}
+            className={`${selectedVenueId ? 'hidden lg:flex' : 'flex'} w-full flex-col lg:w-72 lg:shrink-0 lg:border-r lg:border-surface-liner xl:w-80`}
           >
             <div className="flex flex-col gap-2 border-b border-surface-liner p-3">
               <Input
@@ -715,71 +812,68 @@ export default function VenueSelection() {
                   <span className="flex flex-col items-center gap-2 text-sm text-surface-faint"><CrowdcadLoader className="h-8 w-8 text-accent" />Loading venues…</span>
                 </div>
               )}
-              {!loading && filteredVenues.length === 0 && emptyNote(venues.length ? 'No venues match.' : 'No venues yet. Make one with New Venue.')}
+              {!loading && filteredVenues.length === 0 && emptyNote(venues.length ? 'No venues match.' : isPhone ? 'No venues yet. Make one on a computer.' : 'No venues yet. Make one with New venue below.')}
               {liveVenues.length > 0 && (
                 <div>
-                  <div className={`${STICKY_HEAD} border-b border-surface-liner px-3 py-1.5`}>Live now</div>
+                  <div className={`${LIST_LABEL} border-b border-surface-liner px-3 py-1.5`}>Live now</div>
                   {liveVenues.map(venueRow)}
                 </div>
               )}
               {otherVenues.length > 0 && (
                 <div>
-                  {liveVenues.length > 0 && <div className={`${STICKY_HEAD} border-b border-surface-liner px-3 py-1.5`}>All venues</div>}
+                  {liveVenues.length > 0 && <div className={`${LIST_LABEL} border-b border-surface-liner px-3 py-1.5`}>All venues</div>}
                   {otherVenues.map(venueRow)}
                 </div>
               )}
+              {/* The list's last row; it stays pinned to the bottom when the list is longer than the pane. */}
+              {!isPhone && <button
+                type="button"
+                onClick={() => router.push('/venues/management')}
+                className="sticky bottom-0 z-[2] flex w-full items-center gap-2 border-y border-surface-liner bg-surface-deepest px-3 py-2.5 text-left text-sm font-semibold uppercase tracking-wider text-surface-faint transition-colors hover:bg-surface-deep hover:text-accent"
+                data-testid="venue-add-row"
+              >
+                <WithPlus>New venue</WithPlus>
+              </button>}
             </div>
           </section>
 
           {/* The picked venue, or what is live and coming up across every venue the viewer can see. */}
           <section
             aria-label={selectedVenue ? selectedVenue.name : 'Venue details'}
-            className={`${selectedVenueId ? 'flex' : 'hidden lg:flex'} min-w-0 flex-1 flex-col border border-surface-liner bg-surface-deep/50`}
+            className={`${selectedVenueId ? 'flex' : 'hidden lg:flex'} min-w-0 flex-1 flex-col`}
           >
             {!selectedVenue ? (
               <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-surface-faint" data-testid="venue-detail-empty">
                 {loading
                   ? 'Loading venues…'
                   : venues.length === 0
-                    ? 'No venues yet. Make one with New Venue, then start its first event here.'
+                    ? 'No venues yet. Make one with New venue, then start its first event here.'
                     : filteredVenues.length === 0
                       ? 'No venues match.'
                       : 'Pick a venue to see its events, locations and equipment.'}
               </div>
             ) : (
               <>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-surface-liner px-3 py-3 md:px-4">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedVenueId(null)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-surface-faint hover:text-surface-light lg:hidden"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                    Back to Venues
-                  </button>
-                  <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
-                    <div className="flex items-baseline gap-2">
-                      <h2 className="truncate text-2xl font-bold">{selectedVenue.name}</h2>
-                      {selectedVenue.isOrgVenue && <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-accent">Org</span>}
+                <div className="border-b border-surface-liner px-3 py-3 md:px-4">
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedVenueId(null)}
+                        className="mb-1 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-surface-faint hover:text-surface-light lg:hidden"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                        Back
+                      </button>
+                      <div className="flex items-baseline gap-2">
+                        <h2 className="truncate text-2xl font-bold">{selectedVenue.name}</h2>
+                        {selectedVenue.isOrgVenue && <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-accent">Org</span>}
+                      </div>
                     </div>
+                    <div className="-mr-1 shrink-0">{venueMenu(selectedVenue, 'More venue actions')}</div>
                   </div>
-                  <div className="ml-auto flex items-center gap-1">
-                    <Button
-                      radius="lg"
-                      size="sm"
-                      startContent={<Play className="h-4 w-4" />}
-                      className="bg-accent text-surface-light"
-                      onPress={() => handleStartNewEvent(selectedVenue.id)}
-                      isLoading={isStartingEvent}
-                      isDisabled={isStartingEvent || !canStart}
-                      title={canStart ? undefined : "Only this venue's owner can start a new event here."}
-                    >
-                      Start New Event
-                    </Button>
-                    {venueMenu(selectedVenue, 'More venue actions')}
-                  </div>
-                  {!isStartingEvent && !canStart && (
-                    <p className="basis-full text-right text-xs text-surface-faint">Only this venue&apos;s owner can start a new event here.</p>
+                  {!canStart && can('createEvents') && (
+                    <p className="mt-1 text-right text-xs text-surface-faint">Only this venue&apos;s owner can start a new event here.</p>
                   )}
                 </div>
 
@@ -819,15 +913,15 @@ export default function VenueSelection() {
                 </div>
 
                 {tab === 'events' ? (
-                  <div className="min-h-0 flex-1 overflow-y-auto" role="tabpanel">
-                    {selectedVenueEvents.length === 0
-                      ? emptyNote(q ? 'No events match.' : 'No events yet. Start the first one here with Start New Event.')
+                  <div className="flex min-h-0 flex-1 flex-col" role="tabpanel">
+                    {selectedVenueEvents.length === 0 && (q || !mayCreate)
+                      ? emptyNote(q ? 'No events match.' : isPhone ? 'No events yet. Set events up on a computer.' : 'No events yet.')
                       : eventsTable}
                   </div>
                 ) : (
                   // Locations and equipment: the list, with the venue's map beside it (above it on a narrow screen).
                   <div className="flex min-h-0 flex-1 flex-col xl:flex-row" role="tabpanel">
-                    <div ref={listRef} className="order-2 min-h-0 flex-1 overflow-y-auto xl:order-1 xl:w-[26rem] xl:flex-none xl:border-r xl:border-surface-liner">
+                    <div ref={listRef} className="order-2 flex min-h-0 flex-1 flex-col xl:order-1 xl:w-[26rem] xl:flex-none xl:border-r xl:border-surface-liner">
                       {tab === 'locations' &&
                         (venueLocations.length === 0
                           ? emptyNote('No locations yet. Add them with Edit.')

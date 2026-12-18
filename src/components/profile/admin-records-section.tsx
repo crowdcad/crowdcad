@@ -6,7 +6,8 @@
  * and every deletion is recorded in the audit log.
  */
 import { useEffect, useState } from 'react';
-import { Button, Card, CardBody, Input, Switch } from '@heroui/react';
+import { Input, Switch } from '@heroui/react';
+import { SettingRow, SettingsBlock, TextAction } from '@/components/settings/blocks';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import { useConfirmDialog } from '@/components/ui/confirmdialog';
 import { DEFAULT_RECORD_SETTINGS, RETENTION_LIMITS, type RecordSettings } from '@/lib/records/retention';
@@ -82,23 +83,21 @@ export default function AdminRecordsSection() {
     });
 
   return (
-    <Card isBlurred className="w-full border border-default-200 bg-surface-deep/40" data-testid="admin-records-section">
-      <CardBody className="space-y-6 p-6">
+    <SettingsBlock
+      title="Retention"
+      description="How long ended events are kept is your organization's decision. Events on legal hold are never deleted. Changes and deletions are recorded in the audit log."
+      testId="admin-records-section"
+      action={
+        <TextAction onClick={() => void save()} disabled={saving || !dirty || (on && !daysValid)} data-testid="retention-save">
+          {saving ? 'Saving…' : 'Save changes'}
+        </TextAction>
+      }
+    >
+        {message && !dirty && <p className="mt-2 text-sm text-surface-faint">{message}</p>}
         <div>
-          <h3 className="text-xl font-semibold">Records</h3>
-          <p className="mt-1 text-sm text-surface-light/70">
-            How long ended events are kept is your organization&apos;s decision. Events on legal hold are never deleted. Changes and deletions are recorded in the audit log.
-          </p>
-        </div>
-
-        <div className="space-y-3">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="font-medium">Delete ended events</p>
-              <p className="text-sm text-surface-light/70">After the set number of days, an ended event and everything kept for it are deleted.</p>
-            </div>
+          <SettingRow label="Delete ended events" hint="After the set number of days, an ended event and everything kept for it are deleted.">
             <Switch isSelected={on} onValueChange={setOn} aria-label="Delete ended events" classNames={SWITCH} />
-          </div>
+          </SettingRow>
           {on && (
             <Input
               type="number"
@@ -110,32 +109,21 @@ export default function AdminRecordsSection() {
               isInvalid={!daysValid}
               errorMessage={`Between ${RETENTION_LIMITS.min} and ${RETENTION_LIMITS.max} days.`}
               classNames={FIELD_CLASSNAMES}
-              className="max-w-xs"
+              className="max-w-xs py-3"
               data-testid="retention-days"
             />
           )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <Button onPress={save} isLoading={saving} isDisabled={!dirty || (on && !daysValid)} className="bg-accent text-accent-foreground" data-testid="retention-save">
-            Save changes
-          </Button>
-          {message && !dirty && <span className="text-sm text-surface-light/70">{message}</span>}
-        </div>
-
         {settings.deleteEndedAfterDays > 0 && (
-          <div className="space-y-3 border-t border-default-200 pt-6">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="font-medium">Due now</p>
-                <p className="text-sm text-surface-light/70">Your deployment&apos;s schedule deletes these. You can also delete them now.</p>
-              </div>
-              <Button variant="bordered" onPress={check} isLoading={checking} data-testid="retention-check">
-                Check
-              </Button>
-            </div>
+          <div>
+            <SettingRow label="Due now" hint="Your deployment's schedule deletes these. You can also delete them now.">
+              <TextAction onClick={() => void check()} disabled={checking} data-testid="retention-check">
+                {checking ? 'Checking…' : 'Check'}
+              </TextAction>
+            </SettingRow>
             {report && (
-              <div className="space-y-2 text-sm" data-testid="retention-report">
+              <div className="space-y-2 py-3 text-sm" data-testid="retention-report">
                 {report.due.length === 0 ? (
                   <p className="text-surface-light/70">No events are due.</p>
                 ) : (
@@ -153,9 +141,9 @@ export default function AdminRecordsSection() {
                   </p>
                 )}
                 {report.due.length > 0 && (
-                  <Button onPress={purge} className="bg-status-red text-white" data-testid="retention-purge">
+                  <TextAction danger onClick={purge} data-testid="retention-purge">
                     Delete {report.due.length} event{report.due.length === 1 ? '' : 's'} now
-                  </Button>
+                  </TextAction>
                 )}
               </div>
             )}
@@ -163,12 +151,11 @@ export default function AdminRecordsSection() {
         )}
 
         {error && (
-          <p className="text-sm text-status-red" role="alert">
+          <p className="py-2 text-sm text-status-red" role="alert">
             {error}
           </p>
         )}
-      </CardBody>
       {dialog}
-    </Card>
+    </SettingsBlock>
   );
 }

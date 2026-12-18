@@ -12,11 +12,20 @@ const member = token('member1', 'member@x.org');
 const stranger = token('stranger1', 'stranger@x.org');
 const admin = token('admin1', 'admin@x.org');
 const demo = token('demo1', 'demo@x.org');
+// Member roles (src/lib/roles.ts). A user record with no role is an account from before roles (a
+// dispatcher); no record at all counts as a responder.
+const responder = token('responder1', 'responder@x.org');
+const supervisor = token('supervisor1', 'supervisor@x.org');
+const norecord = token('norecord1', 'norecord@x.org');
 
 await wipe('settings/securitysetting');
 await seed('users/owner1', { email: 'owner@x.org' });
 await seed('users/admin1', { isAdmin: true });
 await seed('users/stranger1', { email: 'stranger@x.org' });
+await seed('users/shared1', { email: 'shared@x.org' });
+await seed('users/member1', { email: 'member@x.org' });
+await seed('users/responder1', { email: 'responder@x.org', role: 'responder' });
+await seed('users/supervisor1', { email: 'supervisor@x.org', role: 'supervisor' });
 if (DEMO) await seed('users/demo1', { isDemo: true, demoExpiresAt: new Date(Date.now() - 86_400_000) });
 await seed('organizations/org1', { members: ['owner1', 'member1'] });
 await seed('venues/v1', { userId: 'owner1', name: 'Stadium', sharedWith: ['shared@x.org'] });
@@ -97,17 +106,48 @@ section('roster');
 expect('admin reads', await call(admin, 'GET', 'roster/r1'), true);
 expect('admin adds a person', await call(admin, 'POST', 'roster', fields({ name: 'Sam Lee' })), true);
 expect('admin edits', await update(admin, 'roster/r1', { eventsStaffed: 3 }), true);
-for (const [who, auth] of [['owner', owner], ['org member', member], ['stranger', stranger], ['signed out', null]]) {
+expect('a dispatcher reads (See the whole roster is on)', await call(owner, 'GET', 'roster/r1'), true);
+expect("a dispatcher can't write", await update(owner, 'roster/r1', { name: 'x' }), false);
+for (const [who, auth] of [['responder', responder], ['account with no record', norecord], ['signed out', null]]) {
   expect(`${who} can't read`, await call(auth, 'GET', 'roster/r1'), false);
   expect(`${who} can't write`, await update(auth, 'roster/r1', { name: 'x' }), false);
 }
 expect('a person reads their own entry', await call(owner, 'GET', 'roster/rown'), true);
 expect('a person finds their own entry by email', await query(owner, 'roster', 'email', 'owner@x.org'), true);
-expect("a person can't list someone else's", await query(owner, 'roster', 'email', 'stranger@x.org'), false);
+expect("a responder can't list someone else's", await query(responder, 'roster', 'email', 'stranger@x.org'), false);
 expect("a person can't edit their own entry", await update(owner, 'roster/rown', { name: 'x' }), false);
 expect("a person can't read the notes", await call(owner, 'GET', 'rosterNotes/rown'), false);
 expect('admin reads the notes', await call(admin, 'GET', 'rosterNotes/rown'), true);
 expect('admin writes the notes', await update(admin, 'rosterNotes/rown', { notes: 'x' }), true);
+
+section('roles');
+await seed('events/eresp', { ...eventDoc, sharedWith: ['responder@x.org', 'norecord@x.org'] });
+await seed('events/eorg', { userId: 'owner1', name: 'Org', isOrgEvent: true, ended: false });
+expect("a responder can't read an event shared with them", await call(responder, 'GET', 'events/eresp'), false);
+expect("an account with no record can't either", await call(norecord, 'GET', 'events/eresp'), false);
+expect("a responder can't read an org event", await call(responder, 'GET', 'events/eorg'), false);
+expect("a responder can't start an event", await call(responder, 'POST', 'events', fields({ userId: 'responder1', name: 'R' })), false);
+expect('a supervisor starts an event', await call(supervisor, 'POST', 'events', fields({ userId: 'supervisor1', name: 'S' })), true);
+expect('a supervisor reads an org event', await call(supervisor, 'GET', 'events/eorg'), true);
+expect("a responder can't make itself a dispatcher", await update(responder, 'users/responder1', { role: 'dispatcher' }), false);
+expect("a dispatcher can't change its own role", await update(owner, 'users/owner1', { role: 'supervisor' }), false);
+expect('a new account makes its record as a responder', await call(norecord, 'PATCH', 'users/norecord1', fields({ email: 'norecord@x.org', role: 'responder' })), true);
+await wipe('users/norecord1');
+expect("a new account can't make its record without a role", await call(norecord, 'PATCH', 'users/norecord1', fields({ email: 'norecord@x.org' })), false);
+expect("a new account can't make itself a dispatcher", await call(norecord, 'PATCH', 'users/norecord1', fields({ email: 'norecord@x.org', role: 'dispatcher' })), false);
+expect('an admin sets a role', await update(admin, 'users/responder1', { role: 'supervisor' }), true);
+await seed('users/responder1', { email: 'responder@x.org', role: 'responder' });
+const perms = (value) => call(admin, 'PATCH', 'settings/rolepermissions', fields({ key: 'rolePermissions', value }));
+const all = (on) => ({ viewEvents: on, createEvents: on, viewPastEvents: on, exportEventLogs: on, viewRoster: on });
+expect("a non-admin can't change role permissions", await call(owner, 'PATCH', 'settings/rolepermissions', fields({ key: 'rolePermissions', value: {} })), false);
+expect('an admin turns off Start new events for dispatchers', await perms({ supervisor: all(true), dispatcher: { ...all(true), createEvents: false }, responder: all(false) }), true);
+expect("then a dispatcher can't start one", await call(stranger, 'POST', 'events', fields({ userId: 'stranger1', name: 'D' })), false);
+expect('a supervisor still can', await call(supervisor, 'POST', 'events', fields({ userId: 'supervisor1', name: 'S2' })), true);
+await perms({ supervisor: all(true), dispatcher: all(true), responder: { ...all(false), viewEvents: true, viewRoster: true } });
+expect('with View events on, a responder reads an event shared with them', await call(responder, 'GET', 'events/eresp'), true);
+expect('with See the whole roster on, a responder reads it', await call(responder, 'GET', 'roster/r1'), true);
+await wipe('settings/rolepermissions');
+expect('with no record, the defaults apply again', await call(responder, 'GET', 'events/eresp'), false);
 
 section('calendar');
 for (const [who, auth] of [['owner', owner], ['stranger', stranger], ['admin', admin]])

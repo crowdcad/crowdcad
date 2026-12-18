@@ -1,4 +1,4 @@
-FROM alpine:latest
+FROM alpine:3.22
 ARG PB_VERSION=0.37.1
 # Set automatically by BuildKit (the default builder in Docker Desktop) to the
 # host's CPU architecture: "amd64" on Intel/AMD machines, "arm64" on Apple
@@ -7,11 +7,19 @@ ARG TARGETARCH=amd64
 
 RUN apk add --no-cache \
     unzip \
-    ca-certificates
+    ca-certificates \
+    su-exec
 
 # download and unzip the PocketBase build that matches the host architecture
 ADD https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/pocketbase_${PB_VERSION}_linux_${TARGETARCH}.zip /tmp/pb.zip
-RUN unzip /tmp/pb.zip -d /pb/
+RUN unzip /tmp/pb.zip -d /pb/ && rm /tmp/pb.zip
+
+# PocketBase runs as its own user. The entrypoint starts as root only to hand
+# it the data folder (older setups created it as root), then drops to it.
+RUN addgroup -S -g 1001 pocketbase \
+    && adduser -S -u 1001 -G pocketbase pocketbase \
+    && mkdir -p /pb/pb_data /pb/pb_migrations /pb/pb_hooks \
+    && chown -R pocketbase:pocketbase /pb/pb_data /pb/pb_migrations /pb/pb_hooks
 
 # uncomment to copy the local pb_migrations dir into the image
 # COPY ./pb_migrations /pb/pb_migrations
@@ -19,7 +27,14 @@ RUN unzip /tmp/pb.zip -d /pb/
 # uncomment to copy the local pb_hooks dir into the image
 # COPY ./pb_hooks /pb/pb_hooks
 
+COPY --chmod=755 scripts/pocketbase-entrypoint.sh /usr/local/bin/pocketbase-entrypoint.sh
+
 EXPOSE 8090
 
-# start PocketBase
-CMD ["/pb/pocketbase", "serve", "--http=0.0.0.0:8090", "--dir=/pb/pb_data"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=5 \
+    CMD wget -qO /dev/null http://127.0.0.1:8090/api/health || exit 1
+
+# start PocketBase (with PB_ADMIN_EMAIL and PB_ADMIN_PASSWORD set, the
+# entrypoint first creates or updates that superuser)
+ENTRYPOINT ["/usr/local/bin/pocketbase-entrypoint.sh"]
+CMD ["serve", "--http=0.0.0.0:8090", "--dir=/pb/pb_data"]

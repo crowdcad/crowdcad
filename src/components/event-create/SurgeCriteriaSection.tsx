@@ -109,8 +109,8 @@ export default function SurgeCriteriaSection({ eventData, setEventData, inputCla
 
       <div>
         <FieldLabel
-          text="Patients Pending Transport"
-          tooltip="Number of patients marked Pending transport (combining Calls and Clinic) at which a surge alert fires."
+          text="Pending Calls"
+          tooltip="How many calls and clinic patients waiting on a transport set off a surge alert."
           className={inputClassNames.label}
         />
         <Input

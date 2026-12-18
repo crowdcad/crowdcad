@@ -204,7 +204,7 @@ export function TeamStatusSelect({
     }
   }, [staff.location]);
 
-  const pillClass = `${statusTone.fillClass} text-surface-light border ${statusTone.borderClass} rounded-full transition-colors`;
+  const pillClass = `${statusTone.fillClass} border ${statusTone.borderClass} rounded-full transition-colors`;
 
   if (picking) {
     return (
@@ -272,7 +272,7 @@ export function TeamStatusSelect({
         const key = items[0]?.key as string | undefined;
         return key ? <TeamStatusText status={key} iconType={teamEquipmentIconType} /> : null;
       }}
-      classNames={{ base: 'min-w-0', trigger: pillClass }}
+      classNames={{ base: 'min-w-0', trigger: pillClass, value: statusTone.onClass, selectorIcon: statusTone.onClass }}
     >
       {statusOptions.map((s) => (
         <SelectItem key={s} data-testid={`unit-status-option-${s}`}>

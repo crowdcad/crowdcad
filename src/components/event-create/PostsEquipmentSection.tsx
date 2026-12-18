@@ -1,13 +1,14 @@
 import type { useMapFocus } from '@/hooks/useMapFocus';
 import React from 'react';
-import { Button, Checkbox, Chip, Input, ScrollShadow, Select, SelectItem, Tooltip } from '@heroui/react';
-import { CircleHelp, Plus, Trash2 } from '@/components/ui/icons';
+import { Button, Checkbox, Input, ScrollShadow, Select, SelectItem, Tooltip } from '@heroui/react';
+import { Check, Plus, Trash2 } from '@/components/ui/icons';
 import type { Event, Post, Venue, EventEquipment } from '@/app/types';
 import { randomId } from '@/lib/utils';
 import { equipmentHolderUnit, setupEquipmentHolder } from '@/lib/equipmentCustody';
 import EquipmentTeamSelect from './EquipmentTeamSelect';
 import TutorialTip from '@/components/ui/TutorialTip';
-import { isStandardPost, isStandardSelection } from '@/lib/standardPosts';
+import { isStandardPost } from '@/lib/standardPosts';
+import { SettingsBlock, Segmented, TextAction } from '@/components/settings/blocks';
 import { SMALL_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 
 type FlattenedPost = {
@@ -37,24 +38,10 @@ type Props = {
   rowFocus?: ReturnType<typeof useMapFocus>;
 };
 
-/** Standard posts (the venue's default set) or a hand-picked set, when the venue has standard posts. */
-function PostSetChoice({ allPosts, selected, onStandard, onChoose }: { allPosts: Post[]; selected: Post[]; onStandard: (posts: Post[]) => void; onChoose: () => void }) {
-  const standard = allPosts.filter(isStandardPost);
-  if (standard.length === 0) return null;
-  const usingStandard = isStandardSelection(selected, standard);
-  const option = (on: boolean) => `h-9 flex-1 border px-3 text-sm font-semibold ${on ? 'border-accent bg-accent/20 text-surface-light' : 'border-surface-liner text-surface-faint hover:text-surface-light'}`;
-  return (
-    <div className="flex gap-0" role="radiogroup" aria-label="Which posts" data-testid="event-post-set">
-      <button type="button" role="radio" aria-checked={usingStandard} className={option(usingStandard)} onClick={() => onStandard(standard)} data-testid="event-post-set-standard">
-        Standard posts ({standard.length})
-      </button>
-      <button type="button" role="radio" aria-checked={!usingStandard} className={`${option(!usingStandard)} -ml-px`} onClick={onChoose} data-testid="event-post-set-choose">
-        Choose posts
-      </button>
-    </div>
-  );
-}
-
+/**
+ * The posts step's list: every location as a checkbox row (standard posts marked), with All / Standard only /
+ * None on the heading line and On / Off for posts as a whole. Shift-click ticks a run of rows.
+ */
 export function PostsSelectionSection({
   hasVenue,
   postsEnabled,
@@ -66,145 +53,102 @@ export function PostsSelectionSection({
   setEventData,
   lastSelectedPostIndex,
   setLastSelectedPostIndex,
-  selectClassNames,
   postsHint,
   rowFocus,
 }: Props) {
   if (!hasVenue) return null;
 
+  const standard = allPosts.filter(isStandardPost);
+  const selected = new Set((eventData.eventPosts || []).map((p) => getPostName(p)));
+  const setSelected = (names: Set<string>) =>
+    setEventData((prev) => ({
+      ...prev,
+      // Kept in the venue's own order.
+      eventPosts: allPosts.filter((p) => names.has(getPostName(p))),
+    }));
+
+  const toggle = (idx: number, shift: boolean) => {
+    const next = new Set(selected);
+    const name = getPostName(flattenedPosts[idx].post);
+    if (shift && lastSelectedPostIndex !== null) {
+      const [from, to] = [Math.min(lastSelectedPostIndex, idx), Math.max(lastSelectedPostIndex, idx)];
+      flattenedPosts.slice(from, to + 1).forEach((fp) => next.add(getPostName(fp.post)));
+    } else if (next.has(name)) next.delete(name);
+    else next.add(name);
+    setSelected(next);
+    setLastSelectedPostIndex(idx);
+  };
+
   return (
-    <>
-      <div className="flex-shrink-0 pb-3 pt-0.5 flex items-center justify-between">
-        <h3 className="text-surface-light font-semibold text-xl inline-flex items-center gap-1.5">
-          Posts
-          <Tooltip content="Which locations get auto-generated posting assignments on the repost schedule below. Teams can still be manually assigned to any location regardless of this selection." placement="top">
-            <CircleHelp className="w-3.5 h-3.5 text-surface-faint" />
-          </Tooltip>
-        </h3>
-        <Checkbox
-          isSelected={postsEnabled}
-          onValueChange={setPostsEnabled}
-          size="sm"
-          classNames={{ wrapper: 'after:bg-accent' }}
-        >
-          <span className="text-sm text-surface-light">Enable Posts</span>
-        </Checkbox>
-      </div>
-
-      <div className="space-y-3">
-        <div className={`space-y-3 ${!postsEnabled ? 'opacity-40 pointer-events-none' : ''}`}>
-          <PostSetChoice
-            allPosts={allPosts}
-            selected={eventData.eventPosts || []}
-            onStandard={(posts) => setEventData((prev) => ({ ...prev, eventPosts: posts }))}
-            // Choosing starts from the standard set, which the picker below then changes.
-            onChoose={() => setEventData((prev) => ({ ...prev, eventPosts: (prev.eventPosts || []).length ? prev.eventPosts : allPosts.filter(isStandardPost) }))}
+    <div className="flex min-h-0 flex-col">
+      <SettingsBlock
+        title="Posts"
+        action={
+          <Segmented
+            label="Enable Posts"
+            value={postsEnabled ? 'on' : 'off'}
+            options={[
+              { value: 'off', label: 'Off' },
+              { value: 'on', label: 'On' },
+            ]}
+            onChange={(v) => setPostsEnabled(v === 'on')}
           />
-          <div className="relative flex items-end gap-2">
-            <div className="flex-1 min-w-0">
-              <Select
-                label="Select Posts"
-                labelPlacement="outside"
-                variant="flat"
-                color="default"
-                placeholder="Choose posts for this event"
-                selectionMode="multiple"
-                selectedKeys={new Set((eventData.eventPosts || []).map((post) => getPostName(post)))}
-                isDisabled={!postsEnabled}
-                classNames={selectClassNames}
-                size="lg"
-                disabledKeys={[]}
-              >
-                {flattenedPosts.map(({ post, layerName }, idx) => {
-              const postName = getPostName(post);
-              return (
-                <SelectItem
-                  key={postName}
-                  textValue={postName}
-                  onClick={(e: React.MouseEvent) => {
-                    const me = e as React.MouseEvent;
-                    me.preventDefault();
-                    me.stopPropagation();
-
-                    if (me.shiftKey && lastSelectedPostIndex !== null) {
-                      const start = Math.min(lastSelectedPostIndex, idx);
-                      const end = Math.max(lastSelectedPostIndex, idx);
-                      const namesInRange = flattenedPosts.slice(start, end + 1).map((fp) => getPostName(fp.post));
-                      const uniqueNames = Array.from(new Set([...(eventData.eventPosts || []).map((p) => getPostName(p)), ...namesInRange]));
-                      const newPosts = uniqueNames
-                        .map((name) => allPosts.find((p) => getPostName(p) === name))
-                        .filter((postValue): postValue is Post => Boolean(postValue));
-                      setEventData((prev) => ({ ...prev, eventPosts: newPosts }));
-                      setLastSelectedPostIndex(idx);
-                      return;
-                    }
-
-                    const selectedSet = new Set((eventData.eventPosts || []).map((p) => getPostName(p)));
-
-                    if (me.ctrlKey || me.metaKey) {
-                      if (selectedSet.has(postName)) selectedSet.delete(postName);
-                      else selectedSet.add(postName);
-                      const newPosts = Array.from(selectedSet)
-                        .map((name) => allPosts.find((p) => getPostName(p) === name))
-                        .filter((postValue): postValue is Post => Boolean(postValue));
-                      setEventData((prev) => ({ ...prev, eventPosts: newPosts }));
-                      setLastSelectedPostIndex(idx);
-                      return;
-                    }
-
-                    if (selectedSet.has(postName)) selectedSet.delete(postName);
-                    else selectedSet.add(postName);
-                    const newPosts = Array.from(selectedSet)
-                      .map((name) => allPosts.find((p) => getPostName(p) === name))
-                      .filter((postValue): postValue is Post => Boolean(postValue));
-                    setEventData((prev) => ({ ...prev, eventPosts: newPosts }));
-                    setLastSelectedPostIndex(idx);
-                  }}
-                >
-                  {layerName ? `${postName} (${layerName})` : postName}
-                </SelectItem>
-              );
-            })}
-              </Select>
-            </div>
-            <Button
-              size="lg"
-              variant="flat"
-              isDisabled={!postsEnabled || allPosts.length === 0}
-              onPress={() => setEventData((prev) => ({ ...prev, eventPosts: allPosts }))}
-              className="flex-shrink-0"
-            >
-              Enable All
-            </Button>
-            {postsHint && postsEnabled && allPosts.length > 0 && <TutorialTip className="top-full mt-2 left-0">{postsHint}</TutorialTip>}
-          </div>
-
-          {(eventData.eventPosts || []).length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {(eventData.eventPosts || []).map((post, idx) => {
-                const postName = getPostName(post);
-                return (
-                  <Chip
-                    key={idx}
-                    {...rowFocus?.rowProps(postName)}
-                    onClose={() => {
-                      setEventData((prev) => ({
-                        ...prev,
-                        eventPosts: (prev.eventPosts || []).filter((_, i) => i !== idx),
-                      }));
-                    }}
-                    variant="flat"
-                    className={`cursor-pointer bg-accent/20 text-accent ${rowFocus?.isPicked(postName) ? 'ring-1 ring-accent' : ''}`}
-                  >
-                    {postName}
-                  </Chip>
-                );
-              })}
-            </div>
-          )}
+        }
+        description="Teams rotate through these locations on the times beside them. Anyone can still be sent anywhere."
+      />
+      <div className={`relative mt-3 flex min-h-0 flex-col ${!postsEnabled ? 'pointer-events-none opacity-40' : ''}`} aria-disabled={!postsEnabled}>
+        <div className="flex items-baseline justify-between pb-1">
+          <span className="text-xs font-semibold uppercase tracking-wider text-surface-faint" data-testid="event-post-count">
+            Which posts · {selected.size} of {flattenedPosts.length}
+          </span>
+          <span className="flex gap-4">
+            <TextAction onClick={() => setSelected(new Set(allPosts.map(getPostName)))} disabled={!postsEnabled}>
+              All
+            </TextAction>
+            {standard.length > 0 && (
+              <TextAction onClick={() => setSelected(new Set(standard.map(getPostName)))} disabled={!postsEnabled} data-testid="event-post-set-standard">
+                Standard only
+              </TextAction>
+            )}
+            <TextAction className="!text-surface-faint hover:!text-surface-light" onClick={() => setSelected(new Set())} disabled={!postsEnabled}>
+              None
+            </TextAction>
+          </span>
         </div>
+        {postsHint && postsEnabled && allPosts.length > 0 && <TutorialTip className="left-0 top-6">{postsHint}</TutorialTip>}
+        <ul className="min-h-0 overflow-y-auto" aria-label="Posts for this event">
+          {flattenedPosts.map(({ post, layerName }, idx) => {
+            const name = getPostName(post);
+            const on = selected.has(name);
+            const focus = rowFocus?.rowProps(name);
+            return (
+              <li
+                key={`${layerName}-${name}-${idx}`}
+                onMouseEnter={focus?.onMouseEnter}
+                onMouseLeave={focus?.onMouseLeave}
+                className={`flex h-10 items-center gap-3 border-b border-surface-liner/60 px-1 ${rowFocus?.isPicked(name) ? 'bg-accent/10' : ''}`}
+              >
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={on}
+                  onClick={(e) => toggle(idx, e.shiftKey)}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left text-sm text-surface-light focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                >
+                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center border ${on ? 'border-accent bg-accent text-surface-deepest' : 'border-surface-faint/70'}`} aria-hidden>
+                    {on && <Check className="h-3 w-3" />}
+                  </span>
+                  <span className="truncate">{name}</span>
+                </button>
+                <span className={`shrink-0 text-xs font-semibold uppercase tracking-wider ${isStandardPost(post) ? 'text-accent' : 'text-surface-faint'}`}>
+                  {isStandardPost(post) ? 'Standard post' : layerName}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       </div>
-    </>
+    </div>
   );
 }
 

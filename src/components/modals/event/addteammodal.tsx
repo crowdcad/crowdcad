@@ -98,8 +98,6 @@ export default function AddTeamModal({
   const nameInputRefs = React.useRef<Record<number, HTMLInputElement | null>>({});
   const focusMemberIdRef = React.useRef<number | null>(null);
   const wasOpenRef = React.useRef(false);
-  // The member row whose roster suggestions are showing: Enter there picks a name, not a new row.
-  const suggestingRowRef = React.useRef<number | null>(null);
 
   // Roster names for a member box: none until something is typed, then the closest few.
   const suggestionsFor = (typed: string) => rosterSuggestions(roster, typed);
@@ -154,8 +152,10 @@ export default function AddTeamModal({
     });
   };
 
+  // Enter moves on to the next member. With roster names showing, the autocomplete has already
+  // picked the highlighted one by the time this runs, so the name is kept and we still move on.
   const handleNameKeyDown = (row: Row, idx: number) => (e: React.KeyboardEvent) => {
-    if (e.key !== "Enter" || suggestingRowRef.current === row.id) return;
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
     e.preventDefault();
     const isLast = idx === rows.length - 1;
     if (isLast) {
@@ -267,14 +267,13 @@ export default function AddTeamModal({
                       allowsCustomValue
                       menuTrigger="input"
                       inputValue={row.name}
+                      // No selected item: the name is just text. Otherwise picking a roster name
+                      // empties the box, since the picked name drops out of the suggestions.
+                      selectedKey={null}
                       onInputChange={(v) => setMemberName(row.id, v)}
                       onSelectionChange={(key) => {
                         const picked = key !== null ? roster.find((p) => p.id === String(key)) : undefined;
                         if (picked) setMemberName(row.id, picked.name);
-                      }}
-                      onOpenChange={(open) => {
-                        if (open) suggestingRowRef.current = row.id;
-                        else if (suggestingRowRef.current === row.id) suggestingRowRef.current = null;
                       }}
                       items={suggestionsFor(row.name)}
                       inputProps={{ classNames: inputClassNames }}

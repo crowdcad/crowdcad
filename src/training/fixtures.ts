@@ -113,8 +113,8 @@ export interface BoardOptions {
   staff?: Staff[];
 }
 
-/** The training event's board, fresh each call. */
-export function trainingBoard(moduleId: string, options: BoardOptions = {}): LiteEventDraft {
+/** The board as the map names it. */
+function board(moduleId: string, options: BoardOptions): LiteEventDraft {
   const now = new Date();
   const iso = now.toISOString();
   const equipment = baseEquipment();
@@ -153,8 +153,47 @@ export function trainingBoard(moduleId: string, options: BoardOptions = {}): Lit
   };
 }
 
+/**
+ * Stadium names for the map's places, which a page showing a module as a demo of the board (`?embed=demo`) puts
+ * on it with setBoardPlaceNames. Only the board's text changes: the module scripts keep POSTS and the map.
+ */
+export const DEMO_PLACE_NAMES: Record<string, string> = {
+  'Campus Day (training)': 'Stadium event (training)',
+  Campus: 'Stadium',
+  'Dwinelle Courtyard': 'Gate A',
+  'Doe Main Steps': 'Gate B',
+  'Bancroft Main Steps': 'Gate C',
+  'Campanile Entrance': 'Gate D',
+  'Doe West Walkway': 'Sec 104',
+  'Upper Sproul': 'Sec 112',
+  'Lower Sproul': 'Sec 121',
+  'Sather Gate': 'Sec 130',
+  'Social Sciences Side Entrance': 'Sec 138',
+  'Bancroft Way Cross': 'Sec 145',
+  'Campanile Way': 'Concourse',
+  Glade: 'Lower Bowl',
+  Campanile: 'Upper Bowl',
+  'South Zone': 'Plaza',
+};
+
+let placeNames: Record<string, string> | null = null;
+/** Puts other names on the board's places (and the event) from now on in this page; null restores the map's. */
+export const setBoardPlaceNames = (names: Record<string, string> | null) => {
+  placeNames = names;
+};
+const renamed = (draft: LiteEventDraft): LiteEventDraft => {
+  const names = placeNames;
+  if (!names) return draft;
+  return JSON.parse(JSON.stringify(draft), (_key, v) => (typeof v === 'string' && Object.hasOwn(names, v) ? names[v] : v));
+};
+
+/** The training event's board, fresh each call. */
+export function trainingBoard(moduleId: string, options: BoardOptions = {}): LiteEventDraft {
+  return renamed(board(moduleId, options));
+}
+
 /** The festival board with some of the shift already played out (calls, statuses), built with src/training/actions.ts. */
 export function trainingBoardAfter(moduleId: string, play: (event: Event) => Event, options: BoardOptions = {}): LiteEventDraft {
-  const draft = trainingBoard(moduleId, options);
-  return toLiteDraftFromEvent(play(normalizeLiteDraftToEvent(draft)), draft);
+  const draft = board(moduleId, options);
+  return renamed(toLiteDraftFromEvent(play(normalizeLiteDraftToEvent(draft)), draft));
 }

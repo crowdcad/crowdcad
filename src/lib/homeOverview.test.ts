@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Event } from '@/app/types';
 import type { CalendarEntry } from '@/lib/calendar';
-import { greetingFor, homeOverview } from './homeOverview';
+import { homeOverview } from './homeOverview';
 
 const NOW = new Date(2026, 11, 5, 14, 0).getTime();
 const ev = (e: Partial<Event> & { id: string }) => ({ name: e.id, calls: [], staff: [], supervisor: [], ...e }) as unknown as Event;
@@ -32,11 +32,5 @@ describe('home overview', () => {
   it('lists only events that started in the past 7 days as running now', () => {
     const events = [ev({ id: 'recent', createdAt: NOW - 6 * 86400_000 }), ev({ id: 'stale', createdAt: NOW - 8 * 86400_000 }), ev({ id: 'undated' })];
     expect(homeOverview(events, [], NOW).live.map((e) => e.id)).toEqual(['recent']);
-  });
-
-  it('greets by the time of day', () => {
-    expect(greetingFor(new Date(2026, 0, 1, 9))).toBe('Good morning');
-    expect(greetingFor(new Date(2026, 0, 1, 13))).toBe('Good afternoon');
-    expect(greetingFor(new Date(2026, 0, 1, 20))).toBe('Good evening');
   });
 });

@@ -17,7 +17,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { applyPatch, diffEvent } from '@/lib/offline/eventPatch';
 import { isConnectionError, keepRefused, loadOutbox, saveOutbox, withPending, withTimeout, type DispatchOutboxItem } from '@/lib/offline/dispatchOutbox';
 import DispatchOfflineBar from '@/components/dispatch/dispatchofflinebar';
-import { alertsMuted, emit, eventDataStores, freshenSnapshot, useDispatchContributions, type DispatchHost } from '@/extensions';
+import { alertsMuted, emit, endPatch, eventDataStores, freshenSnapshot, useDispatchContributions, type DispatchHost } from '@/extensions';
 import { DispatchExtrasProvider, mergeDispatch } from '@/extensions/dispatch';
 import { PostAssignment, Event, Staff, Supervisor, Call, EquipmentStatus, CallLogEntry, TeamLogEntry, EquipmentItem, EventEquipment, ClinicOutcome, Clinic, Layer, DispatchZone } from '@/app/types';
 import { toast, Slide, ToastContainer } from 'react-toastify';
@@ -3185,7 +3185,9 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   const handleEndEvent = useCallback(async () => {
     if (!event || !eventId || !canEndEvent) return;
 
-    await updateEvent(() => ({ ended: true, endedAt: Date.now() }), { bypassEndedCheck: true });
+    const now = Date.now();
+    // Packs close what they keep open (e.g. an MCI) in the same write.
+    await updateEvent((current) => ({ ...endPatch(current, now), ended: true, endedAt: now }), { bypassEndedCheck: true });
     setShowEndEventModal(false);
 
     // Extension packs react (e.g. TAK closes the event's live tracking).

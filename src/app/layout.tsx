@@ -4,6 +4,7 @@ import 'react-toastify/dist/ReactToastify.css';
 import "./globals.css";
 import "../styles/ui-style.css";
 import { DEFAULT_UI_STYLE, UI_STYLE_INIT_SCRIPT } from "@/lib/uiStyle";
+import { THEME_INIT_SCRIPT } from "@/lib/themeScript";
 import { UI_FONT_VARIABLES } from "@/lib/uiFonts";
 import { HeroUIProvider } from "@heroui/react";
 import DevServiceWorkerCleanup from "@/components/devServiceWorkerCleanup";
@@ -12,6 +13,7 @@ import AppShell from "../components/layout/appshell";
 import ExtensionsBoot from '@/extensions/boot';
 import TestDataBanner from '@/components/layout/testdatabanner';
 import TitleTooltips from '@/components/ui/titletooltips';
+import PageScrollbar from '@/components/ui/pagescrollbar';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -20,20 +22,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ExtensionsBoot />
         {/* UI style (src/lib/uiStyle.ts): a style saved in this browser overrides the build default before paint. */}
         <script dangerouslySetInnerHTML={{ __html: UI_STYLE_INIT_SCRIPT }} />
+        {/* Theme (src/lib/theme.ts): light, dark or the device's, dark when unset. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <script
           dangerouslySetInnerHTML={{
             __html: `
               (function () {
-                try {
-                  var stored = localStorage.getItem('ccad-theme');
-                  var useDark = stored ? stored === 'dark' : true;
-                  var root = document.documentElement;
-                  root.classList.toggle('dark', useDark);
-                  root.setAttribute('data-theme', useDark ? 'dark' : 'light');
-                } catch (e) {
-                  document.documentElement.classList.add('dark');
-                  document.documentElement.setAttribute('data-theme', 'dark');
-                }
                 try {
                   var reducedMotion = localStorage.getItem('ccad-reduced-motion') === '1';
                   var root2 = document.documentElement;
@@ -115,6 +109,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <HeroUIProvider disableRipple>
           <AppShell>{children}</AppShell>
           <TitleTooltips />
+          <PageScrollbar />
         </HeroUIProvider>
         <TestDataBanner />
       </body>

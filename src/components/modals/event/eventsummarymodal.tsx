@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { usePermissions } from '@/hooks/usePermissions';
 import {
   Button,
 } from '@heroui/react';
@@ -22,6 +23,7 @@ export default function EventSummaryModal({
   eventId,
 }: EventSummaryModalProps) {
   const router = useRouter();
+  const { can } = usePermissions();
 
   const getEventIdFromURL = (): string | undefined => {
     if (typeof window === 'undefined') return undefined;
@@ -58,7 +60,7 @@ export default function EventSummaryModal({
           >
             Cancel
           </Button>
-          <Button
+          {can('exportEventLogs') && <Button
             onPress={() => {
               onExportCsv();
               onClose();
@@ -68,14 +70,14 @@ export default function EventSummaryModal({
             className="px-4 py-2 hover:bg-surface-liner text-surface-light"
           >
             Export CSV
-          </Button>
-          <Button
+          </Button>}
+          {can('viewPastEvents') && <Button
             onPress={handleViewSummary}
             radius="lg"
             className="px-4 py-2 bg-accent hover:bg-accent/90 text-surface-light"
           >
             View Full Summary
-          </Button>
+          </Button>}
         </PanelFooter>
     </DropPanel>
   );

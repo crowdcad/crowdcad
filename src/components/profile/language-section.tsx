@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Card, CardBody, Select, SelectItem, Input, Button } from '@heroui/react';
+import { Select, SelectItem, Input, Button } from '@heroui/react';
+import { AddRow, SettingsBlock } from '@/components/settings/blocks';
 import { Check, Circle, Pencil, Trash2 } from '@/components/ui/icons';
 import { useDispatchVocabulary } from '@/hooks/useDispatchVocabulary';
 import {
@@ -9,7 +10,6 @@ import {
   DISPATCH_TERM_CATEGORY_LABELS,
   type DispatchTermCategory,
 } from '@/lib/dispatchVocabulary/terms';
-import { PROFILE_ACTION_BUTTON } from './buttonStyles';
 
 const BLANK_TEMPLATE_ID = '__blank__';
 
@@ -141,32 +141,20 @@ export default function LanguageSection() {
   };
 
   return (
-    <Card isBlurred className="w-full border border-default-200 bg-surface-deep/40">
-      <CardBody className="p-6 space-y-4">
+    <SettingsBlock
+      title="Dispatch language"
+      description="The words the dispatch screen uses, just for you. Presets you make are shared with your org. Activity logs are always in English."
+    >
+      <div className="space-y-4">
         <div>
-          <p className="font-medium">Dispatch language</p>
-          <p className="text-sm text-surface-light/70">
-            Choose the terminology used across the dispatch interface. Presets you create are
-            shared with everyone in your org.
-          </p>
-          <p className="text-sm text-surface-light/50 mt-1">
-            This only changes what you see in the dispatch view — other dispatchers pick their
-            own preset independently. Activity logs are always recorded in English, regardless
-            of preset.
-          </p>
-        </div>
-
-        <div className="space-y-2">
           {availablePresets.map((preset) => {
             const isActive = preset.id === presetId;
             const own = isOwnPreset(preset.id);
             return (
               <div
                 key={preset.id}
-                className={`flex items-center gap-3 rounded-large border px-4 py-2.5 transition-colors ${
-                  isActive
-                    ? 'border-accent bg-accent/10'
-                    : 'border-surface-liner bg-surface-deeper/40'
+                className={`flex items-center gap-3 border-b border-surface-liner/60 px-2 py-1.5 transition-colors ${
+                  isActive ? 'bg-accent/10' : ''
                 }`}
               >
                 <button
@@ -222,23 +210,19 @@ export default function LanguageSection() {
               </div>
             );
           })}
+          <AddRow
+            className="px-2"
+            onClick={() => {
+              setNewPresetBaseId(presetId);
+              setCreatingNew((v) => !v);
+            }}
+          >
+            New preset
+          </AddRow>
         </div>
 
-        <Button
-          onPress={() => {
-            setNewPresetBaseId(presetId);
-            setCreatingNew((v) => !v);
-          }}
-          variant="bordered"
-          size="md"
-          radius="lg"
-          className={`${PROFILE_ACTION_BUTTON} border-surface-liner text-surface-light hover:bg-surface-deep self-start`}
-        >
-          New preset
-        </Button>
-
         {creatingNew && (
-          <div className="rounded-large border border-surface-liner bg-surface-deeper/60 p-4 space-y-3">
+          <div className="space-y-3 border-b border-surface-liner/60 pb-4">
             <p className="text-sm text-surface-light/70">
               Start a new shared preset from an existing one, or from scratch, then customize its
               terms.
@@ -427,7 +411,7 @@ export default function LanguageSection() {
             )}
           </div>
         )}
-      </CardBody>
-    </Card>
+      </div>
+    </SettingsBlock>
   );
 }

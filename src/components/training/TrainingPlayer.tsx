@@ -40,24 +40,23 @@ function fulfilled<T>(value: T): Promise<T> {
 function PlayerHeader({ module, index, complete, onJump }: { module: TrainingModule; index: number; complete: boolean; onJump: (index: number) => void }) {
   const pct = Math.round(((complete ? module.steps.length : index) / module.steps.length) * 100);
   return (
-    <header className="z-[300] flex h-14 shrink-0 items-center gap-3 border-b border-surface-liner bg-surface-deep px-4">
-      <Link href="/training" aria-label="Training" className="text-surface-light/80 hover:text-surface" data-testid="training-exit">
+    <header className="relative z-[300] flex h-14 shrink-0 items-center gap-3 border-b border-surface-liner bg-surface-deep px-4 md:px-8">
+      <Link href="/training" aria-label="Training" className="text-surface-faint hover:text-surface-light" data-testid="training-exit">
         <X className="h-4 w-4" />
       </Link>
-      <div className="min-w-0 flex-1">
-        <div className="w-fit max-w-full">
-          <div className="truncate text-sm font-semibold text-surface">
-            <Link href="/training" className="hidden hover:underline sm:inline">Training</Link>
-            <span className="hidden sm:inline">; </span>
-            {module.title}
-          </div>
-          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-surface-liner">
-            <div className="h-full bg-accent transition-all" style={{ width: `${pct}%` }} />
-          </div>
-        </div>
+      <div className="flex min-w-0 flex-1 items-baseline gap-3">
+        <Link href="/training" className="hidden shrink-0 text-xs font-semibold uppercase tracking-wider text-surface-faint hover:text-accent sm:inline">
+          Training
+        </Link>
+        <span className="truncate font-semibold text-surface-light">{module.title}</span>
+        <span className="hidden shrink-0 font-mono text-xs text-surface-faint md:inline">{pct}%</span>
       </div>
       <StepsMenu module={module} index={index} complete={complete} onJump={onJump} />
       <HelpButton />
+      {/* How far through the module: a strip along the bar's foot. */}
+      <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-surface-liner">
+        <span className="block h-full bg-accent transition-all" style={{ width: `${pct}%` }} />
+      </span>
     </header>
   );
 }
@@ -245,7 +244,7 @@ function FramedPlayer({ module, startIndex }: { module: TrainingModule; startInd
   return (
     <div className="flex h-dvh flex-col bg-surface-deepest">
       <PlayerHeader module={module} index={state.index} complete={state.complete} onJump={actions.jumpTo} />
-      <div className="flex min-h-0 flex-1 items-center justify-center gap-8 overflow-auto p-6">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 items-center justify-center gap-8 overflow-auto p-6">
         <div className="shrink-0 rounded-[2.75rem] border-[10px] border-surface-liner bg-black p-0 shadow-2xl" data-testid="training-phone-frame">
           <iframe
             ref={frameRef}

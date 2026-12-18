@@ -9,7 +9,7 @@ import MapZoomControls from '@/components/ui/map-zoom-controls';
 import { fitAffine, parseLatLon } from '@/lib/geo/affine';
 import { imageCorners } from '@/lib/geo/basemapFrame';
 import { DEFAULT_BASEMAP_ID, validChoice } from '@/lib/geo/basemaps';
-import type { PlaceResult } from '@/lib/geo/geocode';
+import { viewOfPlace, type PlaceResult } from '@/lib/geo/geocode';
 import { ACCENT_SLIDER_CLASSNAMES } from '@/lib/geo/ui';
 import { PREF, usePref } from '@/lib/geo/prefs';
 import type { ControlPoint, LatLon, MapAlignment } from '@/lib/geo/types';
@@ -43,6 +43,10 @@ export interface AlignMapProps {
   cancelLabel?: string;
   /** Height of the two map panes. */
   paneClassName?: string;
+  /** The venue's address: put in the search box, and searched on open when there are no points or `startAt`. */
+  startQuery?: string;
+  /** Where the address was found: the basemap opens there when there are no points yet. */
+  startAt?: PlaceResult;
 }
 
 /** Error levels for the summary line, in meters. */
@@ -68,9 +72,21 @@ export default function AlignMap({
   saveLabel = 'Save alignment',
   onCancel,
   cancelLabel = 'Later',
-  paneClassName = 'h-[55vh] min-h-[320px]',
+  paneClassName = 'h-full min-h-[260px]',
+  startQuery,
+  startAt,
 }: AlignMapProps) {
   const sameImage = initial?.mapUrl === layer.mapUrl;
+  // The image fits its pane, whatever height the step leaves the maps.
+  const paneRef = useRef<HTMLDivElement | null>(null);
+  const [paneHeight, setPaneHeight] = useState(0);
+  useEffect(() => {
+    const el = paneRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setPaneHeight(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [points, setPoints] = useState<ControlPoint[]>(sameImage ? initial!.controlPoints : []);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   // A point in progress: its image spot, its real position, or neither yet.
@@ -85,8 +101,13 @@ export default function AlignMap({
   const [showOverlay, setShowOverlay] = useState(true);
   const centerRef = useRef<LatLon | undefined>(undefined);
   const [view, setView] = useState<BasemapViewRequest | undefined>(() =>
-    sameImage && initial!.controlPoints.length ? { key: 1, bounds: boundsOf(initial!.controlPoints) } : undefined,
+    sameImage && initial!.controlPoints.length
+      ? { key: 1, bounds: boundsOf(initial!.controlPoints) }
+      : startAt
+        ? { key: 1, ...viewOfPlace(startAt) }
+        : undefined,
   );
+  const hasStart = Boolean((sameImage && initial!.controlPoints.length) || startAt);
   const basemapChoice = validChoice(basemapId, DEFAULT_BASEMAP_ID);
 
   // The image pane pans and zooms like CrowdCAD's other maps; zooming out past fit shows margin around it.
@@ -161,7 +182,7 @@ export default function AlignMap({
   const goTo = (r: PlaceResult) => {
     setView((v) => ({
       key: (v?.key ?? 0) + 1,
-      ...(r.bbox ? { bounds: r.bbox } : { center: { lat: r.lat, lon: r.lon }, zoom: 17 }),
+      ...viewOfPlace(r),
     }));
   };
 
@@ -244,10 +265,10 @@ export default function AlignMap({
   };
 
   return (
-    <div className="flex flex-col gap-3 text-surface-light">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 text-surface-light">
       <div className="flex flex-wrap items-center gap-2">
         <BasemapPicker value={basemapChoice} onChange={setBasemapId} omit={['none']} />
-        <PlaceSearch className="flex-1" near={() => centerRef.current} onPick={goTo} />
+        <PlaceSearch className="flex-1" near={() => centerRef.current} onPick={goTo} initialQuery={startQuery} autoGo={!hasStart} />
         {fitOk && (
           <div className="flex items-center gap-3 text-sm">
             <label className="flex h-8 items-center gap-2 whitespace-nowrap">
@@ -276,8 +297,10 @@ export default function AlignMap({
         {next}
       </p>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      {/* The two maps take whatever height the step has left, so the page itself never has to scroll. */}
+      <div className="grid min-h-[260px] flex-1 gap-3 md:grid-cols-2">
         <div
+          ref={paneRef}
           className={`relative overflow-hidden rounded-lg border border-surface-liner ${paneClassName}`}
           style={{
             ...MAP_CHECKER_BG,
@@ -310,7 +333,7 @@ export default function AlignMap({
                 src={layer.mapUrl}
                 alt={`Map: ${layer.name}`}
                 className="block max-w-full cursor-crosshair select-none"
-                style={{ maxHeight: 'calc(55vh - 3rem)' }}
+                style={{ maxHeight: paneHeight ? paneHeight - 48 : 'calc(55vh - 3rem)' }}
                 draggable={false}
                 onLoad={(e) =>
                   setNatural({

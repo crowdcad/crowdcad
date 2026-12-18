@@ -82,7 +82,7 @@ export default function EquipmentManagementSection({
         </Button>
       </div>
       {equipment.length > 0 && (
-        <ScrollShadow className="space-y-2 pr-2 max-h-[calc(100vh-430px)] scrollbar-hide">
+        <ScrollShadow className="min-h-0 flex-1 space-y-2 pr-2 scrollbar-hide">
           {equipment.map((item, idx) => (
             <div
               key={item.id}

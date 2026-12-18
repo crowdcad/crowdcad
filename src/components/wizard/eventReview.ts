@@ -25,6 +25,7 @@ export function eventConfigReviewFields(opts: {
   date?: string;
   scheduleFrom: Time;
   scheduleTo: Time;
+  callTime?: string;
   surgeLimitPercent?: number;
   pendingTransportSurgeThreshold?: number;
   unassignedCallSurgeSeconds?: number;
@@ -34,8 +35,9 @@ export function eventConfigReviewFields(opts: {
     ...(opts.includeVenue ? [{ label: 'Venue', value: opts.venueName || '(none)' }] : []),
     { label: 'Date', value: formatEventDate(opts.date, '—') },
     { label: 'Start / End time', value: `${formatTimeValue(opts.scheduleFrom)} – ${formatTimeValue(opts.scheduleTo)}` },
+    ...(opts.callTime ? [{ label: 'Call time', value: opts.callTime }] : []),
     { label: 'Surge limit', value: `${opts.surgeLimitPercent ?? 70}%` },
-    { label: 'Pending transport surge', value: `${opts.pendingTransportSurgeThreshold ?? 3} patients` },
+    { label: 'Pending calls', value: `${opts.pendingTransportSurgeThreshold ?? 3}` },
     { label: 'Unassigned call surge', value: formatSurgeSeconds(opts.unassignedCallSurgeSeconds) },
   ];
 }

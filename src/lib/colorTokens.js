@@ -1,22 +1,19 @@
 /**
- * Single source of truth for status colors and their card opacities.
+ * Single source of truth for status colors, their solid fills and their tints.
  *
  * Consumed by:
- *  - tailwind.config.js, which builds the `status-*`, `status-card-*` (fill)
- *    and `status-card-ring-*` (border/ring) Tailwind color palettes from
- *    these values, and injects STATUS_CARD_FILL_OPACITY / STATUS_CARD_RING_
- *    OPACITY as CSS custom properties (`--status-card-fill-opacity-*` /
- *    `--status-card-ring-opacity-*`) on `:root` / `.dark` so the same class
- *    renders a different opacity per theme automatically.
+ *  - tailwind.config.js, which builds the `status-*` colours, the solid
+ *    `status-card-*` fills (and `status-card-ring-*`, the same colour for
+ *    outlines), the `status-on-*` text colours that go on them and the faint
+ *    `status-tint-*` backgrounds. Fills, text and tints are CSS custom
+ *    properties on `:root` / `.dark`, so one class renders the right value in
+ *    each theme.
  *  - components that need raw RGB values outside of Tailwind's class-based
  *    system (e.g. availabilitysurgestrip.tsx, which continuously interpolates
  *    between colors and can't express that with a fixed set of classes).
  *
- * To change a status color, edit STATUS_COLORS_HEX. To change how strong a
- * status card's tinted background reads, edit STATUS_CARD_FILL_OPACITY. To
- * change how strong its border/ring reads, edit STATUS_CARD_RING_OPACITY —
- * both Tailwind classes and any component importing these constants pick
- * them up automatically, with nothing to keep in sync by hand.
+ * To change a status colour, edit STATUS_COLORS_HEX (text and map use) or
+ * STATUS_SOLID (fills and outlines).
  */
 
 const STATUS_COLORS_HEX = {
@@ -30,34 +27,27 @@ const STATUS_COLORS_HEX = {
   alarm: '#e8823c',
 };
 
-// Opacity (0-1) of each status card's tinted background (card fills, chip
-// backgrounds, the status <Select> trigger fill, etc), independently
-// tunable per theme. Keyed by the same palette used in STATUS_COLORS_HEX.
-//
-// Previously named CARD_BACKGROUND_OPACITY and consumed as a flat number;
-// renamed because that version only ever reached border/ring classes
-// (`border-status-card-*`, no opacity modifier) — the fill classes applied
-// an extra hardcoded Tailwind opacity modifier (e.g. `bg-status-card-red/20`)
-// on top of this already-translucent color, so changing the constant never
-// visibly moved the actual background. Fill classes no longer add that
-// modifier; this value is now the only thing controlling fill opacity.
-const STATUS_CARD_FILL_OPACITY = {
-  red:    { light: 0.72, dark: 0.40 },
-  blue:   { light: 0.72, dark: 0.40 },
-  green:  { light: 0.72, dark: 0.40 },
-  yellow: { light: 0.72, dark: 0.40 }, // used for the orange/amber status-card color
+// Solid status fills and the text colour on each, per theme. Chips, status
+// buttons and status selects use these: a solid fill, never the status colour
+// at low opacity behind text. Each `on` colour holds 4.5:1 on its fill, and
+// each fill holds 3:1 against the page, so it also works as an outline (a chip
+// is an empty box outlined in its status button's fill). Yellow is too light
+// to outline on a light page, so light mode gets a darker yellow with white text.
+const STATUS_SOLID = {
+  red:    { light: { fill: '#c53d3d', on: '#ffffff' }, dark: { fill: '#c53d3d', on: '#ffffff' } },
+  green:  { light: { fill: '#2a7d3b', on: '#ffffff' }, dark: { fill: '#2a7d3b', on: '#ffffff' } },
+  blue:   { light: { fill: '#2f6db5', on: '#ffffff' }, dark: { fill: '#2f6db5', on: '#ffffff' } },
+  yellow: { light: { fill: '#856a00', on: '#ffffff' }, dark: { fill: '#e2c93d', on: '#141416' } },
 };
 
-// Opacity (0-1) of each status card's border/ring, independently tunable per
-// theme and independent of STATUS_CARD_FILL_OPACITY above — borders used to
-// silently share the fill's opacity value (both read the same `status-card-*`
-// color), so there was no way to make a ring read stronger or weaker than its
-// fill. Consumed via the separate `status-card-ring-*` Tailwind colors.
-const STATUS_CARD_RING_OPACITY = {
-  red:    { light: 0.45, dark: 0.55 },
-  blue:   { light: 0.45, dark: 0.55 },
-  green:  { light: 0.45, dark: 0.55 },
-  yellow: { light: 0.35, dark: 0.45 }, // used for the orange/amber status-card color
+// Opacity (0-1) of the faint status tints that stay: a call row while a team is
+// on it, a menu item for a unit that's busy, a cleared MCI zone. These sit
+// behind ordinary text, never behind text in the same colour.
+const STATUS_TINT_OPACITY = {
+  red:    { light: 0.25, dark: 0.22 },
+  blue:   { light: 0.25, dark: 0.22 },
+  green:  { light: 0.25, dark: 0.22 },
+  yellow: { light: 0.3, dark: 0.22 }, // the orange/amber status colour
 };
 
 // Map marker fills (src/components/geo/mapSymbol.tsx): saturated versions of
@@ -82,8 +72,8 @@ function hexToRgb(hex) {
 
 module.exports = {
   STATUS_COLORS_HEX,
-  STATUS_CARD_FILL_OPACITY,
-  STATUS_CARD_RING_OPACITY,
+  STATUS_SOLID,
+  STATUS_TINT_OPACITY,
   MAP_INK,
   hexToRgb,
 };

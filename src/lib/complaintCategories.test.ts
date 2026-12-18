@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   callComplaintCategory,
   callsPerThousand,
+  formatPerThousand,
   classifyComplaint,
   complaintCategoryCounts,
   complaintReviewRows,
   complaintWords,
+  suggestComplaintCategories,
+  trackedCategories,
   withComplaintCategory,
 } from './complaintCategories';
 
@@ -87,7 +90,54 @@ describe('review', () => {
   });
 
   it('gives calls per thousand only with an attendance', () => {
-    expect(callsPerThousand(37, 42_000)).toBe(0.9);
+    expect(callsPerThousand(37, 42_000)).toBe(0.881);
     expect(callsPerThousand(5, undefined)).toBeNull();
+  });
+
+  it('shows per-1,000 rates with two decimals under 10 and one above', () => {
+    expect(formatPerThousand(0.881)).toBe('0.88');
+    expect(formatPerThousand(12.34)).toBe('12.3');
+    expect(formatPerThousand(null)).toBe('–');
+  });
+});
+
+describe('organization config', () => {
+  const config = {
+    hidden: ['minor'],
+    custom: [{ id: 'c-lost-and-found', label: 'Lost and found' }],
+    terms: { respiratory: ['vape*'], 'c-lost-and-found': ['wallet', 'phone found'] },
+    restrict: true,
+  };
+
+  it('stops counting an untracked category, and counts added words and categories', () => {
+    expect(classifyComplaint('blister on heel', undefined, config).category).toBe('unclassified');
+    expect(classifyComplaint('vaping, coughing', undefined, config).category).toBe('respiratory');
+    expect(classifyComplaint('found a wallet', undefined, config).category).toBe('c-lost-and-found');
+  });
+
+  it("takes a category's own name as that category", () => {
+    expect(classifyComplaint('Lost and found', undefined, config)).toMatchObject({ category: 'c-lost-and-found', confidence: 'high' });
+    expect(classifyComplaint('breathing', undefined, config).category).toBe('respiratory');
+  });
+
+  it('ranks the tracked categories for what is typed', () => {
+    expect(suggestComplaintCategories('sob', config)[0]?.id).toBe('respiratory');
+    expect(suggestComplaintCategories('inj', config)[0]?.id).toBe('injury');
+    expect(suggestComplaintCategories('siezure', config)[0]?.id).toBe('neuro');
+    expect(suggestComplaintCategories('', config).map((c) => c.id)).not.toContain('minor');
+    expect(suggestComplaintCategories('', config).map((c) => c.id)).not.toContain('unclassified');
+    expect(suggestComplaintCategories('lost', config)[0]?.id).toBe('c-lost-and-found');
+  });
+
+  it('lists tracked categories in order, with Unclassified last', () => {
+    const ids = trackedCategories(config).map((c) => c.id);
+    expect(ids.at(-1)).toBe('unclassified');
+    expect(ids.at(-2)).toBe('c-lost-and-found');
+    expect(ids).not.toContain('minor');
+  });
+
+  it('counts a category set in review even once it is no longer tracked', () => {
+    const counts = complaintCategoryCounts([{ chiefComplaint: 'blister', complaintCategory: 'minor' }], config);
+    expect(counts).toEqual([{ id: 'minor', label: 'Minor medical', count: 1 }]);
   });
 });

@@ -5,12 +5,9 @@ Feature: Event summary page
   Background:
     Given I have ended an event and am on the summary page
 
-  Scenario: Summary page renders heading and stat cards
+  Scenario: Summary page renders heading and its export
     Then I should see the text "Event Summary:"
-    And I should see the text "Total Calls"
-    And I should see the text "Delivered to Clinic"
-    And I should see the text "Transports"
-    And I should see a "Export Logs" button
+    And I should see a "Export" button
 
   Scenario: Staff Logs and Call Logs sections are displayed and can be toggled
     Then I should see the text "Staff Logs"
@@ -20,13 +17,19 @@ Feature: Event summary page
     When I click the call logs show button
     Then I should see call log entries
 
-  Scenario: Export Logs triggers a CSV download
-    Then clicking "Export Logs" should trigger a CSV download
+  Scenario: The call log exports as a CSV
+    When I open the summary's export on "Call log"
+    Then downloading should give a file ending "_Summary.csv"
+
+  Scenario: The anonymized call log leaves out notes and team names
+    When I open the summary's export on "Call log"
+    And I turn on Anonymize
+    Then downloading should give a file matching "_Log_"
 
   Scenario: Attendance gives calls per 1,000 attendees and is kept
     When I enter an attendance of "2000"
-    Then calls per 1,000 attendees should show "0.5"
-    And after a reload calls per 1,000 attendees should show "0.5"
+    Then calls per 1,000 attendees should show "0.50"
+    And after a reload calls per 1,000 attendees should show "0.50"
 
   Scenario: A chief complaint's category can be set in review and is kept
     When I open the chief complaint review

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Event } from '@/app/types';
-import { cleanRosterFields, findRosterPerson, memberName, rosterUpdateFields, staffedNames, staffedUpdates, type RosterPerson } from './roster';
+import { cleanRosterFields, findRosterPerson, memberLabel, memberName, rosterUpdateFields, staffedNames, staffedUpdates, type RosterPerson } from './roster';
 
 const roster: RosterPerson[] = [
   { id: 'a', name: 'Jane Doe', eventsStaffed: 2, staffedEventIds: ['e0'] },
@@ -43,7 +43,20 @@ describe('rosterUpdateFields', () => {
       email: '',
       phone: '',
       notes: '',
+      role: '',
       eventsStaffed: 0,
     });
+  });
+});
+
+describe('memberLabel', () => {
+  it('shows the certification and lead in brackets', () => {
+    expect(memberLabel('Jane Doe [EMT] (Lead)')).toBe('Jane Doe (EMT, lead)');
+    expect(memberLabel('Sam Lee [Paramedic]')).toBe('Sam Lee (Paramedic)');
+    expect(memberLabel('Pat Kim')).toBe('Pat Kim');
+  });
+  it('falls back to the roster licensure', () => {
+    const roster = [{ id: '1', name: 'Pat Kim', licensure: 'EMR' }] as RosterPerson[];
+    expect(memberLabel('Pat Kim', roster)).toBe('Pat Kim (EMR)');
   });
 });

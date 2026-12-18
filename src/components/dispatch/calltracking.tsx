@@ -474,12 +474,10 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                               const teamEquipmentNames = teamEquipment.map(eq => eq.name).join(', ');
                               const teamEquipmentIconType = teamEquipment[0] ? getEquipmentIconType(teamEquipment[0].name) : null;
                               const isEqStatus = isEquipmentIconStatus(currentTeamStatus);
-                              // Reuses the chip's own translucent status fill on the status
-                              // button — stacked on top of the chip's already-tinted
-                              // background, the same semi-transparent token reads visibly
-                              // darker/more saturated, marking this piece out as a button
-                              // without introducing a whole new color.
-                              const statusButtonClass = `min-w-0 h-7 px-2 shrink-0 text-surface-light ${teamStatusColor.fillClass} hover:brightness-110`;
+                              // The status button is the solid status colour; the chip around it is an
+                              // empty box outlined in the same colour. On a resolved call the button
+                              // drops its fill so the row's stripes show.
+                              const statusButtonClass = `min-w-0 h-7 px-2 shrink-0 ${isResolvedCall ? 'bg-transparent text-surface-light' : teamStatusColor.fillClass}`;
                               const pickTeamStatus = (key: string) => {
                                 teamStatusMenuSelectedRef.current = true;
                                 // A destination picked when the team went Transporting carries over —
@@ -692,7 +690,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                                         return (
                                           <DropdownMenuItem
                                             key={`supervisor-${supervisor.team}`}
-                                            className={`text-surface-light hover:bg-surface-liner focus:bg-surface-liner cursor-pointer ${isInactive ? 'bg-status-card-blue' : ''}`}
+                                            className={`text-surface-light hover:bg-surface-liner focus:bg-surface-liner cursor-pointer ${isInactive ? 'bg-status-tint-blue' : ''}`}
                                             onClick={async () => {
                                               const now = new Date();
                                               const hhmm = hhmmOf(now);

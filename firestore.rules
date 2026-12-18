@@ -75,13 +75,16 @@ service cloud.firestore {
     // Integration (bridge) accounts never read or write event documents:
     // `!isBridge()` on every operation here (false where there are none).
     match /events/{eventId} {
-      allow read: if isEventVisibleToUser() && !isBridge();
-      allow create: if signedIn() && request.resource.data.get('userId', null) == request.auth.uid && !isBridge();
+      // Member roles (roleMay below): viewing and dispatching need "View events", setting one up "Start new events".
+      allow read: if isEventVisibleToUser() && !isBridge() && roleMay('viewEvents');
+      allow create: if signedIn() && request.resource.data.get('userId', null) == request.auth.uid && !isBridge() &&
+        roleMay('createEvents');
       allow update: if (isEventOwnerOrOrgMember() || isRequestingUserAdmin() ||
-        ((isEventSharedWithRequester() || isEventOrgShow()) && isEventProtectedFieldsUnchanged())) && !isBridge();
+        ((isEventSharedWithRequester() || isEventOrgShow()) && isEventProtectedFieldsUnchanged())) && !isBridge() &&
+        roleMay('viewEvents');
       // An event on legal hold (src/lib/records/client.ts) can't be deleted until the hold is released.
       allow delete: if (isEventOwnerOrOrgMember() || isRequestingUserAdmin()) && !isBridge() &&
-        resource.data.get('legalHold', false) != true;
+        resource.data.get('legalHold', false) != true && roleMay('viewEvents');
     }
 
     // Dispatch logs: owner-scoped, with an admin override for the same
@@ -107,13 +110,18 @@ service cloud.firestore {
     //
     // An account reaches its own doc before its second step (two-step
     // sign-in, below): the app reads isAdmin to know whether to ask for it.
+    //
+    // `role` (src/lib/roles.ts) is carved out the same way: an account makes
+    // its own record only as a responder and never changes its own role;
+    // only an admin sets it.
     match /users/{userId} {
       allow read: if (signedInFirstStep() && request.auth.uid == userId) || isRequestingUserAdmin();
       allow create: if signedInFirstStep() && request.auth.uid == userId &&
-        request.resource.data.get('isAdmin', false) == false;
+        request.resource.data.get('isAdmin', false) == false &&
+        request.resource.data.get('role', '') == 'responder';
       allow update: if isRequestingUserAdmin() ||
         (signedInFirstStep() && request.auth.uid == userId &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin']));
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'role']));
       allow delete: if signedIn() &&
         (request.auth.uid == userId || isRequestingUserAdmin());
     }
@@ -162,11 +170,12 @@ service cloud.firestore {
     // default-deny the preset list read failed (custom presets vanished from
     // the UI) and creating one was rejected.
     // Staff roster (src/lib/roster.ts): names, licensure and contact details
-    // of the organization's staff. Admins read and write everything; anyone
-    // else signed in reads only the entry with their own sign-in email.
+    // of the organization's staff. Admins read and write everything; a role
+    // with "See the whole roster" reads every entry; anyone else signed in
+    // reads only the entry with their own sign-in email.
     // Notes are kept apart (rosterNotes), for admins only.
     match /roster/{personId} {
-      allow read: if isRequestingUserAdmin() ||
+      allow read: if isRequestingUserAdmin() || (signedIn() && roleMay('viewRoster')) ||
         (signedIn() && request.auth.token.email != null &&
          resource.data.get('email', '') == request.auth.token.email.lower());
       allow write: if isRequestingUserAdmin();
@@ -207,6 +216,30 @@ service cloud.firestore {
       return signedIn() && adminMfaOk() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdmin', false) == true;
+    }
+
+    // Member roles (src/lib/roles.ts, Settings > Roles). Admins may do
+    // everything. Anyone else needs a user record: its `role` is 'supervisor',
+    // 'dispatcher' or 'responder', and a record with no role is an account
+    // from before roles, which counts as a dispatcher. No record (or an
+    // unknown role) counts as a responder. What each role may do is in
+    // settings/rolepermissions (value.<role>.<permission>); a permission
+    // nobody has set is on for supervisors and dispatchers and off for
+    // responders. Mirrored in setup-pocketbase.js.
+    function requesterRole() {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      let raw = exists(path) ? get(path).data.get('role', '') : 'responder';
+      return raw == '' ? 'dispatcher' : (raw in ['supervisor', 'dispatcher', 'responder'] ? raw : 'responder');
+    }
+
+    function roleMay(permission) {
+      return isRequestingUserAdmin() || roleAllows(requesterRole(), permission);
+    }
+
+    function roleAllows(role, permission) {
+      let path = /databases/$(database)/documents/settings/rolepermissions;
+      let fallback = role != 'responder';
+      return exists(path) ? get(path).data.get('value', {}).get(role, {}).get(permission, fallback) == true : fallback;
     }
 
     // Two-step sign-in (Profile > Admin > Security, src/lib/securitySettings.ts).

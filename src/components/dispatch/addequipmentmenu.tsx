@@ -94,7 +94,7 @@ export default function AddEquipmentSubmenu({
             // random id on every render, which would remount the open submenu.
             <DropdownMenuSub key={eq.name}>
               <DropdownMenuSubTrigger
-                className={`${itemClass} ${custody.phase === 'in_clinic' ? 'bg-status-card-blue' : ''}`}
+                className={`${itemClass} ${custody.phase === 'in_clinic' ? 'bg-status-tint-blue' : ''}`}
                 data-testid={`add-equipment-${eq.name}`}
               >
                 <span className="flex w-full items-center gap-2">
@@ -119,7 +119,7 @@ export default function AddEquipmentSubmenu({
                   return (
                     <DropdownMenuItem
                       key={u.team}
-                      className={`${itemClass} ${u.status !== 'Available' ? 'bg-status-card-blue' : ''}`}
+                      className={`${itemClass} ${u.status !== 'Available' ? 'bg-status-tint-blue' : ''}`}
                       data-testid={`add-equipment-unit-${u.team}`}
                       onClick={() => void assign(eq.name, u.team)}
                     >

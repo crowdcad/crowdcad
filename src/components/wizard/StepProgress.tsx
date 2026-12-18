@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import { Check } from '@/components/ui/icons';
 import type { WizardStep, WizardStepStatus } from './types';
 
 type Props = {
@@ -21,81 +23,60 @@ const STATUS_ANNOUNCEMENT: Record<WizardStepStatus, string> = {
   upcoming: 'upcoming',
 };
 
-const DOT_CLASS: Record<WizardStepStatus, string> = {
-  completed: 'h-3 w-3 bg-accent hover:bg-accent/80 cursor-pointer',
-  current: 'h-4 w-4 bg-accent ring-4 ring-accent/25',
-  upcoming: 'h-3 w-3 bg-surface-deeper border border-surface-liner cursor-not-allowed',
-};
+/** A step's mark: done once looked at with nothing left to do, a red asterisk while something's required, a dash until seen. */
+function StepMark({ step, seen, current }: { step: WizardStep; seen: boolean; current: boolean }) {
+  if (step.needsAction) return <span className="shrink-0 font-mono text-sm leading-none text-status-red" aria-hidden>*</span>;
+  if (current) return null;
+  if (seen && step.isComplete) return <Check className="h-3.5 w-3.5 shrink-0 text-status-green" aria-hidden />;
+  return <span className="h-px w-2.5 shrink-0 bg-surface-faint/70" aria-hidden />;
+}
 
 /**
- * The "dot-line-dot" progress indicator. Dots and labels sit in the same
- * N-column grid (one column per step) so a dot and its label are always
- * exactly aligned regardless of label width. The connecting line is a
- * single element positioned behind the dots, spanning from the first dot's
- * center to the last dot's center — computed in JS (percentages of the
- * grid, not per-dot DOM measurement) so it's exact at any width, including
- * when this bar is stretched across a much wider column than the step
- * content below it.
+ * One full-width bar of steps. Each step is as wide as its number and name; the step you're on takes the
+ * rest of the width and gets the blue line underneath, growing and shrinking smoothly as you move. A step
+ * gets its tick only once it's been looked at and has nothing left to do; until then a dash, or a red
+ * asterisk while something on it is required. On a narrow screen the other steps' names shorten so the
+ * current one keeps its name.
  */
 export default function StepProgress({ steps, currentStepId, onStepChange, className }: Props) {
-  const currentIndex = steps.findIndex((s) => s.id === currentStepId);
-  const n = steps.length;
-  const gridStyle = { gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` };
-
-  // Each dot sits centered in its own 100/n-wide column, so the first dot's
-  // center is inset from the left edge by half a column, and symmetrically
-  // for the last dot on the right.
-  const insetPct = n > 0 ? 50 / n : 0;
-  const spanPct = 100 - 2 * insetPct;
-  const completedPct = n > 1 ? (Math.max(currentIndex, 0) / (n - 1)) * spanPct : 0;
-
+  const [seen, setSeen] = useState<Set<string>>(() => new Set([currentStepId]));
+  useEffect(() => setSeen((s) => (s.has(currentStepId) ? s : new Set(s).add(currentStepId))), [currentStepId]);
   return (
-    <div className={`w-full ${className ?? ''}`}>
-      <div className="relative h-4">
-        <div
-          aria-hidden="true"
-          role="presentation"
-          className="absolute top-1/2 -translate-y-1/2 h-0.5 rounded-full bg-surface-liner"
-          style={{ left: `${insetPct}%`, right: `${insetPct}%` }}
-        />
-        <div
-          aria-hidden="true"
-          role="presentation"
-          className="absolute top-1/2 -translate-y-1/2 h-0.5 rounded-full bg-accent transition-[width]"
-          style={{ left: `${insetPct}%`, width: `${completedPct}%` }}
-        />
-
-        <ol aria-label="Progress" className="relative grid h-full" style={gridStyle}>
-          {steps.map((step) => {
-            const status = getStatus(step, currentStepId);
-            const clickable = status !== 'upcoming';
-
-            return (
-              <li key={step.id} className="flex items-center justify-center">
-                <button
-                  type="button"
-                  disabled={!clickable}
-                  aria-current={status === 'current' ? 'step' : undefined}
-                  aria-label={`${step.label}: ${STATUS_ANNOUNCEMENT[status]}`}
-                  onClick={() => clickable && onStepChange(step.id)}
-                  className={`shrink-0 rounded-full transition-all disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-deepest ${DOT_CLASS[status]}`}
-                />
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-
-      <div aria-hidden="true" className="grid mt-2" style={gridStyle}>
-        {steps.map((step) => (
-          <div
+    <ol aria-label="Progress" className={`flex h-11 w-full border-y border-surface-liner ${className ?? ''}`}>
+      {steps.map((step, i) => {
+        const status = getStatus(step, currentStepId);
+        const current = status === 'current';
+        const clickable = status !== 'upcoming';
+        return (
+          <li
             key={step.id}
-            className="text-center text-sm leading-tight text-surface-faint whitespace-nowrap overflow-hidden text-ellipsis px-1"
+            className={`flex min-w-0 border-r border-surface-liner transition-[flex-grow] duration-300 ease-out last:border-r-0 motion-reduce:transition-none ${current ? 'flex-[1_0_auto]' : 'flex-[0_1_auto]'}`}
           >
-            {step.label}
-          </div>
-        ))}
-      </div>
-    </div>
+            <button
+              type="button"
+              disabled={!clickable}
+              aria-current={current ? 'step' : undefined}
+              aria-label={`${step.label}: ${step.needsAction ? 'needs your input' : status === 'completed' && !seen.has(step.id) ? 'not looked at yet' : STATUS_ANNOUNCEMENT[status]}`}
+              onClick={() => clickable && onStepChange(step.id)}
+              className={`relative flex h-full w-full min-w-0 items-center gap-2 px-4 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:cursor-default ${
+                current
+                  ? 'text-surface-light'
+                  : status === 'completed'
+                    ? 'text-surface-light/85 hover:text-surface-light'
+                    : 'text-surface-faint'
+              }`}
+            >
+              <span className={`font-mono text-xs ${current ? 'text-accent' : 'text-surface-faint/70'}`}>{i + 1}</span>
+              <span className={current ? 'whitespace-nowrap' : 'truncate'}>{step.label}</span>
+              <StepMark step={step} seen={seen.has(step.id)} current={current} />
+              <span
+                aria-hidden
+                className={`absolute inset-x-0 -bottom-px h-0.5 bg-accent transition-opacity duration-300 ${current ? 'opacity-100' : 'opacity-0'}`}
+              />
+            </button>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

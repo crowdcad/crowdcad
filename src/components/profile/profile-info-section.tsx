@@ -1,16 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Button, Card, CardBody } from '@heroui/react';
+import { SettingsBlock, TextAction } from '@/components/settings/blocks';
 import type { ServiceUser } from '@/lib/services';
 import EditProfileForm from './edit-profile-form';
-import { PROFILE_ACTION_BUTTON } from './buttonStyles';
+import { useRole } from '@/hooks/useAdmin';
+import { ROLE_LABELS } from '@/lib/roles';
 
 export default function ProfileInfoSection({ user }: { user: ServiceUser }) {
   const [editing, setEditing] = useState(false);
   // The saved name, shown before the auth state catches up.
   const [savedName, setSavedName] = useState<string | null | undefined>(undefined);
   const displayName = savedName !== undefined ? savedName : user.displayName;
+  const { role, loading: roleLoading } = useRole();
 
   // Old /profile/edit links land here with ?edit=1 and open the editor.
   useEffect(() => {
@@ -23,22 +25,24 @@ export default function ProfileInfoSection({ user }: { user: ServiceUser }) {
   }, []);
 
   return (
-    <Card isBlurred className="w-full border border-default-200 bg-surface-deep/40">
-      <CardBody className="p-6">
+    <SettingsBlock title="Profile" action={editing ? null : <TextAction onClick={() => setEditing(true)}>Edit Profile</TextAction>}>
         {editing ? (
-          <EditProfileForm user={user} onClose={() => setEditing(false)} onSaved={setSavedName} />
+          <div className="py-3">
+            <EditProfileForm user={user} onClose={() => setEditing(false)} onSaved={setSavedName} />
+          </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="border-b border-surface-liner/60 py-3">
             <div className="min-w-0">
               <p className="text-lg font-medium">{displayName || 'No display name'}</p>
               <p className="break-all text-surface-light/70">{user.email}</p>
+              {!roleLoading && (
+                <p className="mt-1 text-sm text-surface-faint" data-testid="profile-role">
+                  Role: {ROLE_LABELS[role]}
+                </p>
+              )}
             </div>
-            <Button variant="bordered" size="md" radius="lg" className={PROFILE_ACTION_BUTTON} onPress={() => setEditing(true)}>
-              Edit Profile
-            </Button>
           </div>
         )}
-      </CardBody>
-    </Card>
+    </SettingsBlock>
   );
 }

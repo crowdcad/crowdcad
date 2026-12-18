@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Card, CardBody, Switch } from '@heroui/react';
+import { Switch } from '@heroui/react';
+import { Segmented, SettingRow, SettingsBlock } from '@/components/settings/blocks';
+import { THEME_OPTIONS, useThemePref } from '@/lib/theme';
 import { useAdmin } from '@/hooks/useAdmin';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSurgeFlashing } from '@/hooks/useSurgeFlashing';
@@ -14,13 +16,7 @@ function UiStyleRow() {
   const [condensed, setCondensed] = useState(true);
   useEffect(() => setCondensed(getUiStyle() === 'condensed'), []);
   return (
-    <div className="flex items-center justify-between gap-4 mt-6 pt-6 border-t border-default-200">
-      <div>
-        <p className="font-medium">Condensed UI</p>
-        <p className="text-sm text-surface-light/70">
-          Sharp corners, tighter spacing and the condensed font. Turn off for the classic rounded look. Applies to this browser.
-        </p>
-      </div>
+    <SettingRow label="Condensed UI" hint="Sharp corners, tighter spacing and the condensed font. Turn off for the classic rounded look. Applies to this browser.">
       <Switch
         isSelected={condensed}
         onValueChange={(on) => {
@@ -30,7 +26,7 @@ function UiStyleRow() {
         aria-label="Condensed UI"
         classNames={{ wrapper: 'group-data-[selected=true]:bg-accent' }}
       />
-    </div>
+    </SettingRow>
   );
 }
 
@@ -38,20 +34,15 @@ export default function PreferencesSection() {
   const { enabled, setEnabled } = useReducedMotion();
   const { flashingDisabled, setFlashingDisabled } = useSurgeFlashing();
   const { isAdmin } = useAdmin();
+  const [theme, setTheme] = useThemePref();
 
   return (
-    <div className="space-y-6 w-full">
-      <h2 className="text-3xl font-bold">Preferences</h2>
-
-      <Card isBlurred className="w-full border border-default-200 bg-surface-deep/40">
-        <CardBody className="p-6">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="font-medium">Reduce motion</p>
-              <p className="text-sm text-surface-light/70">
-                Minimize animations and transitions throughout the app.
-              </p>
-            </div>
+    <div className="w-full space-y-12">
+      <SettingsBlock title="Preferences">
+          <SettingRow label="Theme" hint="System follows your device's light or dark setting. Applies to this browser.">
+            <Segmented label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
+          </SettingRow>
+          <SettingRow label="Reduce motion" hint="Minimize animations and transitions throughout the app.">
             {/* Switch defaults to color="primary", which this dark theme
                 repurposes into a near-black grey (see #49); override the
                 selected-track background with the actual accent blue. */}
@@ -61,24 +52,17 @@ export default function PreferencesSection() {
               aria-label="Reduce motion"
               classNames={{ wrapper: 'group-data-[selected=true]:bg-accent' }}
             />
-          </div>
-          <div className="flex items-center justify-between gap-4 mt-6 pt-6 border-t border-default-200">
-            <div>
-              <p className="font-medium">Flash surge alerts</p>
-              <p className="text-sm text-surface-light/70">
-                Blink the Surge button and overdue Pending calls. When off, they stay solid orange.
-              </p>
-            </div>
+          </SettingRow>
+          <SettingRow label="Flash surge alerts" hint="Blink the Surge button and overdue Pending calls. When off, they stay solid orange.">
             <Switch
               isSelected={!flashingDisabled}
               onValueChange={(on) => setFlashingDisabled(!on)}
               aria-label="Flash surge alerts"
               classNames={{ wrapper: 'group-data-[selected=true]:bg-accent' }}
             />
-          </div>
+          </SettingRow>
           {isAdmin && <UiStyleRow />}
-        </CardBody>
-      </Card>
+      </SettingsBlock>
 
       <LanguageSection />
     </div>

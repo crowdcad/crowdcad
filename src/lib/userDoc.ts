@@ -5,6 +5,8 @@ export interface UserDoc {
   phoneNumber?: string | null;
   lastPasswordChange?: unknown;
   isAdmin?: boolean;
+  /** 'supervisor' | 'dispatcher' | 'responder' (src/lib/roles.ts); missing on accounts from before roles. */
+  role?: string;
   /** Built-in preset id ('crowdcad-default' | 'crowdcad-french') or a dispatchVocabularyPresets doc id. */
   dispatchVocabularyPresetId?: string;
 }
