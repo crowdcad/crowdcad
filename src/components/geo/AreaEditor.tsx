@@ -6,6 +6,7 @@ import { Redo2, Trash2, Undo2, X } from '@/components/ui/icons';
 import { usePolygonDraft } from '@/hooks/usePolygonDraft';
 import { areaBounds } from '@/lib/geo/layers';
 import { DEFAULT_BASEMAP_ID, validChoice } from '@/lib/geo/basemaps';
+import { viewOfPlace, type PlaceResult } from '@/lib/geo/geocode';
 import { PREF, usePref } from '@/lib/geo/prefs';
 import type { LatLon, MapArea } from '@/lib/geo/types';
 import AreaVertex, { areaDraftShapes, areaVertexPins, MIN_AREA_POINTS } from './AreaVertex';
@@ -28,6 +29,8 @@ export default function AreaEditor({
   heightClassName = 'h-[55vh] min-h-[320px]',
   tutorial = false,
   className,
+  startQuery,
+  startAt,
 }: {
   area: MapArea | undefined;
   onChange: (area: MapArea | null) => void;
@@ -36,13 +39,18 @@ export default function AreaEditor({
   /** Lite's tutorial tips, one at a time: map format, then place, then the area. */
   tutorial?: boolean;
   className?: string;
+  /** The venue's address: put in the search box, and searched on open when there is no area or `startAt` yet. */
+  startQuery?: string;
+  /** Where the address was found (picked in venue setup): the map opens there when there is no area yet. */
+  startAt?: PlaceResult;
 }) {
   const draft = usePolygonDraft<{ lat: number; lng: number }>({ points: area?.polygon ?? [], closed: (area?.polygon.length ?? 0) >= MIN_AREA_POINTS });
   const { points, closed, selected } = draft;
   const [basemapId, setBasemapId] = usePref<string>(PREF.alignBasemap, DEFAULT_BASEMAP_ID);
   const [view, setView] = useState<BasemapViewRequest | undefined>(() =>
-    area && area.polygon.length >= 3 ? { key: 1, bounds: areaBounds(area) } : undefined,
+    area && area.polygon.length >= 3 ? { key: 1, bounds: areaBounds(area) } : startAt ? { key: 1, ...viewOfPlace(startAt) } : undefined,
   );
+  const hasStart = Boolean((area && area.polygon.length >= 3) || startAt);
   const centerRef = useRef<LatLon | undefined>(undefined);
   // Tutorial progress: a picked format or place moves past its tip (so does
   // placing points, for anyone who skips ahead). A tip hides while its
@@ -83,9 +91,11 @@ export default function AreaEditor({
         <div className="relative flex-1" onFocusCapture={() => setFocused('search')} onBlurCapture={() => setFocused(null)}>
           <PlaceSearch
             near={() => centerRef.current}
+            initialQuery={startQuery}
+            autoGo={!hasStart}
             onPick={(r) => {
               setPlacePicked(true);
-              setView((v) => ({ key: (v?.key ?? 0) + 1, ...(r.bbox ? { bounds: r.bbox } : { center: { lat: r.lat, lon: r.lon }, zoom: 17 }) }));
+              setView((v) => ({ key: (v?.key ?? 0) + 1, ...viewOfPlace(r) }));
             }}
           />
           {tutorialStep === 2 && focused !== 'search' && (

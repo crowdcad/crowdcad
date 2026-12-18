@@ -51,13 +51,13 @@ const BAR_COUNT = 14;
 
 type Props = { event: Event };
 
-// The count sits on a chip tinted like a team card's status pill
-// (bg-status-card-* / border-status-card-ring-*), so the colors read the same.
+// The count sits on a chip in the same solid colour as a team card's status
+// pill (bg-status-card-* with its text-status-on-*), so the colors read the same.
 // The number is raised 1px: Rajdhani digits sit below the line box's center.
 export function CountPill({ colorClass, count, label }: { colorClass: string; count: number; label: string }) {
   return (
     <span
-      className={`min-w-7 h-6 px-1.5 inline-flex items-center justify-center rounded-md border text-sm font-semibold leading-none text-surface-light tabular-nums ${colorClass}`}
+      className={`min-w-7 h-6 px-1.5 inline-flex items-center justify-center rounded-md text-sm font-semibold leading-none tabular-nums ${colorClass}`}
       aria-label={`${count} ${label}`}
       title={label}
     >
@@ -101,9 +101,9 @@ export default function AvailabilitySurgeStrip({ event }: Props) {
       data-testid="availability-surge-strip"
     >
       <div className="flex items-center gap-1.5 shrink-0">
-        <CountPill colorClass="border-status-card-ring-green bg-status-card-green" count={summary.available} label={t('Available')} />
-        <CountPill colorClass="border-status-card-ring-blue bg-status-card-blue" count={summary.onBreakOrClinic} label={t('On Break/Clinic')} />
-        <CountPill colorClass="border-status-card-ring-red bg-status-card-red" count={summary.onCalls} label={t('On Calls')} />
+        <CountPill colorClass="bg-status-card-green text-status-on-green" count={summary.available} label={t('Available')} />
+        <CountPill colorClass="bg-status-card-blue text-status-on-blue" count={summary.onBreakOrClinic} label={t('On Break/Clinic')} />
+        <CountPill colorClass="bg-status-card-red text-status-on-red" count={summary.onCalls} label={t('On Calls')} />
       </div>
 
       <div className="flex items-center gap-2 shrink-0">

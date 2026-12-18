@@ -91,7 +91,7 @@ export default function VehicleManagementSection({
             </Button>
           </div>
           {vehicles.length > 0 && (
-            <ScrollShadow className="space-y-2 pr-2 max-h-[calc(100vh-470px)] scrollbar-hide">
+            <ScrollShadow className="min-h-0 flex-1 space-y-2 pr-2 scrollbar-hide">
               {vehicles.map((vehicle, idx) => (
                 <div key={vehicle.id} data-testid="vehicle-row" className="rounded-sm p-1 bg-default/40">
                   <div className="flex items-center gap-2 px-2 py-1">

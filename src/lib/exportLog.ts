@@ -1,6 +1,6 @@
 import type { Call, Event } from '@/app/types';
 import { getCallZoneIds } from '@/lib/zones';
-import { callComplaintCategory, complaintCategoryLabel } from '@/lib/complaintCategories';
+import { callComplaintCategory, complaintCategoryLabel, type ComplaintCategoryConfig } from '@/lib/complaintCategories';
 import { isCallResolved } from '@/lib/clinics';
 
 export type ExportVariant = 'summary' | 'detail';
@@ -85,7 +85,8 @@ function callFirstTimestamp(call: Call): number | undefined {
   return call.log && call.log.length > 0 ? call.log[0].timestamp : undefined;
 }
 
-export function buildDetailRows(event: Event, options: ExportLogOptions): string[][] {
+/** `categories`: the organization's complaint categories (Profile > Admin); the built-in list without. */
+export function buildDetailRows(event: Event, options: ExportLogOptions, categories?: ComplaintCategoryConfig): string[][] {
   const header = ['Call #', 'Date', 'Time', 'Location', 'Chief Complaint', 'Category', 'Age', 'Gender', 'Outcome', 'Transported'];
   if (options.includeTeam) header.push('Assigned Team', 'Transport Unit');
   if (options.includeNotes) header.push('Notes');
@@ -103,7 +104,7 @@ export function buildDetailRows(event: Event, options: ExportLogOptions): string
       time || '',
       resolveLocationLabel(call, event, options.locationMode),
       call.chiefComplaint || '',
-      complaintCategoryLabel(callComplaintCategory(call)),
+      complaintCategoryLabel(callComplaintCategory(call, categories), categories),
       age,
       call.gender || '',
       call.outcome || call.status || '',

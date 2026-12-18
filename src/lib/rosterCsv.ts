@@ -13,7 +13,7 @@ export const ROSTER_IMPORT_FIELDS: { key: RosterImportField; label: string }[] =
   { key: 'lastName', label: 'Last name (if separate)' },
   { key: 'licensure', label: 'Licensure' },
   { key: 'eventsStaffed', label: 'Events staffed' },
-  { key: 'region', label: 'City / region' },
+  { key: 'region', label: 'Region' },
   { key: 'email', label: 'Email' },
   { key: 'phone', label: 'Phone' },
   { key: 'notes', label: 'Notes' },

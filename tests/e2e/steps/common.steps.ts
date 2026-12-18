@@ -30,6 +30,11 @@ When('I click the {string} link', async ({ page }, name: string) => {
   await page.getByRole('link', { name }).click();
 });
 
+// The home page has its own links (e.g. Venues on the right rail) with the navbar's names.
+When('I click the {string} link in the navbar', async ({ page }, name: string) => {
+  await page.locator('header').getByRole('link', { name, exact: true }).click();
+});
+
 When('I click the {string} tab', async ({ page }, name: string) => {
   await page.getByRole('tab', { name }).click();
 });

@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Card, CardBody, Chip, Input } from '@heroui/react';
+import { Chip, Input } from '@heroui/react';
+import { PlusGlyph, SettingsBlock, TextAction } from '@/components/settings/blocks';
 import { useCertifications } from '@/hooks/useCertifications';
 import { DEFAULT_CERTIFICATIONS } from '@/lib/certificationsService';
-import { PROFILE_ACTION_BUTTON } from './buttonStyles';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import CrowdcadLoader from '@/components/ui/crowdcad-loader';
 
@@ -44,22 +44,20 @@ export default function AdminCertificationsSection() {
   };
 
   return (
-    <Card isBlurred className="w-full border border-default-200 bg-surface-deep/40">
-      <CardBody className="p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-xl font-semibold">Certifications</h3>
-          <Button size="md" radius="lg" variant="bordered" className={PROFILE_ACTION_BUTTON} onPress={handleReset} isDisabled={loading || saving}>
-            Reset to defaults
-          </Button>
-        </div>
-        <p className="text-sm text-surface-light/70 mb-4">
-          Certifications available when adding team members to an event.
-        </p>
+    <SettingsBlock
+      title="Certifications"
+      description="Offered when adding team members to an event."
+      action={
+        <TextAction onClick={handleReset} disabled={loading || saving}>
+          Reset to defaults
+        </TextAction>
+      }
+    >
 
         {loading ? (
           <CrowdcadLoader className="h-6 w-6 text-accent" />
         ) : (
-          <div className="flex flex-wrap gap-2 mb-4">
+          <div className="flex flex-wrap items-center gap-2 py-3">
             {certifications.map((cert) => (
               <Chip
                 key={cert}
@@ -76,8 +74,9 @@ export default function AdminCertificationsSection() {
           </div>
         )}
 
-        <div className="flex gap-2">
+        <div className="max-w-sm">
           <Input
+            aria-label="Add certification"
             value={newCert}
             onChange={(e) => setNewCert(e.target.value)}
             onKeyDown={(e) => {
@@ -86,14 +85,12 @@ export default function AdminCertificationsSection() {
                 handleAdd();
               }
             }}
-            placeholder="Add certification"
+            placeholder="Add a certification, then Enter"
+            startContent={<PlusGlyph className="text-surface-faint" />}
+            isDisabled={saving}
             classNames={FIELD_CLASSNAMES}
           />
-          <Button onPress={handleAdd} isDisabled={saving || !newCert.trim()} className="bg-accent">
-            Add
-          </Button>
         </div>
-      </CardBody>
-    </Card>
+    </SettingsBlock>
   );
 }

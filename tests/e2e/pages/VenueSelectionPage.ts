@@ -14,7 +14,7 @@ export class VenueSelectionPage {
   constructor(page: Page) {
     this.page = page;
     this.heading = page.getByRole('heading', { name: 'Venues', exact: true, level: 1 });
-    this.newVenueButton = page.getByRole('button', { name: 'New Venue' });
+    this.newVenueButton = page.getByRole('button', { name: 'New venue' });
     this.venueSearchInput = page.getByPlaceholder('Search venues...');
   }
 

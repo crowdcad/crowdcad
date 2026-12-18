@@ -79,6 +79,11 @@ export function freshenSnapshot(prev: Event | undefined, incoming: Event): Event
   return extensions.reduce((event, x) => (x.freshen ? x.freshen(prev, event) : event), incoming);
 }
 
+/** What every pack adds to the write that ends an event. */
+export function endPatch(event: Event, now: number): Partial<Event> {
+  return extensions.reduce<Partial<Event>>((patch, x) => ({ ...patch, ...x.endPatch?.({ ...event, ...patch }, now) }), {});
+}
+
 /** Whether any pack wants automatic alerts off right now. */
 export function alertsMuted(event: Event): boolean {
   return extensions.some((x) => x.alertsMuted?.(event));

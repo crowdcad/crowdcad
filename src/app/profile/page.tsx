@@ -2,11 +2,18 @@
 
 import { useAuth } from '@/hooks/useauth';
 import LoadingScreen from '@/components/ui/loading-screen';
+import SectionedPage, { PageSection } from '@/components/layout/sectionedpage';
 import ProfileInfoSection from '@/components/profile/profile-info-section';
 import SecuritySection from '@/components/profile/security-section';
 import PreferencesSection from '@/components/profile/preferences-section';
-import AdminSection from '@/components/profile/admin-section';
 
+const SECTIONS = [
+  { id: 'profile', label: 'Profile' },
+  { id: 'security', label: 'Security' },
+  { id: 'preferences', label: 'Preferences' },
+];
+
+/** Profile: your own account and preferences. The organization's setup is in Settings (admins). */
 export default function ProfilePage() {
   const { user, ready } = useAuth();
 
@@ -14,13 +21,16 @@ export default function ProfilePage() {
   if (!user) return <div className="p-8">You are not signed in.</div>;
 
   return (
-    <main className="relative min-h-[calc(100vh-3.5rem)] bg-surface-deepest text-surface-light">
-      <div className="relative z-10 max-w-3xl mx-auto px-6 py-12 space-y-10">
+    <SectionedPage title="Profile" sections={SECTIONS} testId="profile-page">
+      <PageSection id="profile">
         <ProfileInfoSection user={user} />
+      </PageSection>
+      <PageSection id="security">
         <SecuritySection user={user} />
+      </PageSection>
+      <PageSection id="preferences">
         <PreferencesSection />
-        <AdminSection currentUser={user} />
-      </div>
-    </main>
+      </PageSection>
+    </SectionedPage>
   );
 }

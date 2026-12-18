@@ -6,6 +6,7 @@ import { CheckCircle2, Circle } from '@/components/ui/icons';
 import type { Layer } from '@/app/types';
 import { alignmentFromBounds, layerAlignment, layerArea } from '@/lib/geo/layers';
 import type { MapAlignment } from '@/lib/geo/types';
+import type { PlaceResult } from '@/lib/geo/geocode';
 import AlignMap from '@/components/geo/AlignMap';
 import HelpTip from '@/components/geo/HelpTip';
 
@@ -20,9 +21,12 @@ export interface MapAlignmentStepProps {
   /** The venue's layers, with a just-chosen image shown by its preview URL. */
   layers: Layer[];
   onAlignmentChange: (layerId: string, alignment: MapAlignment | null) => void;
+  /** The venue's address, and where it was found: the basemap starts there. */
+  startQuery?: string;
+  startAt?: PlaceResult;
 }
 
-export default function MapAlignmentStep({ uid, layers, onAlignmentChange }: MapAlignmentStepProps) {
+export default function MapAlignmentStep({ uid, layers, onAlignmentChange, startQuery, startAt }: MapAlignmentStepProps) {
   const imageLayers = layers.filter((l) => l.mapUrl);
   const areaLayers = layers.filter((l) => layerArea(l));
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -124,6 +128,8 @@ export default function MapAlignmentStep({ uid, layers, onAlignmentChange }: Map
                 layer={{ id: layer.id, name: layer.name, mapUrl: layer.mapUrl! }}
                 ownerUid={uid}
                 initial={current(layer)}
+                startQuery={startQuery}
+                startAt={startAt}
                 onChange={(a) => {
                   onAlignmentChange(layer.id, a);
                   setKeptId(a ? layer.id : null);

@@ -1,5 +1,6 @@
 import PocketBase, { ClientResponseError } from 'pocketbase';
 import { applyUpdate, EVENT_DOCS, fromNestedRecord, isNestedCollection, mergeDeep, nestedRecord, pbDocRef, type PbDocRef } from '@/lib/services/pocketbase/docPaths';
+import { serverPocketbaseUrl } from '@/lib/services/pocketbase/url';
 import { ServerAuthError, ServerConfigError, type ServerDoc, type ServerStore, type ServerTx } from './serverStore';
 
 /**
@@ -15,9 +16,7 @@ import { ServerAuthError, ServerConfigError, type ServerDoc, type ServerStore, t
 
 const SYSTEM_FIELDS = ['collectionId', 'collectionName', 'created', 'updated', 'expand'];
 
-function serverUrl(): string {
-  return process.env.PB_URL || process.env.NEXT_PUBLIC_POCKETBASE_URL || 'http://127.0.0.1:8090';
-}
+const serverUrl = () => serverPocketbaseUrl();
 
 function splitPath(path: string): { col: string; id: string } {
   const at = path.lastIndexOf('/');

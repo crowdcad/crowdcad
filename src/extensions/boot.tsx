@@ -5,7 +5,14 @@
  * page renders.
  */
 import './installed';
+import { withMember } from './index';
 
 export default function ExtensionsBoot() {
-  return null;
+  return (
+    <>
+      {withMember('Global').map(({ id, Global }) => (
+        <Global key={id} />
+      ))}
+    </>
+  );
 }

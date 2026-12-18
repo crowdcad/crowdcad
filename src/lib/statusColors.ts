@@ -1,8 +1,16 @@
 import type { Event } from '@/app/types';
 
+/**
+ * How a status looks. A status button or select is a solid fill with its own
+ * text colour (`fillClass`, or `onClass` for the text alone); a chip that holds
+ * one is an empty box outlined in the same colour (`chipClass`). Never the
+ * status colour at low opacity behind text. Colours: src/lib/colorTokens.js.
+ */
 export type DispatchStatusColor = {
   borderClass: string;
   fillClass: string;
+  /** The text colour that goes on fillClass. */
+  onClass: string;
   textClass: string;
   chipClass: string;
   rowClass: string;
@@ -10,12 +18,43 @@ export type DispatchStatusColor = {
 
 const DEFAULT_STATUS_COLOR: DispatchStatusColor = {
   borderClass: 'border-surface-liner',
-  fillClass: 'bg-surface-liner/40',
+  fillClass: 'bg-surface-liner text-surface-light',
+  onClass: 'text-surface-light',
   textClass: 'text-surface-light',
-  chipClass: 'border border-surface-liner bg-surface-liner/50',
+  chipClass: 'border border-surface-liner bg-transparent',
   rowClass: '',
 };
 
+// Written out in full so Tailwind finds every class.
+const RED: Omit<DispatchStatusColor, 'textClass' | 'rowClass'> = {
+  borderClass: 'border-status-card-ring-red',
+  fillClass: 'bg-status-card-red text-status-on-red hover:!bg-status-card-hover-red data-[hover=true]:!bg-status-card-hover-red data-[pressed=true]:!bg-status-card-hover-red',
+  onClass: 'text-status-on-red',
+  chipClass: 'border border-status-card-ring-red bg-transparent',
+};
+const GREEN: Omit<DispatchStatusColor, 'textClass' | 'rowClass'> = {
+  borderClass: 'border-status-card-ring-green',
+  fillClass: 'bg-status-card-green text-status-on-green hover:!bg-status-card-hover-green data-[hover=true]:!bg-status-card-hover-green data-[pressed=true]:!bg-status-card-hover-green',
+  onClass: 'text-status-on-green',
+  chipClass: 'border border-status-card-ring-green bg-transparent',
+};
+const BLUE: Omit<DispatchStatusColor, 'textClass' | 'rowClass'> = {
+  borderClass: 'border-status-card-ring-blue',
+  fillClass: 'bg-status-card-blue text-status-on-blue hover:!bg-status-card-hover-blue data-[hover=true]:!bg-status-card-hover-blue data-[pressed=true]:!bg-status-card-hover-blue',
+  onClass: 'text-status-on-blue',
+  chipClass: 'border border-status-card-ring-blue bg-transparent',
+};
+const YELLOW: Omit<DispatchStatusColor, 'textClass' | 'rowClass'> = {
+  borderClass: 'border-status-card-ring-yellow',
+  fillClass: 'bg-status-card-yellow text-status-on-yellow hover:!bg-status-card-hover-yellow data-[hover=true]:!bg-status-card-hover-yellow data-[pressed=true]:!bg-status-card-hover-yellow',
+  onClass: 'text-status-on-yellow',
+  chipClass: 'border border-status-card-ring-yellow bg-transparent',
+};
+const red: DispatchStatusColor = { ...RED, textClass: 'text-status-red', rowClass: '' };
+const redBusy: DispatchStatusColor = { ...RED, textClass: 'text-status-red', rowClass: 'bg-status-tint-red' };
+const green: DispatchStatusColor = { ...GREEN, textClass: 'text-status-green', rowClass: '' };
+const blue: DispatchStatusColor = { ...BLUE, textClass: 'text-status-blue', rowClass: '' };
+const yellow: DispatchStatusColor = { ...YELLOW, textClass: 'text-status-orange', rowClass: '' };
 
 /**
  * Background of the open call/clinic table row and its notes/log row. The tables sit on
@@ -36,30 +75,12 @@ export const TRACKING_RESOLVED_CARD_CLASS = 'tracking-resolved-card';
 export const TRACKING_RESOLVED_CHIP_CLASS = '!bg-transparent';
 
 export const STATUS_COLORS: Record<string, DispatchStatusColor> = {
-  Available: {
-    borderClass: 'border-status-card-ring-green',
-    fillClass: 'bg-status-card-green',
-    textClass: 'text-status-green',
-    chipClass: 'border border-status-card-ring-green bg-status-card-green',
-    rowClass: '',
-  },
+  Available: green,
   Assigned: DEFAULT_STATUS_COLOR,
   Pending: DEFAULT_STATUS_COLOR,
   Detached: DEFAULT_STATUS_COLOR,
-  Delivered: {
-    borderClass: 'border-status-card-ring-green',
-    fillClass: 'bg-status-card-green',
-    textClass: 'text-status-green',
-    chipClass: 'border border-status-card-ring-green bg-status-card-green',
-    rowClass: '',
-  },
-  'Delivered Eq': {
-    borderClass: 'border-status-card-ring-yellow',
-    fillClass: 'bg-status-card-yellow',
-    textClass: 'text-status-orange',
-    chipClass: 'border border-status-card-ring-yellow bg-status-card-yellow',
-    rowClass: '',
-  },
+  Delivered: green,
+  'Delivered Eq': yellow,
   Refusal: DEFAULT_STATUS_COLOR,
   NMM: DEFAULT_STATUS_COLOR,
   'Treat and Release': DEFAULT_STATUS_COLOR,
@@ -67,85 +88,19 @@ export const STATUS_COLORS: Record<string, DispatchStatusColor> = {
   Rolled: DEFAULT_STATUS_COLOR,
   'Rolled from Scene': DEFAULT_STATUS_COLOR,
   'Unable to Locate': DEFAULT_STATUS_COLOR,
-  'On Break': {
-    borderClass: 'border-status-card-ring-blue',
-    fillClass: 'bg-status-card-blue',
-    textClass: 'text-status-blue',
-    chipClass: 'border border-status-card-ring-blue bg-status-card-blue',
-    rowClass: '',
-  },
-  'In Clinic': {
-    borderClass: 'border-status-card-ring-blue',
-    fillClass: 'bg-status-card-blue',
-    textClass: 'text-status-blue',
-    chipClass: 'border border-status-card-ring-blue bg-status-card-blue',
-    rowClass: '',
-  },
+  'On Break': blue,
+  'In Clinic': blue,
   // MCI mode: Triage reads as on call, Treatment as clinic, Unavailable as the default gray.
-  Triage: {
-    borderClass: 'border-status-card-ring-red',
-    fillClass: 'bg-status-card-red',
-    textClass: 'text-status-red',
-    chipClass: 'border border-status-card-ring-red bg-status-card-red',
-    rowClass: '',
-  },
-  Treatment: {
-    borderClass: 'border-status-card-ring-blue',
-    fillClass: 'bg-status-card-blue',
-    textClass: 'text-status-blue',
-    chipClass: 'border border-status-card-ring-blue bg-status-card-blue',
-    rowClass: '',
-  },
+  Triage: red,
+  Treatment: blue,
   Unavailable: DEFAULT_STATUS_COLOR,
-  'Retrieving Eq': {
-    borderClass: 'border-status-card-ring-yellow',
-    fillClass: 'bg-status-card-yellow',
-    textClass: 'text-status-orange',
-    chipClass: 'border border-status-card-ring-yellow bg-status-card-yellow',
-    rowClass: '',
-  },
-  'Returning Eq': {
-    borderClass: 'border-status-card-ring-yellow',
-    fillClass: 'bg-status-card-yellow',
-    textClass: 'text-status-orange',
-    chipClass: 'border border-status-card-ring-yellow bg-status-card-yellow',
-    rowClass: '',
-  },
-  'En Route Eq': {
-    borderClass: 'border-status-card-ring-yellow',
-    fillClass: 'bg-status-card-yellow',
-    textClass: 'text-status-orange',
-    chipClass: 'border border-status-card-ring-yellow bg-status-card-yellow',
-    rowClass: '',
-  },
-  Assisting: {
-    borderClass: 'border-status-card-ring-yellow',
-    fillClass: 'bg-status-card-yellow',
-    textClass: 'text-status-orange',
-    chipClass: 'border border-status-card-ring-yellow bg-status-card-yellow',
-    rowClass: '',
-  },
-  'En Route': {
-    borderClass: 'border-status-card-ring-red',
-    fillClass: 'bg-status-card-red',
-    textClass: 'text-status-red',
-    chipClass: 'border border-status-card-ring-red bg-status-card-red',
-    rowClass: 'bg-status-card-red',
-  },
-  'On Scene': {
-    borderClass: 'border-status-card-ring-red',
-    fillClass: 'bg-status-card-red',
-    textClass: 'text-status-red',
-    chipClass: 'border border-status-card-ring-red bg-status-card-red',
-    rowClass: 'bg-status-card-red',
-  },
-  Transporting: {
-    borderClass: 'border-status-card-ring-red',
-    fillClass: 'bg-status-card-red',
-    textClass: 'text-status-red',
-    chipClass: 'border border-status-card-ring-red bg-status-card-red',
-    rowClass: 'bg-status-card-red',
-  },
+  'Retrieving Eq': yellow,
+  'Returning Eq': yellow,
+  'En Route Eq': yellow,
+  Assisting: yellow,
+  'En Route': redBusy,
+  'On Scene': redBusy,
+  Transporting: redBusy,
 };
 
 export function getStatusColor(status?: string | null): DispatchStatusColor {

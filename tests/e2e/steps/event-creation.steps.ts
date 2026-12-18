@@ -25,7 +25,7 @@ Given('I have started a new draft event from that venue', async ({ page, scenari
   const venueLink = page.getByRole('region', { name: 'Venue list' }).getByText(scenarioState.eventVenueName, { exact: true });
   await expect(venueLink).toBeVisible();
   await venueLink.click();
-  await page.getByRole('button', { name: 'Start New Event' }).click();
+  await page.getByRole('button', { name: 'Start now' }).click();
   await page.waitForURL(/\/events\/.*\/create/, { timeout: 10_000 });
   await page.getByPlaceholder('Enter event name').waitFor({ state: 'visible', timeout: 10_000 });
 });
@@ -57,6 +57,22 @@ Then('the surge limit input should show {string}', async ({ page }, value: strin
 
 When('I click the add team button', async ({ page }) => {
   await page.getByTestId('add-team-button').click();
+});
+
+// Typed key by key, like a person, so the name box's own Enter handling runs.
+When('I type {string} in member name {int} and press Enter', async ({ page }, name: string, n: number) => {
+  const box = page.getByRole('dialog').getByLabel('Member name').nth(n - 1);
+  await box.click();
+  await box.pressSequentially(name);
+  await box.press('Enter');
+});
+
+Then('member name {int} should be {string}', async ({ page }, n: number, name: string) => {
+  await expect(page.getByRole('dialog').getByLabel('Member name').nth(n - 1)).toHaveValue(name);
+});
+
+Then('member name {int} should be focused', async ({ page }, n: number) => {
+  await expect(page.getByRole('dialog').getByLabel('Member name').nth(n - 1)).toBeFocused();
 });
 
 When('I select {string} from the {string} dropdown', async ({ page }, option: string, label: string) => {

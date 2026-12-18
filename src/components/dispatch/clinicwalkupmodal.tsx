@@ -1,5 +1,6 @@
 // components/modals/ClinicWalkupModal.tsx
 "use client";
+import ChiefComplaintField from '@/components/ui/ChiefComplaintField';
 import { MODAL_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import FormModal from '@/components/ui/overlay/FormPanel';
 
@@ -111,19 +112,13 @@ export default function ClinicWalkupModal({
         aria-label="Age/Sex"
       />
 
-      <Input
+      <ChiefComplaintField
         label={t('Chief Complaint')}
-        labelPlacement="inside"
-        variant="flat"
-        color="default"
         size="lg"
         radius="lg"
         classNames={MODAL_FIELD_CLASSNAMES}
         value={clinicCall.chiefComplaint}
-        onValueChange={(v) =>
-          setClinicCall((prev) => ({ ...prev, chiefComplaint: v }))
-        }
-        aria-label="Chief Complaint"
+        onValueChange={(v) => setClinicCall((prev) => ({ ...prev, chiefComplaint: v }))}
       />
     </FormModal>
   );

@@ -219,12 +219,10 @@ export default function CallTrackingCard({
             const teamEquipmentNames = teamEquipment.map(eq => eq.name).join(', ');
             const teamEquipmentIconType = teamEquipment[0] ? getEquipmentIconType(teamEquipment[0].name) : null;
             const isEqStatus = isEquipmentIconStatus(currentStatus);
-            // Reuses the chip's own translucent status fill on the status
-            // button — stacked on top of the chip's already-tinted
-            // background, the same semi-transparent token reads visibly
-            // darker/more saturated, marking this piece out as a button
-            // without introducing a whole new color.
-            const statusButtonClass = `inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-surface-light ${teamStatusColor.fillClass} hover:brightness-110 transition-all`;
+            // The status button is the solid status colour; the chip around it is an
+            // empty box outlined in the same colour. On a resolved call the button
+            // drops its fill so the card's stripes show.
+            const statusButtonClass = `inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${isResolved ? 'bg-transparent text-surface-light' : teamStatusColor.fillClass} transition-all`;
             const pickTeamStatus = (key: string) => {
               // A destination picked when the team went Transporting carries over —
               // Delivered only asks again if no clinic was chosen yet.

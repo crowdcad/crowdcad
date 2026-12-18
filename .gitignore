@@ -73,3 +73,7 @@ typescript
 *.pfx
 *.key
 certs/
+
+# Server stack settings (deploy/server): real passwords live here
+deploy/server/.env
+deploy/server/tak-bridge.env

@@ -25,7 +25,7 @@ import TeamStaffingSection from '@/components/event-create/TeamStaffingSection';
 import SupervisorStaffingSection from '@/components/event-create/SupervisorStaffingSection';
 import PostingScheduleSection from '@/components/event-create/PostingScheduleSection';
 import { PostsSelectionSection } from '@/components/event-create/PostsEquipmentSection';
-import { WizardShell, StepProgress, ReviewColumns, type WizardStep, type ReviewColumn } from '@/components/wizard';
+import { WizardShell, StepProgress, ReviewColumns, NavButton, type WizardStep, type ReviewColumn } from '@/components/wizard';
 import { countLabel, eventConfigReviewFields, staffReviewFields, postScheduleReviewValue, getStepNavigation, primaryStepLabel } from '@/components/wizard/eventReview';
 import AddTeamModal, { TeamDraft } from '@/components/modals/event/addteammodal';
 import AddSupervisorModal from '@/components/modals/event/addsupervisormodal';
@@ -112,8 +112,6 @@ function LiteCreateContent() {
   const [editingTeamIndex, setEditingTeamIndex] = useState<number | null>(null);
   const [isSupervisorModalOpen, setIsSupervisorModalOpen] = useState(false);
   const [bulkImportMode, setBulkImportMode] = useState<'team' | 'supervisor' | null>(null);
-  const [openTeams, setOpenTeams] = useState<Record<number, boolean>>({});
-  const [openSupervisors, setOpenSupervisors] = useState<Record<number, boolean>>({});
   const [postsEnabled, setPostsEnabled] = useState(true);
   const [lastSelectedPostIndex, setLastSelectedPostIndex] = useState<number | null>(null);
 
@@ -849,12 +847,10 @@ function LiteCreateContent() {
   );
 
   const teamsSupervisorsStep = (
-    <div className="flex h-full px-6 pt-4">
-      <div className="flex-1 min-w-0">
+    <div className="grid h-full grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-10 px-6 pt-4 pb-2">
+      <div className="min-h-0 min-w-0">
         <TeamStaffingSection
           staff={eventDraft.staff}
-          openTeams={openTeams}
-          setOpenTeams={setOpenTeams}
           onDeleteTeam={handleDeleteTeam}
           onEditTeam={(idx) => {
             setEditingTeamIndex(idx);
@@ -865,15 +861,12 @@ function LiteCreateContent() {
             setIsTeamModalOpen(true);
           }}
           onUploadCSV={() => setBulkImportMode('team')}
-          addTeamHint="Click Add Team to create your first team."
+          addTeamHint="Click Add team to create your first team."
         />
       </div>
-      <div className="w-px bg-surface-liner mx-2 flex-shrink-0" />
-      <div className="flex-1 min-w-0">
+      <div className="min-h-0 min-w-0">
         <SupervisorStaffingSection
           supervisors={eventDraft.supervisor}
-          openSupervisors={openSupervisors}
-          setOpenSupervisors={setOpenSupervisors}
           onDeleteSupervisor={handleDeleteSupervisor}
           onUploadCSV={() => setBulkImportMode('supervisor')}
           onAddSupervisor={() => setIsSupervisorModalOpen(true)}
@@ -883,8 +876,8 @@ function LiteCreateContent() {
   );
 
   const postScheduleStep = (
-    <div className="px-6 pt-4 h-full min-h-0 flex flex-col">
-      <ScrollShadow className="space-y-4 pr-2 scrollbar-hide flex-1 min-h-0" hideScrollBar style={{ overflow: 'auto' }}>
+    <div className="h-full min-h-0 overflow-y-auto px-6 pt-4 pb-2">
+      <div className={`grid grid-cols-1 gap-x-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]`}>
         <PostsSelectionSection
           hasVenue
           postsEnabled={postsEnabled}
@@ -897,7 +890,7 @@ function LiteCreateContent() {
           lastSelectedPostIndex={lastSelectedPostIndex}
           setLastSelectedPostIndex={setLastSelectedPostIndex}
           selectClassNames={selectClassNames}
-          postsHint={eventDraft.eventPosts.length === 0 ? 'Choose the locations teams are posted at, or click Enable All. Uncheck Enable Posts to go without a schedule.' : undefined}
+          postsHint={eventDraft.eventPosts.length === 0 ? 'Tick the locations teams are posted at, or click All. Turn posts Off to go without a schedule.' : undefined}
         />
         <PostingScheduleSection
           postsEnabled={postsEnabled}
@@ -914,7 +907,7 @@ function LiteCreateContent() {
           }
           inputClassNames={inputClassNames}
         />
-      </ScrollShadow>
+      </div>
     </div>
   );
 
@@ -970,12 +963,12 @@ function LiteCreateContent() {
   const reviewStep = (
     <div className="px-6 pt-4 h-full overflow-y-auto space-y-4">
       <h3 className="text-surface-light font-semibold text-xl mb-1">Review</h3>
-      <ReviewColumns columns={reviewColumns} onEdit={setCurrentStepId} columnClassName="w-[220px]" />
+      <ReviewColumns columns={reviewColumns} onEdit={setCurrentStepId} />
     </div>
   );
 
   const steps: WizardStep[] = [
-    { id: 'basics', label: 'Event Configuration', component: basicsStep, isComplete: hasRequiredBasics },
+    { id: 'basics', label: 'Event Configuration', component: basicsStep, isComplete: hasRequiredBasics, needsAction: !hasRequiredBasics },
     { id: 'map', label: 'Map', component: mapStep, isComplete: hasRequiredBasics },
     { id: 'locations', label: 'Locations', component: locationsStep, isComplete: hasRequiredBasics },
     { id: 'equipment', label: 'Equipment', component: equipmentStep, isComplete: hasRequiredBasics },
@@ -998,31 +991,30 @@ function LiteCreateContent() {
   };
 
   const backButton = !isFirstStep && (
-    <Button variant="flat" size="md" onPress={goBack} className="px-6">
+    <NavButton kind="back" onPress={goBack}>
       Back
-    </Button>
+    </NavButton>
   );
 
-  const primaryButton = (
-    <Button
-      size="md"
-      onPress={isLastStep ? handleCreateLiteEvent : goNext}
-      isDisabled={currentStepId === 'basics' && !hasRequiredBasics}
-      className="px-6 bg-accent hover:bg-accent/90 text-surface-light"
-    >
+  const primaryButton = isLastStep ? (
+    <Button size="md" onPress={handleCreateLiteEvent} className="px-6 bg-accent hover:bg-accent/90 text-surface-light">
       {primaryStepLabel(isLastStep, stepHasInput[currentStepId as StepId])}
     </Button>
+  ) : (
+    <NavButton kind="next" onPress={goNext} isDisabled={currentStepId === 'basics' && !hasRequiredBasics}>
+      {primaryStepLabel(isLastStep, stepHasInput[currentStepId as StepId])}
+    </NavButton>
   );
 
   return (
     <main className="relative bg-surface-deepest text-surface-light h-full overflow-hidden leading-none">
-      <div className="relative z-10 max-w-[1200px] mx-auto h-full overflow-hidden flex flex-col">
+      <div className="relative z-10 max-w-[1360px] mx-auto h-full overflow-hidden flex flex-col">
         <div className="px-6 pt-4 flex-shrink-0">
           <StepProgress steps={steps} currentStepId={currentStepId} onStepChange={setCurrentStepId} />
         </div>
         <div className="flex-1 min-h-0 overflow-hidden">
           <div className="flex flex-col h-full relative overflow-hidden">
-            <div className="flex-1 flex flex-col overflow-hidden pt-2 pb-4">
+            <div className="flex-1 flex flex-col overflow-hidden pt-2 pb-1">
               <WizardShell
                 steps={steps}
                 currentStepId={currentStepId}
@@ -1031,7 +1023,7 @@ function LiteCreateContent() {
                 className="flex-1 min-h-0 px-0"
               />
             </div>
-            <div className="flex items-center justify-between px-6 pt-4 pb-4 flex-shrink-0">
+            <div className="flex items-center justify-between px-6 py-2.5 flex-shrink-0">
               <div>{backButton}</div>
               <LiteStorageNotice className="hidden md:block max-w-lg px-4 text-center leading-snug" />
               <div>{primaryButton}</div>

@@ -1,7 +1,7 @@
 import { trainingBoard } from '../fixtures';
 import type { TrainingModule } from '../types';
 
-/** Module 1: a guided look around the dispatch interface, before any lesson changes it. */
+/** Module 1: an introduction to the dispatch interface, before any lesson changes it. */
 const orientation: TrainingModule = {
   id: 'orientation',
   version: 1,
@@ -19,8 +19,8 @@ const orientation: TrainingModule = {
     {
       id: 'welcome',
       section: 'Read the board',
-      title: 'Start the tour',
-      body: "This is the dispatch interface for a practice event: a campus event with five {{teams}} (MRC1 to MRC5), one {{supervisor}} and two clinics. Click **Next** to go through the tour.",
+      title: 'Meet the dispatch interface',
+      body: "This is the dispatch interface for a practice event: a campus event with five {{teams}} (MRC1 to MRC5), one {{supervisor}} and two clinics. Click **Next** to see what each part does.",
       estSec: 15,
     },
     {

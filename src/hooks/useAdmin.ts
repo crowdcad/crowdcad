@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from './useauth';
 import { dbService } from '@/lib/services';
 import type { UserDoc } from '@/lib/userDoc';
+import { roleOf, type Role } from '@/lib/roles';
 
 // The last answer for each user, so after a reload the navbar starts from it instead of "not admin" until the
 // subscription answers: admin-only links don't blink out. `loading` still waits for the
@@ -28,14 +29,37 @@ function remember(uid: string, isAdmin: boolean) {
   }
 }
 
-type AdminState = { uid: string | null; isAdmin: boolean; loading: boolean };
+// The last role too (per tab), so role-gated links don't blink on reload either.
+const ROLE_CACHE_KEY = 'ccad-role';
+const lastRole = new Map<string, Role>();
+function cachedRole(uid: string | undefined): Role {
+  if (!uid) return 'responder';
+  if (lastRole.has(uid)) return lastRole.get(uid)!;
+  try {
+    const [who, role] = (window.sessionStorage.getItem(ROLE_CACHE_KEY) ?? '').split(':');
+    if (who === uid && role) return role as Role;
+  } catch {
+    // storage unavailable
+  }
+  return cachedIsAdmin(uid) ? 'admin' : 'responder';
+}
+function rememberRole(uid: string, role: Role) {
+  lastRole.set(uid, role);
+  try {
+    window.sessionStorage.setItem(ROLE_CACHE_KEY, `${uid}:${role}`);
+  } catch {
+    // in-memory answer still covers page changes
+  }
+}
+
+type AdminState = { uid: string | null; isAdmin: boolean; role: Role; loading: boolean };
 
 // One subscription to the signed-in user's doc for the whole tab, shared by every useAdmin(): a page you navigate
 // to already has the answer. It is a live subscription rather than a one-time get(): right after sign-in the ID
 // token Firestore uses may not have propagated yet, so the first read can fail with permission-denied even though
 // the user really is signed in; the SDK retries a subscription on its own. If it errors anyway, the next page that
 // mounts useAdmin() subscribes again.
-let state: AdminState = { uid: null, isAdmin: false, loading: true };
+let state: AdminState = { uid: null, isAdmin: false, role: 'responder', loading: true };
 let unsubscribe: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
@@ -48,19 +72,21 @@ function follow(uid: string | null) {
   if (uid === state.uid && (unsubscribe || !uid)) return;
   unsubscribe?.();
   unsubscribe = null;
-  if (!uid) return emit({ uid: null, isAdmin: false, loading: false });
-  if (uid !== state.uid) emit({ uid, isAdmin: cachedIsAdmin(uid), loading: true });
+  if (!uid) return emit({ uid: null, isAdmin: false, role: 'responder', loading: false });
+  if (uid !== state.uid) emit({ uid, isAdmin: cachedIsAdmin(uid), role: cachedRole(uid), loading: true });
   unsubscribe = dbService.subscribeToDocument<UserDoc>(
     'users',
     uid,
     (snap) => {
       const isAdmin = Boolean(snap.exists && snap.data?.isAdmin);
+      const role = roleOf(snap.data, snap.exists);
       remember(uid, isAdmin);
-      emit({ uid, isAdmin, loading: false });
+      rememberRole(uid, role);
+      emit({ uid, isAdmin, role, loading: false });
     },
     () => {
       unsubscribe = null;
-      emit({ uid, isAdmin: false, loading: false });
+      emit({ uid, isAdmin: false, role: 'responder', loading: false });
     },
   );
 }
@@ -85,4 +111,19 @@ export function useAdmin(): { isAdmin: boolean; loading: boolean } {
   // Until the shared subscription has switched to this user, start from their last known answer.
   if (s.uid !== uid) return { isAdmin: cachedIsAdmin(uid), loading: true };
   return { isAdmin: s.isAdmin, loading: s.loading };
+}
+
+/** The signed-in account's role (src/lib/roles.ts), from the same shared subscription as useAdmin. */
+export function useRole(): { role: Role; loading: boolean } {
+  const { user, ready } = useAuth();
+  const uid = user?.uid ?? null;
+  const s = useSyncExternalStore(subscribe, () => state, () => state);
+  useEffect(() => {
+    if (ready) follow(uid);
+  }, [ready, uid]);
+
+  if (!ready) return { role: cachedRole(user?.uid), loading: true };
+  if (!uid) return { role: 'responder', loading: false };
+  if (s.uid !== uid) return { role: cachedRole(uid), loading: true };
+  return { role: s.role, loading: s.loading };
 }

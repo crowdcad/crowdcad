@@ -111,6 +111,16 @@
     background: rgba(113, 113, 122, 0.5);
     border-radius: 9999px;
   }
+  /* On computers the page's own scrollbar floats over the content, as on phones (PageScrollbar draws it), so
+     nothing shifts sideways when a page starts or stops scrolling. Inner scroll areas keep the thin one above. */
+  @media (pointer: fine) {
+    html {
+      scrollbar-width: none;
+    }
+    html::-webkit-scrollbar {
+      display: none;
+    }
+  }
   /* A training module's phone frame scrolls without scrollbars, as a phone does. */
   html[data-phone-frame] * {
     scrollbar-width: none;
@@ -435,3 +445,20 @@ grammarly-card,
 [data-map-surface] *:not(.rounded-circle):not(.rounded-circle *) {
   border-radius: 0 !important;
 }
+
+/* Printing a page (the event summary's Export report): no navbar, and the page's own colours kept. */
+@media print {
+  .app-navbar {
+    display: none !important;
+  }
+  html,
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+/* react-toastify's close X is white at fixed opacity (theme="dark"), which vanishes on the light theme's
+   toast. It takes the theme's muted text instead, and the full text colour on hover. */
+.Toastify__close-button { color: hsl(var(--surface-text-muted)); opacity: 1; }
+.Toastify__close-button:hover, .Toastify__close-button:focus { color: hsl(var(--surface-text)); opacity: 1; }

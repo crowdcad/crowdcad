@@ -52,70 +52,73 @@ export default function LiteLandingPage() {
 
   return (
     <main className="h-[calc(100dvh-3.5rem)] w-full overflow-y-auto bg-surface-deepest text-surface-light lg:overflow-hidden">
-      <div className="flex min-h-full flex-col lg:h-full lg:flex-row">
-        {/* start an event, then the ones already in this browser (their own scrolling box, so nothing moves) */}
-        <div className="flex min-w-0 flex-1 flex-col gap-8 px-4 py-8 sm:px-10 lg:min-h-0 lg:px-16 lg:py-14">
-          <div className="flex max-w-3xl flex-col gap-3">
-            <h1 className="text-5xl font-bold leading-none md:text-6xl">CrowdCAD Lite</h1>
-            <p className="text-lg text-surface-light/80">
-              Run an event&apos;s dispatch board in this browser. No account and no server: set up your teams, locations and
-              equipment, then dispatch. It keeps working if the network drops.
-            </p>
+      {/* the navbar's frame: 1600px with its side padding outside it, a divider before the side list */}
+      <div className="min-h-full px-4 md:px-8 lg:h-full">
+        <div className="mx-auto flex min-h-full max-w-[1600px] flex-col lg:h-full lg:flex-row">
+          {/* start an event, then the ones already in this browser (their own scrolling box, so nothing moves) */}
+          <div className="flex min-w-0 flex-1 flex-col gap-8 py-8 lg:min-h-0 lg:border-r lg:border-surface-liner lg:py-14 lg:pr-12">
+            <div className="flex max-w-3xl flex-col gap-3">
+              <h1 className="text-5xl font-bold leading-none md:text-6xl">CrowdCAD Lite</h1>
+              <p className="text-lg text-surface-light/80">
+                Run an event&apos;s dispatch board in this browser. No account and no server: set up your teams, locations and
+                equipment, then dispatch. It keeps working if the network drops.
+              </p>
+            </div>
+
+            <form
+              className="flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-end"
+              onSubmit={(e) => { e.preventDefault(); handleStartLiteMode(); }}
+            >
+              <div className="flex flex-1 flex-col gap-2">
+                <label htmlFor="event-name" className="text-sm font-semibold">Event name</label>
+                <Input
+                  id="event-name"
+                  // The label above isn't tied to HeroUI's inner input, so name it here too.
+                  aria-label="Event Name"
+                  placeholder="e.g., Big Game"
+                  value={eventName}
+                  onChange={(e) => setEventName(e.target.value)}
+                  classNames={inputClassNames}
+                  size="lg"
+                  disabled={isCreating}
+                />
+              </div>
+              <Button
+                type="submit"
+                isLoading={isCreating}
+                size="lg"
+                // color="primary" resolves to this dark theme's near-black grey (see #49); use the accent blue.
+                className="flex items-center justify-center gap-2 bg-accent px-7 font-bold uppercase tracking-wider text-accent-foreground"
+              >
+                Start event
+              </Button>
+            </form>
+
+            <LiteStoredEvents className="max-h-[28rem] lg:max-h-none lg:flex-1" />
           </div>
 
-          <form
-            className="flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-end"
-            onSubmit={(e) => { e.preventDefault(); handleStartLiteMode(); }}
-          >
-            <div className="flex flex-1 flex-col gap-2">
-              <label htmlFor="event-name" className="text-sm font-semibold">Event name</label>
-              <Input
-                id="event-name"
-                // The label above isn't tied to HeroUI's inner input, so name it here too.
-                aria-label="Event Name"
-                placeholder="e.g., Big Game"
-                value={eventName}
-                onChange={(e) => setEventName(e.target.value)}
-                classNames={inputClassNames}
-                size="lg"
-                disabled={isCreating}
-              />
-            </div>
-            <Button
-              type="submit"
-              isLoading={isCreating}
-              size="lg"
-              // color="primary" resolves to this dark theme's near-black grey (see #49); use the accent blue.
-              className="flex items-center justify-center gap-2 bg-accent px-7 font-bold uppercase tracking-wider text-accent-foreground"
-            >
-              Start event
-            </Button>
-          </form>
-
-          <LiteStoredEvents className="max-h-[28rem] lg:max-h-none lg:flex-1" />
+          {/* what Lite has and what needs a server */}
+          <aside className="flex flex-none flex-col gap-7 border-t border-surface-liner py-8 lg:w-[25rem] lg:overflow-y-auto lg:border-t-0 lg:py-14 lg:pl-8">
+            <section className="flex flex-col gap-3">
+              <h2 className="text-2xl font-bold">In Lite</h2>
+              <ul className="flex flex-col gap-3">
+                {IN_LITE.map((item) => (
+                  <li key={item} className="flex gap-3"><Check className="mt-0.5 h-4 w-4 flex-none text-status-green" aria-hidden="true" /><span>{item}</span></li>
+                ))}
+              </ul>
+            </section>
+            <section className="flex flex-col gap-3 border-t border-surface-liner pt-6">
+              <h2 className="text-2xl font-bold">Needs your own server</h2>
+              <ul className="flex flex-col gap-3 text-surface-light/80">
+                {NEEDS_SERVER.map((item) => (
+                  <li key={item} className="flex gap-3"><X className="mt-0.5 h-4 w-4 flex-none text-surface-faint" aria-hidden="true" /><span>{item}</span></li>
+                ))}
+              </ul>
+              <a href="https://www.crowdcad.org/docs/self-hosting" className="text-accent hover:text-accent/80">Set up your own server →</a>
+            </section>
+            <LiteStorageNotice className="mt-auto border-t border-surface-liner pt-5" />
+          </aside>
         </div>
-
-        {/* what Lite has and what needs a server */}
-        <aside className="flex flex-none flex-col gap-7 border-t border-surface-liner bg-surface-deep px-4 py-8 sm:px-10 lg:w-[25rem] lg:overflow-y-auto lg:border-l lg:border-t-0 lg:px-8 lg:py-10">
-          <section className="flex flex-col gap-3">
-            <h2 className="text-2xl font-bold">In Lite</h2>
-            <ul className="flex flex-col gap-3">
-              {IN_LITE.map((item) => (
-                <li key={item} className="flex gap-3"><Check className="mt-0.5 h-4 w-4 flex-none text-status-green" aria-hidden="true" /><span>{item}</span></li>
-              ))}
-            </ul>
-          </section>
-          <section className="flex flex-col gap-3 border-t border-surface-liner pt-6">
-            <h2 className="text-2xl font-bold">Needs your own server</h2>
-            <ul className="flex flex-col gap-3 text-surface-light/80">
-              {NEEDS_SERVER.map((item) => (
-                <li key={item} className="flex gap-3"><X className="mt-0.5 h-4 w-4 flex-none text-surface-faint" aria-hidden="true" /><span>{item}</span></li>
-              ))}
-            </ul>
-            <a href="https://www.crowdcad.org/docs/self-hosting" className="text-accent hover:text-accent/80">Set up your own server →</a>
-          </section>
-          <LiteStorageNotice className="mt-auto border-t border-surface-liner pt-5" />
-        </aside>
       </div>
     </main>
   );

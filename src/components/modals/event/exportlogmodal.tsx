@@ -16,6 +16,7 @@ import {
 } from '@/lib/exportLog';
 import { downloadTextFile } from '@/lib/downloadFile';
 import { auditLog } from '@/lib/services';
+import { useComplaintCategories } from '@/hooks/useComplaintCategories';
 import DropPanel, { PanelBody, PanelFooter, PanelHeader } from '@/components/ui/overlay/DropPanel';
 
 export interface ExportLogModalProps {
@@ -58,6 +59,7 @@ function ToggleRow({
 
 export default function ExportLogModal({ isOpen, onClose, event }: ExportLogModalProps) {
   const [options, setOptions] = useState<ExportLogOptions>(DEFAULT_EXPORT_OPTIONS);
+  const categories = useComplaintCategories();
 
   function updateOption<K extends keyof ExportLogOptions>(key: K, value: ExportLogOptions[K]) {
     setOptions((prev) => ({ ...prev, [key]: value }));
@@ -75,7 +77,7 @@ export default function ExportLogModal({ isOpen, onClose, event }: ExportLogModa
   }, [isSummary, options.includeNotes, options.includeTeam]);
 
   function handleExport() {
-    const rows = isSummary ? buildSummaryRows(event) : buildDetailRows(event, options);
+    const rows = isSummary ? buildSummaryRows(event) : buildDetailRows(event, options, categories);
     const csv = toCsv(rows);
     downloadTextFile(buildExportFilename(event.name, options.variant), csv, 'text/csv;charset=utf-8;');
     void auditLog.record({ action: 'event.export', eventId: event.id, target: event.name, detail: isSummary ? 'summary CSV' : 'detail CSV' });

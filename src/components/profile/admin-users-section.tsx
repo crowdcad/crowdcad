@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, CardBody, Input, Switch } from '@heroui/react';
-import { RefreshCw, Trash2 } from '@/components/ui/icons';
+import { Button, Card, CardBody, Input, Select, SelectItem } from '@heroui/react';
+import { SettingsBlock, TextAction } from '@/components/settings/blocks';
+import { Trash2 } from '@/components/ui/icons';
 import { auditLog, dbService, isPocketbaseBackend } from '@/lib/services';
 import type { Event } from '@/app/types';
 import { deleteEvent } from '@/lib/records/client';
@@ -10,12 +11,14 @@ import type { UserDoc } from '@/lib/userDoc';
 import type { ServiceUser } from '@/lib/services';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import CrowdcadLoader from '@/components/ui/crowdcad-loader';
+import { ROLE_LABELS, ROLES, roleOf, setMemberRole, type Role } from '@/lib/roles';
 
 interface UserRow {
   id: string;
   email: string;
   displayName: string;
   isAdmin: boolean;
+  role: Role;
 }
 
 function toRow(id: string, data: UserDoc & Record<string, unknown>): UserRow {
@@ -24,8 +27,13 @@ function toRow(id: string, data: UserDoc & Record<string, unknown>): UserRow {
     email: (data.email as string) || '(no email on record)',
     displayName: (data.displayName as string) || (data.name as string) || '',
     isAdmin: Boolean(data.isAdmin),
+    role: roleOf(data, true),
   };
 }
+
+/** A person's account: not an integration's (any other `role`, e.g. a server's sign-in). */
+const isPerson = (data: Record<string, unknown>) =>
+  data.isAdmin === true || data.role === undefined || data.role === null || ['', ...ROLES].includes(data.role as string);
 
 /** Deletes everything a user owns (venues, events, dispatch logs) plus their `users/{id}` doc.
  *  Events go through deleteEvent, so everything kept for them goes too; one on legal hold stops the
@@ -63,13 +71,15 @@ export default function AdminUsersSection({ currentUser }: { currentUser: Servic
   const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [adminTarget, setAdminTarget] = useState<UserRow | null>(null);
+  /** An Admin grant or removal waiting for confirmation: who, and the role they'd have. */
+  const [adminTarget, setAdminTarget] = useState<{ row: UserRow; role: Role } | null>(null);
+  const [roleError, setRoleError] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
     try {
       const docs = await dbService.getCollection<UserDoc & Record<string, unknown>>('users');
-      setRows(docs.map((d) => toRow(d.id, d.data ?? {})));
+      setRows(docs.filter((d) => isPerson(d.data ?? {})).map((d) => toRow(d.id, d.data ?? {})));
     } finally {
       setLoading(false);
     }
@@ -87,16 +97,28 @@ export default function AdminUsersSection({ currentUser }: { currentUser: Servic
     );
   }, [rows, search]);
 
-  const toggleAdmin = async (row: UserRow) => {
+  const changeRole = async (row: UserRow, role: Role) => {
     setAdminTarget(null);
+    setRoleError(null);
     setUpdatingId(row.id);
     try {
-      await dbService.setDocument('users', row.id, { isAdmin: !row.isAdmin }, { merge: true });
-      setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, isAdmin: !r.isAdmin } : r)));
-      void auditLog.record({ action: row.isAdmin ? 'admin.revoke' : 'admin.grant', target: row.email ?? row.id });
+      await setMemberRole(row.id, row.email.includes('@') ? row.email : null, role);
+      setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, role, isAdmin: role === 'admin' } : r)));
+      if (row.isAdmin !== (role === 'admin')) {
+        void auditLog.record({ action: role === 'admin' ? 'admin.grant' : 'admin.revoke', target: row.email ?? row.id });
+      }
+    } catch {
+      setRoleError(`Couldn't change ${row.email}'s role. Check your connection and try again.`);
     } finally {
       setUpdatingId(null);
     }
+  };
+
+  // Admin is the one role worth a second look, either way.
+  const pickRole = (row: UserRow, role: Role) => {
+    if (role === row.role) return;
+    if (role === 'admin' || row.role === 'admin') setAdminTarget({ row, role });
+    else void changeRole(row, role);
   };
 
   const handleDeleteConfirm = async () => {
@@ -115,39 +137,32 @@ export default function AdminUsersSection({ currentUser }: { currentUser: Servic
   };
 
   return (
-    <Card isBlurred className="w-full border border-default-200 bg-surface-deep/40">
-      <CardBody className="p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-xl font-semibold">Manage Administrator Access</h3>
-          <Button
-            isIconOnly
-            size="sm"
-            radius="full"
-            variant="light"
-            onPress={load}
-            isDisabled={loading}
-            aria-label="Refresh users"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </Button>
-        </div>
+    <SettingsBlock
+      title="Members and roles"
+      action={
+        <TextAction onClick={() => void load()} disabled={loading} aria-label="Refresh users">
+          Refresh
+        </TextAction>
+      }
+    >
 
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by name or email"
           classNames={FIELD_CLASSNAMES}
-          className="mb-4"
+          className="my-3 max-w-md"
         />
+        {roleError && <p className="mb-3 text-sm text-status-red">{roleError}</p>}
 
         {loading ? (
           <CrowdcadLoader className="h-6 w-6 text-accent" />
         ) : (
-          <div className="space-y-2 max-h-96 overflow-y-auto pr-2">
+          <div className="max-h-[32rem] overflow-y-auto">
             {filtered.map((row) => (
               <div
                 key={row.id}
-                className="flex items-center justify-between gap-3 rounded-large bg-surface-deeper/90 px-4 py-3"
+                className="flex items-center justify-between gap-3 border-b border-surface-liner/60 py-2"
               >
                 <div className="min-w-0">
                   <p className="text-sm text-surface-light truncate">{row.displayName || row.email}</p>
@@ -172,40 +187,50 @@ export default function AdminUsersSection({ currentUser }: { currentUser: Servic
                       <Trash2 className="w-4 h-4" />
                     </Button>
                   )}
-                  <Switch
-                    isSelected={row.isAdmin}
-                    onValueChange={() => setAdminTarget(row)}
-                    isDisabled={updatingId === row.id}
-                    aria-label={`Admin access for ${row.email}`}
-                    classNames={{ wrapper: 'group-data-[selected=true]:bg-accent' }}
-                  />
+                  <Select
+                    size="sm"
+                    className="w-36"
+                    selectedKeys={new Set([row.role])}
+                    disallowEmptySelection
+                    onSelectionChange={(keys) => {
+                      const next = Array.from(keys as Set<string>)[0];
+                      if (next) pickRole(row, next as Role);
+                    }}
+                    isDisabled={updatingId === row.id || row.id === currentUser.uid}
+                    aria-label={`Role for ${row.email}`}
+                    classNames={{ trigger: FIELD_CLASSNAMES.inputWrapper }}
+                    data-testid="member-role"
+                  >
+                    {ROLES.map((r) => (
+                      <SelectItem key={r}>{ROLE_LABELS[r]}</SelectItem>
+                    ))}
+                  </Select>
                 </div>
               </div>
             ))}
-            {filtered.length === 0 && <p className="text-sm text-surface-light/50">No users found.</p>}
+            {filtered.length === 0 && <p className="py-3 text-sm text-surface-faint">No users found.</p>}
           </div>
         )}
-      </CardBody>
 
       {adminTarget && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <Card className="max-w-md w-full bg-surface-deepest border border-default-200">
             <CardBody className="p-6">
               <h3 className="text-xl font-semibold mb-2">
-                {adminTarget.isAdmin ? 'Remove Admin Access?' : 'Grant Admin Access?'}
+                {adminTarget.row.isAdmin ? 'Remove Admin Access?' : 'Grant Admin Access?'}
               </h3>
               <p className="text-surface-light/80 mb-4">
-                {adminTarget.isAdmin
-                  ? <>Are you sure? <span className="font-medium">{adminTarget.email}</span> will lose admin privileges.</>
-                  : <>Are you sure? <span className="font-medium">{adminTarget.email}</span> will get full admin privileges.</>}
+                {adminTarget.row.isAdmin
+                  ? <>Are you sure? <span className="font-medium">{adminTarget.row.email}</span> will lose admin privileges and become a {ROLE_LABELS[adminTarget.role].toLowerCase()}.</>
+                  : <>Are you sure? <span className="font-medium">{adminTarget.row.email}</span> will get full admin privileges.</>}
               </p>
               <div className="flex gap-3">
                 <Button
-                  onPress={() => toggleAdmin(adminTarget)}
-                  color={adminTarget.isAdmin ? 'danger' : 'default'}
-                  className={adminTarget.isAdmin ? 'flex-1' : 'flex-1 bg-accent'}
+                  onPress={() => changeRole(adminTarget.row, adminTarget.role)}
+                  color={adminTarget.row.isAdmin ? 'danger' : 'default'}
+                  className={adminTarget.row.isAdmin ? 'flex-1' : 'flex-1 bg-accent'}
                 >
-                  {adminTarget.isAdmin ? 'Remove Admin' : 'Make Admin'}
+                  {adminTarget.row.isAdmin ? 'Remove Admin' : 'Make Admin'}
                 </Button>
                 <Button onPress={() => setAdminTarget(null)} variant="bordered" className="flex-1">
                   Cancel
@@ -256,6 +281,6 @@ export default function AdminUsersSection({ currentUser }: { currentUser: Servic
           </Card>
         </div>
       )}
-    </Card>
+    </SettingsBlock>
   );
 }

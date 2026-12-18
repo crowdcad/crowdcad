@@ -61,5 +61,5 @@ const STEADY_ALARM = 'border-status-alarm bg-status-alarm/[0.45]';
 export function surgeAlarmClass(flashingDisabled: boolean): string {
   return flashingDisabled
     ? STEADY_ALARM
-    : `border-surface-liner bg-surface-liner/30 animate-pending-alarm motion-reduce:animate-none motion-reduce:border-status-alarm motion-reduce:bg-status-alarm/[0.45] [.reduce-motion_&]:animate-none [.reduce-motion_&]:border-status-alarm [.reduce-motion_&]:bg-status-alarm/[0.45]`;
+    : `border-status-alarm bg-surface-liner/30 animate-pending-alarm motion-reduce:animate-none motion-reduce:border-status-alarm motion-reduce:bg-status-alarm/[0.45] [.reduce-motion_&]:animate-none [.reduce-motion_&]:border-status-alarm [.reduce-motion_&]:bg-status-alarm/[0.45]`;
 }

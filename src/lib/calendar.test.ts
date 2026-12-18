@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Event } from '@/app/types';
-import { calendarEntryOf, entriesToBackfill, monthWeeks } from './calendar';
+import { calendarEntryOf, entriesToBackfill, monthWeeks, upcomingAt, type CalendarEntry } from './calendar';
 
 const ev = (over: Partial<Event> = {}) =>
   ({ id: 'e1', name: 'Game', date: '2026-12-05T00:00:00.000Z', venue: { id: 'v1', name: 'Stadium' }, calls: [], ...over }) as unknown as Event;
@@ -31,5 +31,24 @@ describe('entriesToBackfill', () => {
     expect(entriesToBackfill([have], [ev({ status: 'active' })], now).map((e) => e.status)).toEqual(['active']);
     expect(entriesToBackfill([], [ev({ id: 'e2', status: 'draft' })], now)).toEqual([]);
     expect(entriesToBackfill([], [ev({ id: 'e3' })], now).map((e) => e.id)).toEqual(['e3']);
+  });
+});
+
+describe('upcomingAt', () => {
+  const entry = (over: Partial<CalendarEntry>): CalendarEntry => ({ id: 'x', eventId: 'x', name: 'x', day: '2026-12-10', status: 'scheduled', venueId: 'v1', ...over });
+  it("lists this venue's entries from today on that haven't ended, soonest first", () => {
+    const list = [
+      entry({ id: 'late', day: '2026-12-20' }),
+      entry({ id: 'past', day: '2026-12-01' }),
+      entry({ id: 'other', venueId: 'v2' }),
+      entry({ id: 'ended', status: 'ended' }),
+      entry({ id: 'soon', day: '2026-12-10', scheduleStart: 2 }),
+      entry({ id: 'sooner', day: '2026-12-10', scheduleStart: 1 }),
+    ];
+    expect(upcomingAt('v1', list, '2026-12-10').map((e) => e.id)).toEqual(['sooner', 'soon', 'late']);
+  });
+
+  it('carries the call time into the entry', () => {
+    expect(calendarEntryOf(ev({ callTime: '17:30' }))).toMatchObject({ callTime: '17:30' });
   });
 });

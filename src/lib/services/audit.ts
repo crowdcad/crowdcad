@@ -45,6 +45,7 @@ export type AuditAction =
   | 'admin.grant'
   | 'admin.revoke'
   | 'admin.deleteUser'
+  | 'role.change'
   | 'settings.change'
   | 'audit.export';
 

@@ -5,6 +5,7 @@
 // their location field, status/team row and action menu; everything here
 // used to be copy-pasted between them.
 
+import ChiefComplaintField from '@/components/ui/ChiefComplaintField';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Input } from '@heroui/react';
 import type { Call, Event } from '@/app/types';
@@ -62,7 +63,6 @@ export function CallAgeSexComplaintRow({
 }) {
   const { t } = useDispatchTerms();
   const [ageSexInput, setAgeSexInput] = useSyncedInput(formatAgeSex(call.age, call.gender) || '');
-  const [chiefComplaintInput, setChiefComplaintInput] = useSyncedInput(call.chiefComplaint || '');
 
   return (
     <div className="flex gap-2">
@@ -80,16 +80,10 @@ export function CallAgeSexComplaintRow({
         // Wide enough for its label on a small phone, where a quarter of the row wraps it ("AGE/SE X").
         className="w-1/4 min-w-[6.5rem] shrink-0"
       />
-      <Input
+      <ChiefComplaintField
         label={t('Chief Complaint')}
-        labelPlacement="inside"
-        value={chiefComplaintInput}
-        onChange={(e) => setChiefComplaintInput(e.target.value)}
-        onBlur={() => {
-          if (chiefComplaintInput !== call.chiefComplaint) onChiefComplaintChange(call.id, chiefComplaintInput);
-        }}
-        onKeyDown={blurOnEnter}
-        variant="flat"
+        value={call.chiefComplaint || ''}
+        onCommit={(v) => onChiefComplaintChange(call.id, v)}
         classNames={cardFieldClassNames}
         className="flex-1"
       />

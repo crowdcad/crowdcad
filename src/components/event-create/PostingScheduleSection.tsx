@@ -1,6 +1,8 @@
 import React from 'react';
-import { Input, Chip, Tooltip } from '@heroui/react';
-import { CircleHelp } from '@/components/ui/icons';
+import { Input } from '@heroui/react';
+import { X } from '@/components/ui/icons';
+import { randomId } from '@/lib/utils';
+import { SettingRow, TextAction } from '@/components/settings/blocks';
 
 type ScheduleChip = { id: string; time: string; editable: boolean };
 
@@ -22,6 +24,14 @@ type Props = {
   };
 };
 
+const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+const pad = (t: string) => t.replace(/^(\d):/, '0$1:');
+const byTime = (a: string, b: string) => a.localeCompare(b);
+
+/**
+ * When teams move: every N minutes between the event's start and end, made into a list of change times that
+ * wraps onto as many lines as it needs. Click a time to change it, × to drop it, Add time for an extra one.
+ */
 export default function PostingScheduleSection({
   postsEnabled,
   scheduleBy,
@@ -35,98 +45,110 @@ export default function PostingScheduleSection({
   setPostingTimes,
   inputClassNames,
 }: Props) {
+  const remove = (chip: ScheduleChip) => {
+    setScheduleChips((prev) => prev.filter((c) => c.id !== chip.id));
+    if (chip.time) setPostingTimes((prev) => prev.filter((t) => t !== chip.time));
+  };
+
+  // Save an edited (or new) time: a bad or empty value puts the old one back (or drops a new, empty one).
+  const commit = (chip: ScheduleChip, value = editingChipValue.trim()) => {
+    setEditingChipId(null);
+    if (!TIME.test(value)) {
+      if (!chip.time) setScheduleChips((prev) => prev.filter((c) => c.id !== chip.id));
+      return;
+    }
+    const time = pad(value);
+    setScheduleChips((prev) =>
+      prev
+        .filter((c) => c.id === chip.id || c.time !== time)
+        .map((c) => (c.id === chip.id ? { ...c, time } : c))
+        .sort((a, b) => byTime(a.time, b.time))
+    );
+    setPostingTimes((prev) => [...new Set([...prev.filter((t) => t !== chip.time), time])].sort(byTime));
+  };
+
+  const addTime = () => {
+    const id = randomId();
+    setScheduleChips((prev) => [...prev, { id, time: '', editable: true }]);
+    setEditingChipId(id);
+    setEditingChipValue('');
+  };
+
   return (
-    <div className="space-y-3 mt-6">
-      <h3 className="text-surface-light font-semibold text-lg inline-flex items-center gap-1.5">
-        Schedule
-        <Tooltip content="How often, in minutes, posts are automatically regenerated between the event's Start and End time." placement="top">
-          <CircleHelp className="w-3.5 h-3.5 text-surface-faint" />
-        </Tooltip>
-      </h3>
+    <div className={`mt-6 ${!postsEnabled ? 'pointer-events-none opacity-40' : ''}`} aria-disabled={!postsEnabled}>
+      <div className="text-xs font-semibold uppercase tracking-wider text-surface-faint">Rotation</div>
+      <SettingRow label="Teams move every" hint="Made from the event's start and end. Change any time below.">
+        <div className="w-28">
+          <Input
+            aria-label="Move every (minutes)"
+            variant="flat"
+            placeholder="75"
+            value={scheduleBy}
+            onValueChange={setScheduleBy}
+            type="number"
+            min="1"
+            endContent={<span className="text-sm text-surface-faint">min</span>}
+            isDisabled={!postsEnabled}
+            classNames={inputClassNames}
+            size="sm"
+          />
+        </div>
+      </SettingRow>
 
-      <div className="max-w-[10rem] pb-3">
-        {/* The event's own start/end now live as "Start Time"/"End Time" on
-            the Event Configuration step (see MetadataSection) — only the
-            posting interval ("By") and the generated posting chips below
-            are specific to posting. */}
-        <Input
-          label="By"
-          labelPlacement="inside"
-          variant="flat"
-          color="default"
-          placeholder="75"
-          value={scheduleBy}
-          onValueChange={setScheduleBy}
-          type="number"
-          min="1"
-          endContent="min"
-          isDisabled={!postsEnabled}
-          classNames={inputClassNames}
-          size="md"
-        />
+      <div className="mt-4 flex items-baseline justify-between">
+        <span className="text-xs font-semibold uppercase tracking-wider text-surface-faint">
+          Change times{scheduleChips.length ? ` · ${scheduleChips.length}` : ''}
+        </span>
+        <TextAction onClick={addTime} disabled={!postsEnabled} data-testid="posting-add-time">
+          Add time
+        </TextAction>
       </div>
-
-      {scheduleChips.length > 0 && (
-        <div className={`flex flex-wrap gap-2 mt-4 ${!postsEnabled ? 'opacity-40 pointer-events-none' : ''}`}>
+      {scheduleChips.length === 0 ? (
+        <p className="mt-2 text-sm text-surface-faint">No change times. Teams stay at their first post.</p>
+      ) : (
+        <ul className="mt-2 flex flex-wrap gap-2" aria-label="Change times">
           {scheduleChips.map((chip) => (
-            <Chip
-              key={chip.id}
-              onClose={() => {
-                const timeToRemove = chip.time;
-                setScheduleChips((prev) => prev.filter((c) => c.id !== chip.id));
-                setPostingTimes((prev) => prev.filter((time) => time !== timeToRemove));
-              }}
-              variant="flat"
-              onClick={() => {
-                setEditingChipId(chip.id);
-                setEditingChipValue(chip.time);
-              }}
-              className="cursor-pointer bg-accent/20 text-accent"
-            >
+            <li key={chip.id} className="inline-flex h-9 items-center border border-surface-liner font-mono text-sm">
               {editingChipId === chip.id ? (
                 <input
                   type="text"
+                  inputMode="numeric"
+                  aria-label="Change time (HH:MM)"
+                  placeholder="HH:MM"
                   value={editingChipValue}
                   onChange={(e) => setEditingChipValue(e.target.value)}
-                  onBlur={() => {
-                    const oldTime = scheduleChips.find((current) => current.id === chip.id)?.time;
-                    setScheduleChips((prev) =>
-                      prev.map((current) =>
-                        current.id === chip.id ? { ...current, time: editingChipValue } : current
-                      )
-                    );
-                    if (oldTime) {
-                      setPostingTimes((prev) =>
-                        prev.map((time) => (time === oldTime ? editingChipValue : time))
-                      );
-                    }
-                    setEditingChipId(null);
-                  }}
+                  onBlur={() => commit(chip)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      const oldTime = scheduleChips.find((current) => current.id === chip.id)?.time;
-                      setScheduleChips((prev) =>
-                        prev.map((current) =>
-                          current.id === chip.id ? { ...current, time: editingChipValue } : current
-                        )
-                      );
-                      if (oldTime) {
-                        setPostingTimes((prev) =>
-                          prev.map((time) => (time === oldTime ? editingChipValue : time))
-                        );
-                      }
-                      setEditingChipId(null);
-                    }
+                    if (e.key === 'Enter') commit(chip);
+                    if (e.key === 'Escape') commit(chip, chip.time);
                   }}
                   autoFocus
-                  className="bg-transparent outline-none w-16 text-center"
+                  className="h-full w-[4.5rem] bg-transparent px-2.5 text-surface-light outline-none"
                 />
               ) : (
-                chip.time
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingChipId(chip.id);
+                    setEditingChipValue(chip.time);
+                  }}
+                  className="h-full px-2.5 text-surface-light hover:text-accent"
+                  aria-label={`Change ${chip.time}`}
+                >
+                  {chip.time}
+                </button>
               )}
-            </Chip>
+              <button
+                type="button"
+                onClick={() => remove(chip)}
+                className="h-full border-l border-surface-liner px-2 text-surface-faint hover:text-status-red"
+                aria-label={`Remove ${chip.time || 'time'}`}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

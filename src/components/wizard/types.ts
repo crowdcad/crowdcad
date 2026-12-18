@@ -13,6 +13,8 @@ export type WizardStep = {
   label: string;
   component: ReactNode;
   isComplete: boolean;
+  /** Something on this step still has to be done (e.g. the name): a red asterisk until it is. */
+  needsAction?: boolean;
 };
 
 export type WizardStepStatus = 'completed' | 'current' | 'upcoming';

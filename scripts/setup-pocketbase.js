@@ -97,6 +97,31 @@ const EVENT_UPDATE_RULE =
   `((sharedWith ~ @request.auth.email || isOrgEvent = true) && ${EVENT_PROTECTED_FIELDS_UNTOUCHED})` +
   `)`;
 
+// Member roles (src/lib/roles.ts, Settings > Roles). Admins may do
+// everything. Anyone else's `role` is 'supervisor', 'dispatcher' or
+// 'responder'; '' is an account from before roles and counts as a dispatcher.
+// What each role may do is in the settings record `rolepermissions`
+// (value.<role>.<permission>), which this script makes with the defaults and
+// the app always writes in full. Mirrors firestore.rules' roleMay().
+const ROLE_PERMISSIONS_ID = 'rolepermissions';
+const STAFF_ROLES = ['supervisor', 'dispatcher', 'responder'];
+const ROLE_PERMISSIONS = ['viewEvents', 'createEvents', 'viewPastEvents', 'exportEventLogs', 'viewRoster'];
+const DEFAULT_ROLE_PERMISSIONS = Object.fromEntries(
+  STAFF_ROLES.map((role) => [role, Object.fromEntries(ROLE_PERMISSIONS.map((p) => [p, role !== 'responder']))]),
+);
+const ROLE_CONDITIONS = {
+  dispatcher: "(@request.auth.role = '' || @request.auth.role = 'dispatcher')",
+  supervisor: "@request.auth.role = 'supervisor'",
+  responder: "@request.auth.role = 'responder'",
+};
+const MAY = (permission) =>
+  '(@request.auth.isAdmin = true || ' +
+  STAFF_ROLES.map((role) => {
+    const rp = `@collection.settings:rp_${role}_${permission}`;
+    return `(${ROLE_CONDITIONS[role]} && ${rp}.id ?= '${ROLE_PERMISSIONS_ID}' && ${rp}.value.${role}.${permission} ?= true)`;
+  }).join(' || ') +
+  ')';
+
 // TAK bridge accounts (in development, optional) are users with
 // role = 'bridge'. They never read or write events; see the TAK section at
 // the end of main() and docs/tak-integration/data-contract.md.
@@ -114,11 +139,12 @@ const USERS_RULES = {
   viewRule: `${AUTH_RULE} && (id = @request.auth.id || @request.auth.isAdmin = true)`,
   // Left open for public sign-up (PocketBase's own default), but a create
   // request can't set isAdmin to true on the new account.
-  // A create request can't set isAdmin, and only an admin can create a TAK
+  // A create request can't set isAdmin, and a new account is a responder
+  // (src/lib/roles.ts): only an admin can make any other role, such as a TAK
   // bridge account (role = 'bridge').
   createRule:
     '(@request.body.isAdmin:isset = false || @request.body.isAdmin = false) && ' +
-    "(@request.body.role:isset = false || @request.body.role = '' || @request.auth.isAdmin = true)",
+    "(@request.body.role = 'responder' || @request.auth.isAdmin = true)",
   updateRule:
     `${AUTH_RULE} && (` +
     `@request.auth.isAdmin = true || ` +
@@ -267,6 +293,28 @@ async function ensureRules(headers, collectionName, rules) {
   console.log(`  [update] ${collectionName} rules — ${Object.keys(patch).join(', ')}`);
 }
 
+// Creates a record with a fixed id when it doesn't exist yet. An existing
+// record is left exactly as it is (an admin may have changed it since).
+async function ensureRecord(headers, collectionName, id, data) {
+  const check = await pbFetch(`/api/collections/${collectionName}/records/${id}`, { headers });
+  if (check.ok) {
+    console.log(`  [skip]   ${collectionName}/${id} — already exists`);
+    return;
+  }
+  if (check.status !== 404) {
+    throw new Error(`Failed to check '${collectionName}/${id}': ${check.status} — ${await check.text()}`);
+  }
+  const res = await pbFetch(`/api/collections/${collectionName}/records`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ id, ...data }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to create '${collectionName}/${id}': ${res.status} — ${await res.text()}`);
+  }
+  console.log(`  [add]    ${collectionName}/${id}`);
+}
+
 async function ensureField(headers, collectionName, field) {
   const res = await pbFetch(`/api/collections/${collectionName}`, { headers });
   if (!res.ok) {
@@ -351,6 +399,24 @@ async function main() {
   // @request.auth.role, and PocketBase rejects rules naming unknown fields.
   await ensureField(headers, 'users', { name: 'role', type: 'text' });
 
+  // Settings first: the events and roster rules read the role permissions record in it (MAY above).
+  await ensureCollection(
+    headers,
+    'settings',
+    [
+      { name: 'key', type: 'text', required: true },
+      { name: 'list', type: 'json' },
+      { name: 'value', type: 'json' },
+    ],
+    SETTINGS_RULES,
+  );
+
+  // `value` holds a setting that isn't a list: the security settings record
+  // (id `securitysetting`, src/lib/securitySettings.ts).
+  await ensureField(headers, 'settings', { name: 'value', type: 'json' });
+  // Role permissions (src/lib/roles.ts) with the defaults, so the record the rules read always exists.
+  await ensureRecord(headers, 'settings', ROLE_PERMISSIONS_ID, { key: 'rolePermissions', value: DEFAULT_ROLE_PERMISSIONS });
+
   await ensureCollection(
     headers,
     'venues',
@@ -386,6 +452,11 @@ async function main() {
   await ensureField(headers, 'venues', { name: 'vehicles', type: 'json' });
   // Default hospitals for an MCI at the venue (venue setup).
   await ensureField(headers, 'venues', { name: 'defaultHospitals', type: 'json' });
+  // The venue's details (venue setup's first step), shown on its overview.
+  await ensureField(headers, 'venues', { name: 'description', type: 'text', max: 2000 });
+  await ensureField(headers, 'venues', { name: 'address', type: 'text', max: 300 });
+  await ensureField(headers, 'venues', { name: 'contactInfo', type: 'text', max: 500 });
+  await ensureField(headers, 'venues', { name: 'leads', type: 'json' });
 
   await ensureCollection(
     headers,
@@ -429,11 +500,13 @@ async function main() {
       // See EVENT_UPDATE_RULE above (mirrors firestore.rules). An event on
       // legal hold can't be deleted. TAK bridge accounts never read or
       // write events (NOT_BRIDGE).
-      listRule: `${visibleRule('isOrgEvent')} && ${NOT_BRIDGE}`,
-      viewRule: `${visibleRule('isOrgEvent')} && ${NOT_BRIDGE}`,
-      createRule: `${SELF_OWNED_CREATE_RULE} && ${NOT_BRIDGE}`,
-      updateRule: `${EVENT_UPDATE_RULE} && ${NOT_BRIDGE}`,
-      deleteRule: `${OWNER_OR_ADMIN_RULE} && ${NOT_BRIDGE} && legalHold != true`,
+      // Member roles (MAY above): viewing and dispatching need "View events",
+      // setting one up "Start new events".
+      listRule: `${visibleRule('isOrgEvent')} && ${NOT_BRIDGE} && ${MAY('viewEvents')}`,
+      viewRule: `${visibleRule('isOrgEvent')} && ${NOT_BRIDGE} && ${MAY('viewEvents')}`,
+      createRule: `${SELF_OWNED_CREATE_RULE} && ${NOT_BRIDGE} && ${MAY('createEvents')}`,
+      updateRule: `${EVENT_UPDATE_RULE} && ${NOT_BRIDGE} && ${MAY('viewEvents')}`,
+      deleteRule: `${OWNER_OR_ADMIN_RULE} && ${NOT_BRIDGE} && legalHold != true && ${MAY('viewEvents')}`,
     },
   );
 
@@ -464,6 +537,10 @@ async function main() {
   await ensureField(headers, 'events', { name: 'attendance', type: 'number' });
   // Event setup's default hospitals (optional), which an MCI's hospital list starts with.
   await ensureField(headers, 'events', { name: 'defaultHospitals', type: 'json' });
+  // The event's schedule (event setup's start, end and call times).
+  await ensureField(headers, 'events', { name: 'scheduleStart', type: 'number' });
+  await ensureField(headers, 'events', { name: 'scheduleEnd', type: 'number' });
+  await ensureField(headers, 'events', { name: 'callTime', type: 'text', max: 5 });
 
   await ensureCollection(
     headers,
@@ -518,11 +595,13 @@ async function main() {
   );
 
   // Staff roster (src/lib/roster.ts): names, licensure and contact details of
-  // the organization's staff. Admins read and write everything; anyone else
-  // signed in reads only the entry with their own sign-in email. Notes are
-  // kept apart (rosterNotes), for admins only. Mirrors firestore.rules.
+  // the organization's staff. Admins read and write everything; a role with
+  // "See the whole roster" reads every entry; anyone else signed in reads only
+  // the entry with their own sign-in email. `role` shows the person's role
+  // (src/lib/roles.ts). Notes are kept apart (rosterNotes), for admins only.
+  // Mirrors firestore.rules.
   const ROSTER_RULE = `${AUTH_RULE} && @request.auth.isAdmin = true`;
-  const ROSTER_READ_RULE = `${AUTH_RULE} && (@request.auth.isAdmin = true || (email != "" && email = @request.auth.email))`;
+  const ROSTER_READ_RULE = `${AUTH_RULE} && (${MAY('viewRoster')} || (email != "" && email = @request.auth.email))`;
   await ensureCollection(
     headers,
     'roster',
@@ -535,6 +614,7 @@ async function main() {
       { name: 'email', type: 'text', max: 120 },
       { name: 'phone', type: 'text', max: 40 },
       { name: 'notes', type: 'text', max: 1000 },
+      { name: 'role', type: 'text', max: 20 },
       { name: 'updatedAt', type: 'number' },
     ],
     { listRule: ROSTER_READ_RULE, viewRule: ROSTER_READ_RULE, createRule: ROSTER_RULE, updateRule: ROSTER_RULE, deleteRule: ROSTER_RULE },
@@ -560,6 +640,7 @@ async function main() {
       { name: 'status', type: 'text', max: 20 },
       { name: 'scheduleStart', type: 'number' },
       { name: 'scheduleEnd', type: 'number' },
+      { name: 'callTime', type: 'text', max: 5 },
       { name: 'updatedAt', type: 'number' },
     ],
     { listRule: AUTH_RULE, viewRule: AUTH_RULE, createRule: ROSTER_RULE, updateRule: ROSTER_RULE, deleteRule: ROSTER_RULE },
@@ -570,20 +651,34 @@ async function main() {
     { name: 'file', type: 'file', options: { maxSelect: 1, maxSize: 52428800 } },
   ]);
 
+
+  // The security settings record, with everything off, so it always exists. A
+  // missing document makes every page that reads it wait: the app keeps
+  // checking for one for 30 seconds before it decides it isn't there.
+  await ensureRecord(headers, 'settings', 'securitysetting', { key: 'security', value: { idleLockMinutes: 0, mfa: 'off' } });
+
+  // Custom dispatch vocabulary presets (src/lib/dispatchVocabulary): every
+  // signed-in account reads them, the creator or an admin changes them.
+  // Mirrors firestore.rules' /dispatchVocabularyPresets.
   await ensureCollection(
     headers,
-    'settings',
+    'dispatchVocabularyPresets',
     [
-      { name: 'key', type: 'text', required: true },
-      { name: 'list', type: 'json' },
-      { name: 'value', type: 'json' },
+      { name: 'name', type: 'text', max: 200 },
+      { name: 'terms', type: 'json' },
+      { name: 'createdBy', type: 'text' },
+      { name: 'createdByName', type: 'text', max: 200 },
+      { name: 'basedOn', type: 'text' },
+      { name: 'createdAt', type: 'number' },
     ],
-    SETTINGS_RULES,
+    {
+      listRule: AUTH_RULE,
+      viewRule: AUTH_RULE,
+      createRule: `${AUTH_RULE} && @request.body.createdBy = @request.auth.id`,
+      updateRule: `${AUTH_RULE} && (createdBy = @request.auth.id || @request.auth.isAdmin = true)`,
+      deleteRule: `${AUTH_RULE} && (createdBy = @request.auth.id || @request.auth.isAdmin = true)`,
+    },
   );
-
-  // `value` holds a setting that isn't a list: the security settings record
-  // (id `securitysetting`, src/lib/securitySettings.ts).
-  await ensureField(headers, 'settings', { name: 'value', type: 'json' });
 
   // `isAdmin` on the built-in `users` auth collection — grants access to the
   // Profile > Admin section. Grant it per-user via scripts/setAdminPocketbase.js

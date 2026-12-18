@@ -201,7 +201,7 @@ export default function EquipmentCard({
 
       {arrival && (
         <div
-          className="mx-4 mb-2 flex items-center gap-2 rounded-lg border border-status-card-ring-yellow bg-status-card-yellow px-3 py-1.5 text-xs text-surface-light"
+          className="mx-4 mb-2 flex items-center gap-2 rounded-lg bg-status-card-yellow px-3 py-1.5 text-xs text-status-on-yellow"
           data-testid={`equipment-arrival-${equipment.name}`}
           onClick={e => e.stopPropagation()}
         >
@@ -231,7 +231,9 @@ export default function EquipmentCard({
                 }}
                 classNames={{
                   base: 'min-w-0',
-                  trigger: `${statusTone.fillClass} text-surface-light border ${statusTone.borderClass} rounded-full transition-colors`
+                  trigger: `${statusTone.fillClass} border ${statusTone.borderClass} rounded-full transition-colors`,
+                  value: statusTone.onClass,
+                  selectorIcon: statusTone.onClass,
                 }}
               >
                 {statusOptions.map((s) => (

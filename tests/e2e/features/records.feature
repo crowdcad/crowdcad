@@ -6,7 +6,8 @@ Feature: Event records
     Given I have ended an event and am on the summary page
 
   Scenario: The owner exports the event's full record
-    Then clicking "Full Record" should download the event's full record
+    When I open the summary's export on "Full record"
+    Then downloading should give the event's full record
 
   Scenario: The owner places and releases a legal hold
     When I place a legal hold on the event

@@ -1,0 +1,99 @@
+# CrowdCAD on one server, with PocketBase, set up from environment variables
+# alone: copy .env.example to .env, fill it in, then from this folder run
+#   docker compose up -d --build
+#
+# PocketBase is served on the app's own site at /pb, so the same images work
+# on any domain. Something has to route /pb to PocketBase and the rest to the
+# app: either the server's existing reverse proxy (such as its own Caddy,
+# see Caddyfile for the routes) or the bundled one:
+#   docker compose --profile proxy up -d --build
+#
+# Everything binds to 127.0.0.1 unless CROWDCAD_BIND_ADDR says otherwise.
+
+name: crowdcad
+
+services:
+  pocketbase:
+    image: ${CROWDCAD_POCKETBASE_IMAGE:-crowdcad-pocketbase:local}
+    build:
+      context: ../..
+      dockerfile: Dockerfile.pocketbase
+    environment:
+      PB_ADMIN_EMAIL: ${PB_ADMIN_EMAIL:?set PB_ADMIN_EMAIL in .env}
+      PB_ADMIN_PASSWORD: ${PB_ADMIN_PASSWORD:?set PB_ADMIN_PASSWORD in .env}
+    volumes:
+      - pocketbase-data:/pb/pb_data
+    ports:
+      - "${CROWDCAD_BIND_ADDR:-127.0.0.1}:${CROWDCAD_POCKETBASE_PORT:-8790}:8090"
+    restart: unless-stopped
+
+  # Collections, access rules and the first admin; exits when done.
+  setup:
+    image: ${CROWDCAD_SETUP_IMAGE:-crowdcad-setup:local}
+    build:
+      context: ../..
+      dockerfile: Dockerfile.pocketbase-setup
+    environment:
+      PB_URL: http://pocketbase:8090
+      PB_ADMIN_EMAIL: ${PB_ADMIN_EMAIL}
+      PB_ADMIN_PASSWORD: ${PB_ADMIN_PASSWORD}
+      CROWDCAD_ADMIN_EMAIL: ${CROWDCAD_ADMIN_EMAIL:-}
+      CROWDCAD_ADMIN_PASSWORD: ${CROWDCAD_ADMIN_PASSWORD:-}
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    image: ${CROWDCAD_WEB_IMAGE:-crowdcad-web:local}
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_BACKEND: pocketbase
+        NEXT_PUBLIC_POCKETBASE_URL: /pb
+    environment:
+      # Server routes reach PocketBase inside this network, as the superuser.
+      PB_URL: http://pocketbase:8090
+      PB_ADMIN_EMAIL: ${PB_ADMIN_EMAIL}
+      PB_ADMIN_PASSWORD: ${PB_ADMIN_PASSWORD}
+      # Optional: the contact form's mail and the records purge key (see .env.example).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      CONTACT_TO: ${CONTACT_TO:-}
+      CONTACT_FROM: ${CONTACT_FROM:-}
+      RECORDS_PURGE_KEY: ${RECORDS_PURGE_KEY:-}
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    ports:
+      - "${CROWDCAD_BIND_ADDR:-127.0.0.1}:${CROWDCAD_WEB_PORT:-3200}:3000"
+    restart: unless-stopped
+
+  # Optional reverse proxy for a server without one (--profile proxy). With
+  # CROWDCAD_SITE set to a domain that points here, Caddy gets it an HTTPS
+  # certificate on ports 80 and 443; unset, it serves plain HTTP on
+  # CROWDCAD_PROXY_PORT for a quick local try.
+  proxy:
+    profiles: [proxy]
+    image: caddy:2.10-alpine
+    environment:
+      CROWDCAD_SITE: ${CROWDCAD_SITE:-:80}
+      CROWDCAD_WEB: web:3000
+      CROWDCAD_POCKETBASE: pocketbase:8090
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    ports:
+      - "${CROWDCAD_PROXY_PORT:-80}:80"
+      - "${CROWDCAD_PROXY_TLS_PORT:-443}:443"
+    depends_on:
+      - web
+    restart: unless-stopped
+
+
+volumes:
+  pocketbase-data:
+  caddy-data:

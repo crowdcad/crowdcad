@@ -21,7 +21,7 @@ import {
   NavbarMenuItem,
 } from '@heroui/react';
 
-import { BrandLogo, NavbarEndActions, LiveClock, LoginModalLazy, MobileMenuAccountItems, useThemeToggle } from '@/components/layout/navbarshared';
+import { BrandLogo, navLinkClass, NavbarEndActions, LiveClock, LoginModalLazy, MobileMenuAccountItems } from '@/components/layout/navbarshared';
 import HelpButton from '@/components/training/HelpButton';
 
 const liteNavItems = [
@@ -41,16 +41,17 @@ export default function LiteNavbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginMode, setLoginMode] = useState<'login' | 'signup'>('login');
-  const { isDarkTheme, toggleTheme } = useThemeToggle();
   const [postingScheduleEnabled, setPostingScheduleEnabled] = useState(true);
   const isDispatch = !!(pathname && /^\/lite\/events\/[^/]+\/dispatch(?:$|\/|\?)/.test(pathname));
   const liteDispatchEventId = pathname?.match(/^\/lite\/events\/([^/?#]+)\/dispatch(?:$|[/?#])/)?.[1] ?? null;
 
   const isActive = (href: string) => pathname === href;
   const showPostingSchedule = isDispatch && postingScheduleEnabled;
-  const wrapperHeightClass = 'h-14 md:h-14';
-  const containerWidthClass = isDispatch ? 'max-w-none' : 'max-w-[1280px]';
-  const desktopNavGapClass = 'gap-2 pl-3';
+  // 56px, counting the bottom border off the dispatch screen; there the content sits in the pages' 1600px frame
+  // with its side padding outside it, like the app's navbar.
+  const wrapperHeightClass = isDispatch ? 'h-14' : 'h-[calc(3.5rem-1px)]';
+  const containerWidthClass = isDispatch ? 'max-w-none' : 'max-w-[1600px]';
+  const desktopNavGapClass = 'gap-1 pl-2';
   const menuOffsetClass = 'top-14 h-[calc(100dvh-3.5rem)]';
 
   useEffect(() => {
@@ -97,15 +98,15 @@ export default function LiteNavbar() {
   return (
     <>
       <Navbar
-        isBlurred
+        isBlurred={false}
         position="sticky"
         maxWidth="full"
         isMenuOpen={isMenuOpen}
         onMenuOpenChange={setIsMenuOpen}
         classNames={{
-          base: `sticky top-0 z-[300] ${isDispatch ? 'bg-surface-deep' : 'bg-surface-deepest/70'} backdrop-blur-md`,
+          base: `sticky top-0 z-[300] ${isDispatch ? 'bg-surface-deep backdrop-blur-md' : 'bg-surface-deepest border-b border-surface-liner'}`,
           wrapper:
-            `${wrapperHeightClass} px-4 sm:px-6 md:px-6 lg:px-6 xl:px-6 2xl:px-6 flex items-center`,
+            `${wrapperHeightClass} ${isDispatch ? 'px-4 sm:px-6 md:px-6 lg:px-6 xl:px-6 2xl:px-6' : 'px-4 sm:px-4 md:px-8 lg:px-8 xl:px-8 2xl:px-8'} flex items-center`,
           item: 'text-[18px] leading-6',
           content: 'items-center',
           toggle: 'lg:hidden',
@@ -118,7 +119,7 @@ export default function LiteNavbar() {
         <div className={`flex w-full items-center justify-between ${containerWidthClass} mx-auto`}>
           <div className="relative z-[30] min-w-0 flex items-center gap-2 sm:gap-4 md:gap-6">
             <NavbarBrand>
-              <BrandLogo onClick={() => router.push("/")} />
+              <BrandLogo full={!isDispatch} onClick={() => router.push("/")} />
 
               {isDispatch && (
                 <div className="ml-3 flex items-center sm:ml-4 md:ml-6">
@@ -173,12 +174,7 @@ export default function LiteNavbar() {
             ) : (
               liteNavItems.map(({ label, href }) => (
                 <NavbarItem key={href} isActive={isActive(href)}>
-                  <Link
-                    href={href}
-                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-sm font-medium transition ${
-                      isActive(href) ? 'text-surface-light' : 'text-surface-faint hover:text-accent'
-                    }`}
-                  >
+                  <Link href={href} className={navLinkClass(isActive(href))}>
                     {label}
                   </Link>
                 </NavbarItem>
@@ -190,8 +186,6 @@ export default function LiteNavbar() {
           <NavbarEndActions
               isMenuOpen={isMenuOpen}
               help={isDispatch ? <HelpButton /> : null}
-              isDarkTheme={isDarkTheme}
-              toggleTheme={toggleTheme}
               ready={ready}
               signedIn={!!user}
               onLogin={() => {
@@ -201,6 +195,7 @@ export default function LiteNavbar() {
               }}
               onProfile={() => router.push('/profile')}
               onLogout={onLogout}
+              square={!isDispatch}
             />
         </div>
 
@@ -261,8 +256,6 @@ export default function LiteNavbar() {
 
           <MobileMenuAccountItems
             signedIn={!!user}
-            isDarkTheme={isDarkTheme}
-            toggleTheme={toggleTheme}
             closeMenu={() => setIsMenuOpen(false)}
             openLogin={(mode) => {
               setLoginMode(mode);

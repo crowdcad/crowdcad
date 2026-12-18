@@ -2,11 +2,15 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Button, Select, SelectItem } from '@heroui/react';
+import { Autocomplete, AutocompleteItem } from '@heroui/react';
+import { staticSelectorButtonProps } from '@/lib/heroStatic';
+import { AddRow, TextAction, WithPlus } from '@/components/settings/blocks';
 import { ChevronLeft, ChevronRight, Plus } from '@/components/ui/icons';
 import type { Event, Venue } from '@/app/types';
 import { useAuth } from '@/hooks/useauth';
+import Link from 'next/link';
 import { useAdmin } from '@/hooks/useAdmin';
+import { usePermissions } from '@/hooks/usePermissions';
 import LoadingScreen from '@/components/ui/loading-screen';
 import { useCachedState } from '@/lib/pageCache';
 import FormModal from '@/components/ui/overlay/FormPanel';
@@ -16,6 +20,7 @@ import { eventPath } from '@/lib/eventStatus';
 import { parseEventDate, todayCalendarDay } from '@/lib/eventDate';
 import { hhmmOf } from '@/lib/clock';
 import { newEventCreatePath } from '@/lib/newEvent';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { loadVisible } from '@/lib/visibleRecords';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -34,9 +39,15 @@ const STATUS_LABEL: Record<CalendarStatus, string> = { scheduled: 'Scheduled', a
  */
 function CalendarPageInner() {
   const router = useRouter();
+  // Scheduling opens event setup, which is for computers; phones only see and launch what's set up.
+  const isPhone = useIsMobile();
   const searchParams = useSearchParams();
   const { user, ready } = useAuth();
   const { isAdmin, loading: adminLoading } = useAdmin();
+  const maySchedule = isAdmin && !isPhone;
+  // A role that can't open events (a responder) sees each entry's details instead.
+  const { can, loading: permissionsLoading } = usePermissions();
+  const canView = can('viewEvents');
   const focusDay = searchParams?.get('day') ?? '';
   const startAt = parseEventDate(focusDay) ?? new Date();
   const [month, setMonth] = useState({ year: startAt.getFullYear(), month: startAt.getMonth() });
@@ -59,7 +70,7 @@ function CalendarPageInner() {
 
   const load = useCallback(async () => {
     if (!user) return;
-    const [listed, visible] = await Promise.all([listCalendar().catch(() => []), loadVisible<Event>('events', user)]);
+    const [listed, visible] = await Promise.all([listCalendar().catch(() => []), canView ? loadVisible<Event>('events', user) : Promise.resolve([] as Event[])]);
     setEvents(visible);
     setEntries(listed);
     if (!isAdmin) return;
@@ -69,11 +80,11 @@ function CalendarPageInner() {
     if (!missing.length) return;
     await Promise.all(missing.map((e) => writeCalendarEntry(e, now)));
     setEntries(await listCalendar().catch(() => listed));
-  }, [user, isAdmin, setEvents, setEntries]);
+  }, [user, isAdmin, canView, setEvents, setEntries]);
 
   useEffect(() => {
-    if (!adminLoading) void load();
-  }, [adminLoading, load]);
+    if (!adminLoading && !permissionsLoading) void load();
+  }, [adminLoading, permissionsLoading, load]);
   useEffect(() => {
     if (user && isAdmin) void loadVisible<Venue>('venues', user).then((v) => setVenues(v.sort((a, b) => (a.name || '').localeCompare(b.name || ''))));
   }, [user, isAdmin, setVenues]);
@@ -121,13 +132,13 @@ function CalendarPageInner() {
                 <ChevronRight className="h-5 w-5" />
               </button>
             </div>
-            <Button radius="full" variant="light" size="sm" onPress={() => setMonth({ year: new Date().getFullYear(), month: new Date().getMonth() })}>
+            <TextAction className="ml-2 !text-surface-faint hover:!text-surface-light" onClick={() => setMonth({ year: new Date().getFullYear(), month: new Date().getMonth() })}>
               Today
-            </Button>
-            {isAdmin && (
-              <Button radius="lg" className="bg-accent text-surface-light" startContent={<Plus className="h-4 w-4" />} onPress={() => startScheduling(focusDay >= today ? focusDay : today)} data-testid="calendar-schedule">
-                Schedule event
-              </Button>
+            </TextAction>
+            {maySchedule && (
+              <TextAction className="ml-3" onClick={() => startScheduling(focusDay >= today ? focusDay : today)} data-testid="calendar-schedule">
+                <WithPlus>Schedule event</WithPlus>
+              </TextAction>
             )}
           </div>
         </div>
@@ -160,7 +171,7 @@ function CalendarPageInner() {
                   >
                     {Number(day.slice(8))}
                   </button>
-                  {isAdmin && day >= today && (
+                  {maySchedule && day >= today && (
                     <button
                       type="button"
                       className="text-surface-faint opacity-0 transition-opacity hover:text-surface-light focus-visible:opacity-100 group-hover:opacity-100"
@@ -207,7 +218,7 @@ function CalendarPageInner() {
           byDay={byDay}
           readable={readable}
           onOpen={open}
-          onSchedule={isAdmin && selectedDay >= today ? () => startScheduling(selectedDay) : undefined}
+          onSchedule={maySchedule && selectedDay >= today ? () => startScheduling(selectedDay) : undefined}
         />
         </div>
       </div>
@@ -228,18 +239,26 @@ function CalendarPageInner() {
             <p className="text-sm text-surface-faint">
               On {parseEventDate(scheduling.day)?.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}. You&apos;ll set it up as usual; it waits on the calendar until it is launched.
             </p>
-            <Select
+            {/* Type to find a venue: only the organization's venues, A to Z, no custom names. */}
+            <Autocomplete
               label="Venue"
+              placeholder="Type a venue's name"
               isRequired
-              classNames={{ trigger: MODAL_FIELD_CLASSNAMES.inputWrapper }}
-              selectedKeys={scheduling.venueId ? new Set([scheduling.venueId]) : new Set<string>()}
-              onSelectionChange={(keys) => setScheduling((s) => (s ? { ...s, venueId: String(Array.from(keys as Set<string>)[0] ?? '') } : s))}
+              defaultItems={venues}
+              defaultFilter={(text, input) => text.toLowerCase().includes(input.trim().toLowerCase())}
+              selectedKey={scheduling.venueId || null}
+              onSelectionChange={(key) => setScheduling((s) => (s ? { ...s, venueId: key ? String(key) : '' } : s))}
+              inputProps={{ classNames: MODAL_FIELD_CLASSNAMES }}
+              selectorButtonProps={staticSelectorButtonProps}
+              listboxProps={{ emptyContent: 'No venue by that name.' }}
               data-testid="calendar-schedule-venue"
             >
-              {venues.map((v) => (
-                <SelectItem key={v.id}>{v.name || 'Untitled venue'}</SelectItem>
-              ))}
-            </Select>
+              {(v) => (
+                <AutocompleteItem key={v.id} textValue={v.name || 'Untitled venue'}>
+                  {v.name || 'Untitled venue'}
+                </AutocompleteItem>
+              )}
+            </Autocomplete>
             {!venues.length && <p className="text-sm text-status-orange">Add a venue first (Venues).</p>}
           </div>
         )}
@@ -259,10 +278,24 @@ function CalendarPageInner() {
                 </dd>
               </>
             ) : null}
+            {details.callTime ? (
+              <>
+                <dt className="text-surface-faint">Call time</dt>
+                <dd className="font-mono">{details.callTime}</dd>
+              </>
+            ) : null}
             {details.venueName && (
               <>
                 <dt className="text-surface-faint">Venue</dt>
-                <dd>{details.venueName}</dd>
+                <dd>
+                  {details.venueId ? (
+                    <Link className="text-accent hover:underline" href={`/venues/overview?venueId=${details.venueId}`}>
+                      {details.venueName}
+                    </Link>
+                  ) : (
+                    details.venueName
+                  )}
+                </dd>
               </>
             )}
             <dt className="text-surface-faint">Status</dt>
@@ -304,7 +337,7 @@ function DayPanel({
   const row = (e: CalendarEntry, withDay: boolean) => {
     const event = readable.get(e.eventId);
     return (
-      <button key={e.id} type="button" onClick={() => onOpen(e)} className="flex w-full flex-col items-start gap-0.5 border-b border-surface-liner px-3.5 py-2 text-left last:border-b-0 hover:bg-surface-deep" data-testid={`calendar-panel-entry-${e.id}`}>
+      <button key={e.id} type="button" onClick={() => onOpen(e)} className="flex w-full flex-col items-start gap-0.5 border-b border-surface-liner px-3.5 py-2 text-left hover:bg-surface-deep" data-testid={`calendar-panel-entry-${e.id}`}>
         <span className="flex w-full items-center justify-between gap-2 text-xs text-surface-faint">
           <span className="font-mono">
             {withDay ? `${parseEventDate(e.day)?.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) ?? e.day} ` : ''}
@@ -324,15 +357,15 @@ function DayPanel({
   return (
     <aside className="sticky top-4 hidden w-80 shrink-0 flex-col gap-4 xl:flex" aria-label="Day details" data-testid="calendar-day-panel">
       <section className="border border-surface-liner bg-surface-deep/50">
-        <div className="flex items-center justify-between border-b border-surface-liner px-3.5 py-2.5">
+        <div className="border-b border-surface-liner px-3.5 py-2.5">
           <h2 className="text-base font-bold">{label}</h2>
-          {onSchedule && (
-            <Button size="sm" radius="lg" variant="flat" startContent={<Plus className="h-3.5 w-3.5" />} onPress={onSchedule}>
-              Schedule
-            </Button>
-          )}
         </div>
-        {list.length === 0 ? <p className="px-3.5 py-3 text-sm text-surface-faint">Nothing on this day.</p> : list.map((e) => row(e, false))}
+        {list.length === 0 ? <p className="border-b border-surface-liner px-3.5 py-3 text-sm text-surface-faint">Nothing on this day.</p> : list.map((e) => row(e, false))}
+        {onSchedule && (
+          <AddRow className="border-b-0 px-3.5" onClick={onSchedule} data-testid="calendar-panel-schedule">
+            Schedule on this day
+          </AddRow>
+        )}
       </section>
       <section className="border border-surface-liner bg-surface-deep/50">
         <div className="border-b border-surface-liner px-3.5 py-2.5">

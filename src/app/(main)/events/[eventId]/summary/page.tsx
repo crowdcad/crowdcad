@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { formatEventDate } from '@/lib/eventDate';
 import { useParams } from 'next/navigation';
 import { auditLog, dbService } from '@/lib/services';
@@ -15,7 +15,9 @@ import { GRID_WRAPPER, GRID_CELL } from './summaryGrid';
 import EquipmentTimeline from './EquipmentTimeline';
 import LoadingScreen from '@/components/ui/loading-screen';
 import ExportLogModal from '@/components/modals/event/exportlogmodal';
-import EventRecordActions from '@/components/records/eventrecordactions';
+import LegalHoldButton from '@/components/records/eventrecordactions';
+import SummaryExport from './SummaryExport';
+import { usePermissions } from '@/hooks/usePermissions';
 import ComplaintCategories, { AttendanceCell } from './ComplaintCategories';
 
 
@@ -35,6 +37,8 @@ export default function SummaryPage() {
   const [event, setEvent]         = useState<Event | null>(null);
   const [openDataCollection, setOpenDataCollection] = useState(false);
   const [showExportLogModal, setShowExportLogModal] = useState(false);
+  const canExport = usePermissions().can('exportEventLogs');
+  const figuresRef = useRef<HTMLDivElement>(null);
 
 
   useEffect(() => {
@@ -91,28 +95,6 @@ export default function SummaryPage() {
   if (!event) {
     return <LoadingScreen label="Loading summary…" />;
   }
-
-  // Delivered to Clinic (robust: use status OR clinic flag)
-  const totalDeliveredToClinic =
-    event.calls.filter(c => c.status === 'Delivered' || c.clinic === true).length;
-
-  // "Transports" counts both a clinic patient transferred to an ambulance
-  // (outcome === 'Transported') and a call resolved directly to an ambulance
-  // from the scene ("Transferred to" in the call tracker, stored internally
-  // as status/reason 'Rolled from Scene'). A call resolved this way ends up
-  // with call.status === 'Resolved' (the generic terminal status every
-  // non-Delivered/Refusal/NMM/Unable-to-Locate resolution collapses to), so
-  // the acting team's detachedTeams reason — which does preserve the
-  // original 'Rolled from Scene' value — is what actually identifies it.
-  // 'Rolled from Clinic' is kept for legacy data — the outcome dropdown no
-  // longer offers it.
-  const totalTransports =
-    event.calls.filter(c =>
-      c.outcome === 'Transported' ||
-      c.outcome === 'Rolled from Clinic' ||
-      c.status === 'Rolled from Scene' ||
-      c.detachedTeams?.some(dt => dt.reason === 'Rolled from Scene')
-    ).length;
 
   const formatTimestamp = (timestamp: number) => {
     return formatLogTimestampForCsv(timestamp);
@@ -268,8 +250,6 @@ export default function SummaryPage() {
       }, 0) / totalSessions / 1000 / 60 // Convert to minutes
     : 0;
 
-  const totalCalls = event.calls?.length ?? 0;
-
   // Create chronological call numbers based on first log entry time
   const getChronologicalCallNumber = (call: Call) => {
     const sortedCalls = [...(event.calls || [])].sort((a, b) => {
@@ -286,76 +266,83 @@ export default function SummaryPage() {
     return sortedCalls.findIndex(c => c.id === call.id) + 1;
   };
 
+  // The overview a pack draws or, without one, the built-in totals.
+  const overview = extensionParts.find((part) => part.overview)?.overview;
+  const exportFigures = extensionParts.find((part) => part.exportFigures)?.exportFigures;
+  const attendanceCell = (
+    <AttendanceCell
+      eventId={eventId ?? ''}
+      event={event}
+      className={overview ? 'border-b border-r border-surface-liner/70' : GRID_CELL}
+      onChange={(attendance) => setEvent((e) => (e ? { ...e, attendance } : e))}
+    />
+  );
+  const totalDeliveredToClinic = event.calls.filter((c) => c.status === 'Delivered' || c.clinic === true).length;
+  // A clinic patient sent on by ambulance, or a call sent straight from the scene ('Rolled from Scene', kept on
+  // the acting team's detachedTeams reason since the call itself ends 'Resolved').
+  const totalTransports = event.calls.filter(
+    (c) => c.outcome === 'Transported' || c.outcome === 'Rolled from Clinic' || c.status === 'Rolled from Scene' || c.detachedTeams?.some((dt) => dt.reason === 'Rolled from Scene'),
+  ).length;
+
   return (
     <main className="relative min-h-screen bg-surface-deepest text-surface-light scroll-smooth">
       <div className="relative z-10 px-6 md:px-20 py-8">
-        <div className="max-w-[1200px] mx-auto space-y-6">
+        <div className="max-w-[1360px] mx-auto space-y-6">
         {/* Header */}
-        <div className="flex flex-col gap-3">
-          <div className="flex items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-surface-liner pb-4">
+          <div className="min-w-0">
             <h1 className="text-3xl md:text-4xl font-bold">
-              Event Summary: {event.name}{' '}
-              <span className="font-normal text-surface-light/70 text-xl md:text-2xl">
-                ({formatEventDate(event.date)})
-              </span>
+              <span className="sr-only">Event Summary: </span>
+              {event.name}
             </h1>
-            <div className="flex flex-wrap justify-end gap-2 shrink-0">
-              <EventRecordActions eventId={eventId ?? ''} event={event} onHoldChange={(legalHold) => setEvent((e) => (e ? { ...e, legalHold } : e))} />
-              <Button
-                onPress={handleCSVDownload}
-                variant="flat"
-                radius="lg"
-                className="px-4 py-2 bg-accent hover:bg-accent/90 text-surface-light font-semibold"
-              >
-                Export Logs
-              </Button>
-              <Button
-                onPress={() => setShowExportLogModal(true)}
-                variant="flat"
-                radius="lg"
-                className="px-4 py-2 hover:bg-surface-liner text-surface-light font-semibold"
-              >
-                Export Anonymized Report
-              </Button>
-              {totalSessions > 0 && (
-                <Button
-                  onPress={handleDataCollectionCSVDownload}
-                  variant="flat"
-                  radius="lg"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-surface-light font-semibold"
-                >
-                  Export Testing Data
-                </Button>
-              )}
+            <p className="mt-1 text-surface-faint">
+              {[
+                formatEventDate(event.date),
+                event.venue?.name,
+                event.attendance ? `${event.attendance.toLocaleString()} attendance` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 print:hidden">
+            <LegalHoldButton eventId={eventId ?? ''} event={event} onHoldChange={(legalHold) => setEvent((e) => (e ? { ...e, legalHold } : e))} />
+            <SummaryExport
+              eventId={eventId ?? ''}
+              event={event}
+              onFigures={
+                exportFigures
+                  ? () => (figuresRef.current ? exportFigures(figuresRef.current, `${event.name} · ${formatEventDate(event.date)}`, `${event.name || eventId}_Figures.png`) : Promise.resolve())
+                  : undefined
+              }
+              onCallLog={handleCSVDownload}
+              onTestingData={totalSessions > 0 ? handleDataCollectionCSVDownload : undefined}
+              onMoreLogOptions={() => setShowExportLogModal(true)}
+              canExportLogs={canExport}
+            />
+          </div>
+        </div>
+        <div ref={figuresRef}>
+          {overview ? (
+            overview({ window: scheduleWindow, attendanceCell, callsLine: extensionParts.find((part) => part.callsLine)?.callsLine })
+          ) : (
+            <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 ${GRID_WRAPPER}`} data-testid="summary-totals">
+              <div className={`${GRID_CELL} p-6`}>
+                <div className="text-sm opacity-70">Total Calls</div>
+                <div className="mt-1 font-mono text-5xl font-bold leading-none">{event.calls.length}</div>
+              </div>
+              <div className={`${GRID_CELL} p-6`}>
+                <div className="text-sm opacity-70">Delivered to Clinic</div>
+                <div className="mt-1 font-mono text-5xl font-bold leading-none">{totalDeliveredToClinic}</div>
+              </div>
+              <div className={`${GRID_CELL} p-6`}>
+                <div className="text-sm opacity-70">Transports</div>
+                <div className="mt-1 font-mono text-5xl font-bold leading-none">{totalTransports}</div>
+              </div>
+              {attendanceCell}
             </div>
-          </div>
+          )}
         </div>
-
-        {/* BIG totals */}
-        <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 ${GRID_WRAPPER}`}>
-          <div className={`${GRID_CELL} p-6`}>
-            <div className="text-sm opacity-70">Total Calls</div>
-            <div className="text-6xl md:text-7xl font-extrabold leading-none mt-1">{totalCalls}</div>
-          </div>
-
-          <div className={`${GRID_CELL} p-6`}>
-            <div className="text-sm opacity-70">Delivered to Clinic</div>
-            <div className="text-6xl md:text-7xl font-extrabold leading-none mt-1">{totalDeliveredToClinic}</div>
-          </div>
-
-          <div className={`${GRID_CELL} p-6`}>
-            <div className="text-sm opacity-70">Transports</div>
-            <div className="text-6xl md:text-7xl font-extrabold leading-none mt-1">{totalTransports}</div>
-          </div>
-
-          <AttendanceCell
-            eventId={eventId ?? ''}
-            event={event}
-            className={GRID_CELL}
-            onChange={(attendance) => setEvent((e) => (e ? { ...e, attendance } : e))}
-          />
-        </div>
-
         <ComplaintCategories eventId={eventId ?? ''} event={event} onCallsChange={(calls) => setEvent((e) => (e ? { ...e, calls } : e))} />
 
         {zoneCallSummaries.length > 0 && (

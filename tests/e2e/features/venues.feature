@@ -13,11 +13,11 @@ Feature: Venue selection page
     Then I should see the "Venues" heading
 
   Scenario: New Venue button is rendered
-    Then I should see a "New Venue" button
+    Then I should see a "New venue" button
 
   Scenario: Venue search input is rendered
     Then I should see the venue search input
 
   Scenario: Clicking New Venue navigates to venue management
-    When I click the "New Venue" button
+    When I click the "New venue" button
     Then the URL should be "/venues/management"
