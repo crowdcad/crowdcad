@@ -14,7 +14,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ## [Unreleased]
 
+---
+
+## [1.8.0] - 2026-12-17
+
 Roles, a Settings page, venue overviews, a new event setup and the new look.
+
+### Upgrade notes
+
+Do these when you update, and not while an event is running:
+
+- Firebase: redeploy the rules (`firebase deploy --only firestore:rules --project YOUR_PROJECT_ID`). Roles are checked there, so the app and the rules need to match
+- PocketBase: run `node scripts/setup-pocketbase.js` again for the roles, the venue details and the new settings record
+- Accounts from before are dispatchers and new ones are responders, so check each person's role in Settings > People
 
 ### Added
 
