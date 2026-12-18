@@ -16,6 +16,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ---
 
+## [1.8.1] - 2026-12-17
+
+Lite's Clear Event works now, a simpler Lite start page and tidier setup on phones.
+
+### Changed
+
+- Lite start page is simpler: smaller title with no intro, a smaller side list, nothing under each event, and Resume / Set up buttons at one width
+- On phones the setup steps just colour their number (green when done, red when something's needed) instead of ticks and dashes, so they take less room
+- On phones supervisors go under teams in staff assignments
+
+### Fixed
+
+- Clear Event in Lite does something now: it asks, deletes the event and goes back to the Lite start page
+
+---
+
 ## [1.8.0] - 2026-12-17
 
 Roles, a Settings page, venue overviews, a new event setup and the new look.

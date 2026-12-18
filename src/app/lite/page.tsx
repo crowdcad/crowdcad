@@ -57,13 +57,7 @@ export default function LiteLandingPage() {
         <div className="mx-auto flex min-h-full max-w-[1600px] flex-col lg:h-full lg:flex-row">
           {/* start an event, then the ones already in this browser (their own scrolling box, so nothing moves) */}
           <div className="flex min-w-0 flex-1 flex-col gap-8 py-8 lg:min-h-0 lg:border-r lg:border-surface-liner lg:py-14 lg:pr-12">
-            <div className="flex max-w-3xl flex-col gap-3">
-              <h1 className="text-5xl font-bold leading-none md:text-6xl">CrowdCAD Lite</h1>
-              <p className="text-lg text-surface-light/80">
-                Run an event&apos;s dispatch board in this browser. No account and no server: set up your teams, locations and
-                equipment, then dispatch. It keeps working if the network drops.
-              </p>
-            </div>
+            <h1 className="text-4xl font-bold leading-none md:text-5xl">CrowdCAD Lite</h1>
 
             <form
               className="flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-end"
@@ -98,23 +92,23 @@ export default function LiteLandingPage() {
           </div>
 
           {/* what Lite has and what needs a server */}
-          <aside className="flex flex-none flex-col gap-7 border-t border-surface-liner py-8 lg:w-[25rem] lg:overflow-y-auto lg:border-t-0 lg:py-14 lg:pl-8">
+          <aside className="flex flex-none flex-col gap-6 border-t border-surface-liner py-8 lg:w-[25rem] lg:overflow-y-auto lg:border-t-0 lg:py-14 lg:pl-8">
             <section className="flex flex-col gap-3">
-              <h2 className="text-2xl font-bold">In Lite</h2>
-              <ul className="flex flex-col gap-3">
+              <h2 className="text-xl font-bold">In Lite</h2>
+              <ul className="flex flex-col gap-2.5 text-sm">
                 {IN_LITE.map((item) => (
                   <li key={item} className="flex gap-3"><Check className="mt-0.5 h-4 w-4 flex-none text-status-green" aria-hidden="true" /><span>{item}</span></li>
                 ))}
               </ul>
             </section>
             <section className="flex flex-col gap-3 border-t border-surface-liner pt-6">
-              <h2 className="text-2xl font-bold">Needs your own server</h2>
-              <ul className="flex flex-col gap-3 text-surface-light/80">
+              <h2 className="text-xl font-bold">Needs your own server</h2>
+              <ul className="flex flex-col gap-2.5 text-sm text-surface-light/80">
                 {NEEDS_SERVER.map((item) => (
                   <li key={item} className="flex gap-3"><X className="mt-0.5 h-4 w-4 flex-none text-surface-faint" aria-hidden="true" /><span>{item}</span></li>
                 ))}
               </ul>
-              <a href="https://www.crowdcad.org/docs/self-hosting" className="text-accent hover:text-accent/80">Set up your own server →</a>
+              <a href="https://www.crowdcad.org/docs/self-hosting" className="text-sm text-accent hover:text-accent/80">Set up your own server →</a>
             </section>
             <LiteStorageNotice className="mt-auto border-t border-surface-liner pt-5" />
           </aside>
@@ -136,5 +130,4 @@ const NEEDS_SERVER = [
   'Sign-ins for your team',
   'Saved venues and roster across events',
   'Map images and GIS import',
-  'Live tracking',
 ];
