@@ -19,7 +19,7 @@ import { isConnectionError, keepRefused, loadOutbox, saveOutbox, withPending, wi
 import DispatchOfflineBar from '@/components/dispatch/dispatchofflinebar';
 import { alertsMuted, emit, endPatch, eventDataStores, freshenSnapshot, useDispatchContributions, type DispatchHost } from '@/extensions';
 import { DispatchExtrasProvider, mergeDispatch } from '@/extensions/dispatch';
-import { PostAssignment, Event, Staff, Supervisor, Call, EquipmentStatus, CallLogEntry, TeamLogEntry, EquipmentItem, EventEquipment, ClinicOutcome, Clinic, Layer, DispatchZone } from '@/app/types';
+import { PostAssignment, Event, Staff, Supervisor, Call, EquipmentStatus, CallLogEntry, TeamLogEntry, EquipmentItem, EventEquipment, Clinic, Layer, DispatchZone } from '@/app/types';
 import { toast, Slide, ToastContainer } from 'react-toastify';
 import { useRouter } from 'next/navigation';
 import isEqual from 'lodash.isequal';
@@ -54,9 +54,8 @@ import { getTeamAvailabilitySummary, getSurgeLimitPercent, isSurging, getPending
 import LoadingScreen from '@/components/ui/loading-screen';
 import { normalizeLiteDraftToEvent, removeUndefinedDeep, toLiteDraftFromEvent } from '@/lib/liteEventAdapters';
 import { getRowStatusClass } from '@/lib/statusColors';
-import { syncClinicsFromVenue, getEventClinics, getClinicName, isCallResolved, isClinicCallResolved, RESOLVED_CALL_STATUSES } from '@/lib/clinics';
+import { syncClinicsFromVenue, getEventClinics, isCallResolved, isClinicCallResolved, RESOLVED_CALL_STATUSES } from '@/lib/clinics';
 import { syncDispatchZonesFromVenue, getEventDispatchZones, getCallZoneIds, getEventVenueLayers } from '@/lib/zones';
-import { withPendingSuffix } from '@/lib/callTiming';
 import { sortActiveCalls, sortResolvedCalls, type CallSortMode } from '@/lib/callSort';
 import { useDispatchVocabulary } from '@/hooks/useDispatchVocabulary';
 import { DispatchVocabularyProvider } from '@/lib/dispatchVocabulary/context';
@@ -73,11 +72,9 @@ import {
   findUnit,
   EQUIPMENT_RUN_STATUSES,
   fleetOf,
-  handOffEquipment,
   materializeEventEquipment as materializeEquipment,
   moveEquipment,
   pickUpEquipment,
-  releaseEquipment,
   returnAllFromUnit,
   returnEquipment,
   RETRIEVING_EQ,
@@ -85,7 +82,6 @@ import {
   settleReturningUnits,
   stagingLocation as stagingLocationOf,
   unitHolder,
-  unPickUpEquipment,
   withCustody,
   type Fleet,
   type CustodyActor,
@@ -101,6 +97,10 @@ import { isGeoLayer } from '@/lib/geo/layers';
 import { isPlacedPost } from '@/lib/geo/positions';
 import { hhmmOf } from '@/lib/clock';
 import { teamStatusChange } from '@/lib/teamStatusChange';
+import { callStatusChange, RESOLVING_STATUSES } from '@/lib/callStatusChange';
+import { addTeamToCall, removeTeamFromCall } from '@/lib/callTeams';
+import { clinicOutcomeChange, clinicTransport } from '@/lib/clinicOutcome';
+import { surgeEnded, surgeStarted } from '@/lib/surge';
 import { useConfirmDialog } from '@/components/ui/confirmdialog';
 import IdleLock from '@/components/layout/idlelock';
 import { NavbarSlotPortal } from '@/components/layout/navbarshared';
@@ -1506,13 +1506,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   }, [event]);
 
 
-  // Statuses that fully resolve a call — per any one of these on any one team,
-  // the whole call closes out and every other team/supervisor/equipment still
-  // on it releases back to post, not just the team that reported it.
-  const RESOLVING_STATUSES = ['Delivered', 'Refusal', 'NMM', 'Treat and Release', 'Unable to Locate', 'Rolled from Scene'];
-
   const handleTeamStatusChange = (callId: string, team: string, newStatus: string, clinicId?: string, transportUnitValue?: string, custodyBy: CustodyActor = 'status') => {
-    console.log("FUNCTION CALLED", { callId, team, newStatus });
     setTeamStatusMap(prev => {
       const updatedStatusMap = { ...prev };
       if ([...RESOLVING_STATUSES, 'Detached', 'Delivering', 'Delivered Eq'].includes(newStatus)) {
@@ -1530,329 +1524,20 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       return updatedStatusMap;
     });
 
-    const latestCall = event?.calls.find(c => c.id === callId);
-    if (!latestCall) return;
-
-    const now = new Date();
-    const hhmm = hhmmOf(now);
-    const resolvedClinicId = clinicId ?? latestCall.clinicId ?? (event?.clinics?.[0]?.id || 'clinic');
-    const destinationClinicName = ['Transporting', 'Delivered'].includes(newStatus)
-      ? getClinicName(clinics, resolvedClinicId)
-      : undefined;
-    let logMessage: string;
-    if (newStatus === 'Transporting') {
-      logMessage = `${hhmm} - ${team} transporting to ${destinationClinicName || 'clinic'}`;
-    } else if (newStatus === 'Rolled from Scene') {
-      logMessage = `${hhmm} - ${team} Transferred to ambulance${transportUnitValue ? `, unit #: ${transportUnitValue}` : ''}`;
-    } else if (newStatus === 'Delivered Eq' || newStatus === 'En Route Eq') {
-      // Names the actual equipment item(s) instead of the generic "Eq"
-      // suffix shown in the pill/dropdown (see equipmenttypeicon.tsx).
-      const equipmentNames = (event?.eventEquipment || [])
-        .filter(eq => eq.assignedTeam === team)
-        .map(eq => eq.name)
-        .join(', ');
-      const verb = newStatus === 'Delivered Eq' ? 'Delivered' : 'En Route';
-      logMessage = `${hhmm} - ${team} ${verb}${equipmentNames ? ` ${equipmentNames}` : ''}`;
-    } else {
-      // "at <location>" gives the log entry real context (which call this
-      // status change belongs to) without needing a separate call reference.
-      logMessage = `${hhmm} - ${team} set to ${newStatus} at ${latestCall.location}${destinationClinicName ? ` (${destinationClinicName})` : ''}`;
-    }
-
-    // DECLARE newCallStatus here with proper initialization
-    let newCallStatus = latestCall.status; // Initialize with current status
-
-    // Every other team still on the call when a resolving status closes it
-    // out — used below to release them (staff/supervisor/equipment) along
-    // with the acting team, instead of leaving them assigned indefinitely.
-    const otherAssignedTeams = RESOLVING_STATUSES.includes(newStatus)
-      ? (latestCall.assignedTeam || []).filter(tm => tm !== team)
-      : [];
-
-    const isEqDetaching = ['Delivered Eq'].includes(newStatus);
-    // Status the team held immediately before this change, captured here (before teamStatusMap
-    // is overwritten above) so a later revert can restore it.
-    const priorTeamStatus = teamStatusMap[callId]?.[team];
-    const priorTeamLocation = event ? findUnit(event, team)?.location : undefined;
-
-    const updatedCalls = (event?.calls || []).map(c => {
-      console.log('call updated');
-      if (c.id !== callId) return c;
-
-      const isResolvingCascade = RESOLVING_STATUSES.includes(newStatus);
-      const isDetaching = isResolvingCascade || ['Detached', 'Delivering'].includes(newStatus);
-
-      const updatedLog = [...(c.log || []), { timestamp: Date.now(), message: logMessage }];
-
-      let updatedAssignedTeam = c.assignedTeam || [];
-      let updatedEquipmentTeams = c.equipmentTeams || [];
-      const updatedDetachedTeams = [...(c.detachedTeams || [])];
-
-      // Handle equipment team detachment
-      if (isEqDetaching) {
-        updatedAssignedTeam = updatedAssignedTeam.filter(t => t !== team);
-        updatedEquipmentTeams = updatedEquipmentTeams.filter(t => t !== team);
-        
-        // Record detachment
-        if (!updatedDetachedTeams.some(t => t.team === team)) {
-          const equipmentNames = (event?.eventEquipment || [])
-            .filter(eq => eq.assignedTeam === team)
-            .map(eq => eq.name);
-          updatedDetachedTeams.push({
-            team,
-            reason: newStatus === 'Delivered Eq' ? 'Delivered Eq' : 'Detached',
-            kind: 'equipment',
-            previousStatus: priorTeamStatus || 'En Route Eq',
-            previousLocation: priorTeamLocation,
-            equipmentNames,
-          });
-        }
-      } else if (isDetaching) {
-        // Original detachment logic for regular teams
-        // remove team from assigned list — a resolving cascade clears every
-        // team on the call at once, not just the one that reported it
-        updatedAssignedTeam = isResolvingCascade ? [] : updatedAssignedTeam.filter(t => t !== team);
-        // Also remove from equipment teams if present
-        updatedEquipmentTeams = isResolvingCascade ? [] : updatedEquipmentTeams.filter(t => t !== team);
-
-        // record one-time detachment for the acting team
-        if (!updatedDetachedTeams.some(t => t.team === team)) {
-          updatedDetachedTeams.push({
-            team,
-            reason: newStatus,
-            kind: 'team',
-            previousStatus: priorTeamStatus || 'En Route',
-            previousLocation: priorTeamLocation,
-          });
-        }
-
-        // Auto-detach every other team still on the call once it resolves —
-        // delivered/refusal/nmm/unable-to-locate/transferred-to-ambulance all
-        // close the call out for everyone on it, not just the reporting team.
-        if (isResolvingCascade) {
-          otherAssignedTeams.forEach(otherTeam => {
-            if (updatedDetachedTeams.some(t => t.team === otherTeam)) return;
-            const otherStaff = event ? findUnit(event, otherTeam) : undefined;
-            updatedDetachedTeams.push({
-              team: otherTeam,
-              reason: 'Auto-detached',
-              kind: c.equipmentTeams?.includes(otherTeam) ? 'equipment' : 'team',
-              previousStatus: otherStaff?.status,
-              previousLocation: otherStaff?.location,
-            });
-          });
-
-          // Auto-detach supervisors on the call too
-          const supervisorsOnCall = event?.supervisor?.filter(s =>
-            c.assignedTeam?.includes(s.team)
-          ) || [];
-
-          supervisorsOnCall.forEach(supervisor => {
-            if (!updatedDetachedTeams.some(t => t.team === supervisor.team)) {
-              updatedDetachedTeams.push({
-                team: supervisor.team,
-                reason: 'Auto-detached',
-                kind: 'supervisor',
-                previousStatus: supervisor.status,
-                previousLocation: supervisor.location,
-              });
-            }
-          });
-
-          // Remove supervisors from assigned teams (moot now assignedTeam is
-          // already cleared above, kept for the non-resolving Detached path)
-          updatedAssignedTeam = updatedAssignedTeam.filter(teamName =>
-            !event?.supervisor?.some(s => s.team === teamName)
-          );
-        }
-
-        if (updatedAssignedTeam.length === 0) {
-          if (newStatus === 'Delivered') {
-            newCallStatus = 'Delivered';
-          } else if (newStatus === 'NMM') {
-            newCallStatus = 'NMM';
-          } else if (newStatus === 'Treat and Release') {
-            newCallStatus = 'Treat and Release';
-          } else if (newStatus === 'Unable to Locate') {
-            newCallStatus = 'Unable to Locate';
-          } else if (newStatus === 'Refusal') {
-            newCallStatus = 'Refusal';
-          } else if (newStatus === 'Ambulance') {
-            newCallStatus = 'Resolved';
-          } else {
-            newCallStatus = 'Resolved';
-          }
-        } else {
-          // compute composite status from remaining assigned teams
-          const remainingStatuses = Object.entries(teamStatusMap[callId] || {})
-            .filter(([teamName]) => updatedAssignedTeam.includes(teamName))
-            .map(([, status]) => status as string);
-
-          if (remainingStatuses.includes('Transporting')) newCallStatus = 'Transporting';
-          else if (remainingStatuses.includes('On Scene')) newCallStatus = 'On Scene';
-          else if (remainingStatuses.includes('En Route')) newCallStatus = 'En Route';
-        }
-      } else {
-        // standard transitions while still assigned
-        if (newStatus === 'On Scene') newCallStatus = 'On Scene';
-        else if (newStatus === 'Transporting') newCallStatus = 'Transporting';
-        else if (newStatus === 'Pending Transport') newCallStatus = 'Pending Transport';
-      }
-
-      // IMPORTANT: set clinic flag here (no second pass / no self-reference)
-      const clinicFlag = (newStatus === 'Delivered' || newCallStatus === 'Delivered') ? true : (c.clinic ?? false);
-
-      // Special handling for Ambulance status - show as "Rolled" but mark as resolved
-      const displayStatus = newCallStatus === 'Resolved' && newStatus === 'Ambulance' ? 'Rolled' : newCallStatus;
-
-      console.log(`[Status Change] Call ${callId} - Team: ${team} -> ${newStatus}`);
-      console.log("Updated Arrays:", {
-        assignedTeam: updatedAssignedTeam,
-        equipmentTeams: updatedEquipmentTeams
-      });
-
-      return {
-        ...c,
-        status: displayStatus,
-        clinic: clinicFlag,
-        clinicId: resolvedClinicId,
-        log: updatedLog,
-        assignedTeam: updatedAssignedTeam,
-        equipmentTeams: updatedEquipmentTeams,
-        detachedTeams: updatedDetachedTeams,
-        // Pin only matters while a call is active — once it resolves, drop it
-        // so it doesn't carry over if the call is ever re-opened as a fresh pin.
-        pin: RESOLVED_CALL_STATUSES.includes(displayStatus) ? false : c.pin,
-        ...(newStatus === 'Rolled from Scene' && transportUnitValue ? { transportUnit: transportUnitValue } : {}),
-      };
+    if (!event) return;
+    const patch = callStatusChange(event, {
+      callId,
+      team,
+      status: newStatus,
+      now: Date.now(),
+      clinicId,
+      transportUnit: transportUnitValue,
+      custodyBy,
+      // Before the change above: what each unit was doing on this call, for the combined status and a later revert.
+      teamStatuses: teamStatusMap[callId] ?? {},
     });
-
-    // The acting unit's own status and location (a team, or a supervisor running equipment).
-    const actingUnitUpdate = <U extends Staff | Supervisor>(t: U): U => {
-        let updatedLocation = t.location;
-        let updatedStatus = newStatus;
-
-        // Handle equipment detachment statuses
-        if (['Delivered Eq', 'Detached'].includes(newStatus)) {
-          updatedLocation = t.originalPost || 'Unknown';
-          updatedStatus = 'Available';
-        } else if (newStatus === 'Delivered') {
-          updatedLocation = 'Clinic';
-          updatedStatus = 'In Clinic';
-        } else if (['En Route', 'On Scene', 'Transporting', 'Pending Transport'].includes(newStatus)) {
-          updatedLocation = latestCall.location;
-          updatedStatus = newStatus;
-        } else if (['En Route Eq', 'Assisting'].includes(newStatus)) {
-          // Equipment assistance statuses
-          updatedLocation = latestCall.location;
-          updatedStatus = newStatus;
-        } else if (['Refusal', 'NMM', 'Treat and Release', 'Detached', 'Unable to Locate', 'Rolled from Scene'].includes(newStatus)) {
-          updatedLocation = t.originalPost || 'Unknown';
-          updatedStatus = 'Available';
-        } else if (newStatus === 'In Clinic') {
-          updatedLocation = 'Clinic';
-          updatedStatus = 'In Clinic';
-        }
-
-        return {
-          ...t,
-          status: updatedStatus,
-          location: updatedLocation,
-        };
-    };
-
-    const updatedStaff = event?.staff.map(t => {
-      if (t.team === team) return actingUnitUpdate(t);
-
-      // Auto-return every other team on the call once it resolves via any
-      // one team — they weren't the one who reported the resolution, but
-      // the call is closed for everyone on it now.
-      if (otherAssignedTeams.includes(t.team)) {
-        return {
-          ...t,
-          status: 'Available',
-          location: t.originalPost || 'Unknown',
-          log: [...(t.log || []), {
-            timestamp: now.getTime(),
-            message: `${hhmm} - auto-detached from completed call, status set to Available at ${t.originalPost || 'Unknown'}`
-          }],
-        };
-      }
-
-      return t;
-    });
-
-    // Handle supervisor status updates when call is complete
-    let updatedSupervisor = event?.supervisor;
-    if (RESOLVING_STATUSES.includes(newStatus)) {
-      const supervisorsOnCall = event?.supervisor?.filter(s =>
-        latestCall.assignedTeam?.includes(s.team)
-      ) || [];
-
-      if (supervisorsOnCall.length > 0) {
-        updatedSupervisor = event?.supervisor?.map(s => {
-          if (supervisorsOnCall.some(supervisor => supervisor.team === s.team)) {
-            const teamLogEntry: TeamLogEntry = {
-              timestamp: now.getTime(),
-              message: `${hhmm} - auto-detached from completed call, status set to Available at Roaming`
-            };
-            
-            return {
-              ...s,
-              status: 'Available',
-              location: 'Roaming',
-              log: [...(s.log || []), teamLogEntry]
-            };
-          }
-          return s;
-        });
-      }
-    }
-
-    // A supervisor running equipment changes its own status here too.
-    if (event?.supervisor?.some(s => s.team === team)) {
-      updatedSupervisor = (updatedSupervisor || event.supervisor).map(s => s.team === team ? actingUnitUpdate(s) : s);
-    }
-
-    // Equipment custody (equipmentCustody.ts): what the units on this call
-    // fetch, carry, hand off or bring back follows their statuses.
-    let updatedEquipment = event?.eventEquipment;
-    let finalStaff = updatedStaff;
-    let finalSupervisor = updatedSupervisor;
-    if (event && (event.eventEquipment || []).length > 0) {
-      const t = now.getTime();
-      const callAfterUpdate = (updatedCalls || event.calls || []).find(c => c.id === callId);
-      let fleet: Fleet = {
-        eventEquipment: event.eventEquipment || [],
-        staff: updatedStaff || event.staff || [],
-        supervisor: updatedSupervisor || event.supervisor || [],
-      };
-      if (newStatus === 'En Route Eq' || newStatus === 'Assisting') {
-        fleet = pickUpEquipment(fleet, event, team, t, custodyBy);
-      } else if (newStatus === RETRIEVING_EQ) {
-        fleet = unPickUpEquipment(fleet, event, team, t);
-      } else if (newStatus === 'Delivered Eq') {
-        // Left with the care team: the first unit on the call that isn't running equipment.
-        const careTeam = (callAfterUpdate?.assignedTeam || []).find(u => !callAfterUpdate?.equipmentTeams?.includes(u)) ?? null;
-        fleet = handOffEquipment(fleet, event, team, careTeam, latestCall.location, t);
-      } else if (RESOLVING_STATUSES.includes(newStatus) || newStatus === 'Detached') {
-        // Delivered to a clinic: it stays there. Otherwise the units holding it bring it back.
-        const clinicName = newStatus === 'Delivered' ? destinationClinicName || 'Clinic' : undefined;
-        fleet = releaseEquipment(fleet, event, [team, ...otherAssignedTeams], t, clinicName);
-      }
-      updatedEquipment = fleet.eventEquipment;
-      finalStaff = fleet.staff;
-      finalSupervisor = fleet.supervisor;
-    }
-
-    // Update the event with all changes
-    updateEvent({
-      calls: updatedCalls,
-      staff: finalStaff,
-      postAssignments,
-      ...(finalSupervisor && { supervisor: finalSupervisor }),
-      ...(updatedEquipment && { eventEquipment: updatedEquipment })
-    });
+    if (!patch) return;
+    updateEvent({ ...patch, postAssignments });
   };
 
   // The unit sent to fetch it has it: on a call that is its 'En Route Eq', otherwise just the equipment changes hands.
@@ -2037,20 +1722,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
     }
 
     updateEvent((current) => {
-      const callToUpdate = current.calls.find(c => c.id === callId);
-      if (!callToUpdate) return {};
-
-      const now = new Date();
-      const hhmm = hhmmOf(now);
-      const updatedCall = {
-        ...callToUpdate,
-        outcome: outcome === 'In Clinic' ? undefined : outcome as ClinicOutcome,
-        transportUnit: outcome === 'In Clinic' ? undefined : callToUpdate.transportUnit,
-        log: [...(callToUpdate.log || []), { timestamp: now.getTime(), message: `${hhmm} - Clinic Status: ${outcome}` }]
-      };
-      // Pin only matters while a clinic call is still active/unresolved.
-      updatedCall.pin = isClinicCallResolved(updatedCall) ? false : updatedCall.pin;
-      return { calls: current.calls.map(c => c.id === callId ? updatedCall : c) };
+      return { calls: current.calls.map(c => c.id === callId ? clinicOutcomeChange(c, outcome, Date.now()) : c) };
     });
   }, [updateEvent]);
 
@@ -2060,22 +1732,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
     const unit = transportUnitValue.trim();
 
     await updateEvent((current) => {
-      const callToUpdate = current.calls.find(c => c.id === callId);
-      if (!callToUpdate) return {};
-
-      const now = new Date();
-      const hhmm = hhmmOf(now);
-      const updatedCall = {
-        ...callToUpdate,
-        outcome: 'Transported' as ClinicOutcome,
-        transportUnit: unit || undefined,
-        pin: false, // 'Transported' is always a terminal clinic outcome
-        log: [
-          ...(callToUpdate.log || []),
-          { timestamp: now.getTime(), message: unit ? `${hhmm} - Transferred to ambulance, unit #: ${unit}` : `${hhmm} - Transferred to ambulance` }
-        ]
-      };
-      return { calls: current.calls.map(c => c.id === callId ? updatedCall : c) };
+      return { calls: current.calls.map(c => c.id === callId ? clinicTransport(c, unit, Date.now()) : c) };
     });
 
     setShowTransportUnitModal(false);
@@ -2444,101 +2101,10 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   const handleRemoveTeamFromCall = async (callId: string, teamToRemove: string) => {
     // A team or a supervisor (e.g. one sent to bring equipment), read from the event as it is now.
     await updateEvent((current) => {
-      const call = (current.calls || []).find(c => c.id === callId);
-      const unit = findUnit(current, teamToRemove);
-      if (!call || !unit) return {};
-      const now = Date.now();
-      const hhmm = hhmmOf(now);
-      const updatedCall: Call = {
-        ...call,
-        assignedTeam: (call.assignedTeam || []).filter(t => t !== teamToRemove),
-        equipmentTeams: (call.equipmentTeams || []).filter(t => t !== teamToRemove),
-        status: (call.assignedTeam || []).length <= 1 ? 'Pending' : call.status,
-        log: [...(call.log || []), { timestamp: now, message: `${hhmm} - ${teamToRemove} detached from call.` }]
-      };
-      const detach = <U extends Staff | Supervisor>(u: U): U =>
-        u.team !== teamToRemove
-          ? u
-          : {
-              ...u,
-              status: 'Available',
-              log: [...(u.log || []), { timestamp: now, message: `${hhmm} - detached from call #${callDisplayNumberMap.get(callId)} (${callId}); back to post at ${u.location}` }]
-            };
-      // Equipment it hadn't picked up stays put; anything it has, it brings back ('Returning Eq').
-      const fleet = releaseEquipment(
-        { ...fleetOf(current), staff: (current.staff || []).map(detach), supervisor: (current.supervisor || []).map(detach) },
-        current,
-        [teamToRemove],
-        now
-      );
-      return {
-        calls: current.calls.map(c => (c.id === callId ? updatedCall : c)),
-        staff: fleet.staff,
-        supervisor: fleet.supervisor,
-        eventEquipment: fleet.eventEquipment,
-      };
+      return removeTeamFromCall(current, { callId, team: teamToRemove, now: Date.now(), callNumber: callDisplayNumberMap.get(callId) }) ?? {};
     });
   };
 
-  // const handlePostAssignment = async (time: string, postKey: string, team: string) => {
-  //   const updatedAssignments = {
-  //     ...postAssignments,
-  //     [time]: {
-  //       ...(postAssignments[time] || {}),
-  //       [postKey]: team,
-  //     },
-  //   };
-  //   setPostAssignments(updatedAssignments);
-  //   await updateEvent({ postAssignments: updatedAssignments });
-  // };
-
-  // const handleClearAllPostAssignments = async () => {
-  //   if (!event) return;
-
-  //   const clearedAssignments: { [time: string]: { [post: string]: string } } = {};
-  //   for (const time of event.postingTimes || []) {
-  //     clearedAssignments[time] = {};
-  //     for (const post of event.eventPosts || []) {
-  //       const postKey = getPostKey(post);
-  //       clearedAssignments[time][postKey] = '';
-  //     }
-  //   }
-
-  //   setPostAssignments(clearedAssignments);
-  //   await updateEvent({ postAssignments: clearedAssignments });
-  // };
-
-  // const handleUpdatePostingTime = async (originalTime: string, newTime: string) => {
-  //   if (!event) return;
-    
-  //   const newPostingTimes = event.postingTimes?.map(time => 
-  //     time === originalTime ? newTime : time
-  //   ) || [];
-
-  //   // Update post assignments
-  //   const newPostAssignments = { ...postAssignments };
-  //   if (newPostAssignments[originalTime]) {
-  //     newPostAssignments[newTime] = newPostAssignments[originalTime];
-  //     delete newPostAssignments[originalTime];
-  //   }
-
-  //   // Update Firestore
-  //   await updateEvent({
-  //     postingTimes: newPostingTimes,
-  //     postAssignments: newPostAssignments
-  //   });
-  // };
-
-  // Right-click menu opener
-  // const handleRightClick = (e: React.MouseEvent, callId: string) => {
-  //   e.preventDefault();
-  //   e.stopPropagation();
-  //   setContextMenu({
-  //     x: e.clientX,
-  //     y: e.clientY,
-  //     callId,
-  //   });
-  // };
 
   // Mark a call as duplicate
   const handleMarkDuplicate = async (callId: string) => {
@@ -2746,53 +2312,9 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
 
   const handleAddTeamToCall = async (callId: string, team: string) => {
     if (!team || !event) return;
-    const call = event.calls.find(c => c.id === callId);
-    if (!call) return;
-  
-    const now = new Date();
-    const hhmm = hhmmOf(now);
-
-    // Update call log
-    const callLogEntry: CallLogEntry = {
-      timestamp: now.getTime(),
-      message: withPendingSuffix(`${hhmm} - ${team} assigned and en route.`, call, now)
-    };
-
-    // Update team log
-    const teamLogEntry: TeamLogEntry = {
-      timestamp: now.getTime(),
-      message: `${hhmm} - responding to call #${callDisplayNumberMap.get(callId)} (${callId})`
-    };
-  
-    const updatedCall: Call = {
-      ...call,
-      assignedTeam: [...(call.assignedTeam || []), team],
-      status: 'Assigned',
-      log: [...(call.log || []), callLogEntry]
-    };
-  
-    const updatedStaff = event.staff.map(t => 
-      t.team === team
-        ? {
-            ...t,
-            status: 'En Route',
-            location: call.location,
-            originalPost: t.location || 'Unknown', // Save original post
-            log: [...(t.log || []), teamLogEntry]
-          }
-        : t
-    );
-  
-    const updatedCalls = event.calls.map(c => 
-      c.id === callId ? updatedCall : c
-    );
-
-    // Equipment keeps its holder: adding a care team doesn't take it from the unit running it.
-    await updateEvent({ 
-      calls: updatedCalls, 
-      staff: updatedStaff,
-      postAssignments,
-    });
+    const patch = addTeamToCall(event, { callId, team, now: Date.now(), callNumber: callDisplayNumberMap.get(callId) });
+    if (!patch) return;
+    await updateEvent({ ...patch, postAssignments });
 
     setTeamToAdd(prev => ({ ...prev, [callId]: '' }));
   };    
@@ -3263,33 +2785,6 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   // surge back off isn't immediately re-flipped while the team is still above
   // threshold — only a fresh crossing (drop below, then rise above again)
   // re-triggers it.
-  // Appends a new open period to the event's surge history and flips the
-  // live flags on — shared by the auto-trigger effect and the manual toggle
-  // so every activation, however it happens, ends up in `surgeLog` for the
-  // after-event logs and the summary's availability graph.
-  function withSurgeStarted(current: Event, startedAt: number): Partial<Event> {
-    return {
-      manualSurgeActive: true,
-      manualSurgeStartedAt: startedAt,
-      surgeLog: [...(current.surgeLog || []), { startedAt }],
-    };
-  }
-
-  // Closes the currently-open surge period (if any) and flips the live flags off.
-  function withSurgeEnded(current: Event, endedAt: number): Partial<Event> {
-    const log = current.surgeLog || [];
-    const lastOpenIndex = log.length - 1;
-    const closedLog =
-      lastOpenIndex >= 0 && log[lastOpenIndex].endedAt === undefined
-        ? log.map((period, i) => (i === lastOpenIndex ? { ...period, endedAt } : period))
-        : log;
-    return {
-      manualSurgeActive: false,
-      manualSurgeStartedAt: undefined,
-      surgeLog: closedLog,
-    };
-  }
-
   const wasAboveSurgeThresholdRef = useRef(false);
   useEffect(() => {
     if (!event || isEventEnded(event)) return;
@@ -3304,7 +2799,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       // its start time clobbered by a second, redundant Date.now().
       // Automatic alerts stay off while an extension pack mutes them (e.g. during an MCI).
       updateEvent((current) =>
-        current.manualSurgeActive || alertsMuted(current) ? {} : withSurgeStarted(current, Date.now())
+        current.manualSurgeActive || alertsMuted(current) ? {} : surgeStarted(current, Date.now())
       );
     }
     wasAboveSurgeThresholdRef.current = aboveThreshold;
@@ -3319,7 +2814,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
 
     if (aboveThreshold && !wasPendingTransportAboveThresholdRef.current && !event.manualSurgeActive) {
       updateEvent((current) =>
-        current.manualSurgeActive || alertsMuted(current) ? {} : withSurgeStarted(current, Date.now())
+        current.manualSurgeActive || alertsMuted(current) ? {} : surgeStarted(current, Date.now())
       );
     }
     wasPendingTransportAboveThresholdRef.current = aboveThreshold;
@@ -3345,7 +2840,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
 
       if (aboveThreshold && !wasUnassignedCallAboveThresholdRef.current && !currentEvent.manualSurgeActive) {
         updateEvent((current) =>
-          current.manualSurgeActive || alertsMuted(current) ? {} : withSurgeStarted(current, Date.now())
+          current.manualSurgeActive || alertsMuted(current) ? {} : surgeStarted(current, Date.now())
         );
       }
       wasUnassignedCallAboveThresholdRef.current = aboveThreshold;
@@ -3638,7 +3133,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
     if (event.manualSurgeActive) {
       if (!window.confirm(t('Are you sure you want to disable surge?'))) return;
       await updateEvent((current) =>
-        current.manualSurgeActive ? withSurgeEnded(current, Date.now()) : {}
+        current.manualSurgeActive ? surgeEnded(current, Date.now()) : {}
       );
     } else {
       if (!window.confirm(t('Are you sure you want to enable surge?'))) return;
@@ -3646,7 +3141,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       // effect or another dispatcher) between this click and the transaction
       // running, keep its original start time instead of overwriting it.
       await updateEvent((current) =>
-        current.manualSurgeActive ? {} : withSurgeStarted(current, Date.now())
+        current.manualSurgeActive ? {} : surgeStarted(current, Date.now())
       );
     }
   };

@@ -43,6 +43,7 @@ import LoadingScreen from '@/components/ui/loading-screen';
 import { NEW_EVENT_ID } from '@/lib/newEvent';
 import { saveCalendarEntry } from '@/lib/calendar';
 import { venueStandardPosts } from '@/lib/standardPosts';
+import { withLayers } from '@/lib/venueLayers';
 
 import { withMember } from '@/extensions';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -54,20 +55,6 @@ import { useMapFocus } from '@/hooks/useMapFocus';
 const getPostName = (post: Post): string => {
   return typeof post === 'string' ? post : post.name;
 };
-
-// Migrate old venue format (posts/mapUrl on the venue) to the layered format.
-const withLayers = (venue: Venue): Venue =>
-  venue.layers
-    ? venue
-    : {
-        ...venue,
-        layers: [{
-          id: randomId(),
-          name: 'Main Floor',
-          posts: venue.posts || [],
-          mapUrl: venue.mapUrl,
-        }],
-      };
 
 export default function EventCreation() {
   // Setup needs a big screen: phones get a note instead (scheduled events still launch from their page).

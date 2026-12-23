@@ -14,6 +14,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ## [Unreleased]
 
+### Fixed
+
+- Event summary: teams no longer show as busy after they're free, and breaks count
+- PocketBase: surge periods and surge settings are saved. Run `scripts/setup-pocketbase.js` again on an existing install
+
+### Security
+
+- Contact form: what's typed is escaped in the email, long messages are refused and each address can send five a minute
+- CSV exports: text that a spreadsheet would run as a formula is made safe in every export
+- Images load only from this install's own storage bucket
+
 ---
 
 ## [1.8.1] - 2026-12-17
