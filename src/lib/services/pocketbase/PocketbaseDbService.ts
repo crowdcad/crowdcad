@@ -5,6 +5,7 @@ import { isArrayUnion, isArrayRemove, ServiceError } from '../types';
 import { toPbServiceError } from './utils';
 import { isNestedCollection } from './docPaths';
 import * as nested from './nestedDocs';
+import { commitWrites, type TxWrite } from './commitWrites';
 
 function toSnapshot<T>(record: Record<string, unknown>): DocSnapshot<T> {
   return { id: record.id as string, exists: true, data: record as T };
@@ -53,7 +54,7 @@ async function printNow(col: string, id: string): Promise<string> {
 async function attemptTransaction<T>(fn: (tx: TransactionContext) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     const seen = new Map<string, { col: string; id: string; print: string }>();
-    const pendingWrites: Array<() => Promise<void>> = [];
+    const writes: TxWrite[] = [];
 
     const ctx: TransactionContext = {
       async get<U>(col: string, id: string): Promise<DocSnapshot<U>> {
@@ -67,32 +68,13 @@ async function attemptTransaction<T>(fn: (tx: TransactionContext) => Promise<T>)
           throw err;
         }
       },
-      set<U>(col: string, id: string, data: Partial<U>) {
-        if (isNestedCollection(col)) return void pendingWrites.push(() => nested.setNested(col, id, data as Record<string, unknown>, false));
-        pendingWrites.push(async () => {
-          try {
-            await pb.collection(col).update(id, data as Record<string, unknown>);
-          } catch {
-            await pb.collection(col).create({ id, ...(data as Record<string, unknown>) });
-          }
-        });
-      },
-      update<U>(col: string, id: string, data: Partial<U>) {
-        if (isNestedCollection(col)) return void pendingWrites.push(() => nested.updateNested(col, id, data as Record<string, unknown>));
-        pendingWrites.push(async () => {
-          await pb.collection(col).update(id, data as Record<string, unknown>);
-        });
-      },
-      delete(col: string, id: string) {
-        if (isNestedCollection(col)) return void pendingWrites.push(() => nested.deleteNested(col, id));
-        pendingWrites.push(async () => {
-          await pb.collection(col).delete(id);
-        });
-      },
+      set: (col, id, data) => void writes.push({ kind: 'set', col, id, data: data as Record<string, unknown> }),
+      update: (col, id, data) => void writes.push({ kind: 'update', col, id, data: data as Record<string, unknown> }),
+      delete: (col, id) => void writes.push({ kind: 'delete', col, id }),
     };
 
     const result = await fn(ctx);
-    if (pendingWrites.length) {
+    if (writes.length) {
       const prints = await Promise.all([...seen.values()].map((d) => printNow(d.col, d.id)));
       const changed = [...seen.values()].some((d, i) => prints[i] !== d.print);
       if (changed) {
@@ -101,9 +83,7 @@ async function attemptTransaction<T>(fn: (tx: TransactionContext) => Promise<T>)
         continue;
       }
     }
-    for (const write of pendingWrites) {
-      await write();
-    }
+    await commitWrites(writes);
     return result;
   }
 }
@@ -230,7 +210,7 @@ export class PocketbaseDbService implements IDbService {
   /**
    * PocketBase has no read-write transactions, so this runs them the way Firestore does on the client:
    * the transaction's reads, then a check that none of the documents it read has changed since, then its
-   * writes. A document someone else wrote in the meantime runs the transaction again on what's there now
+   * writes, all together (commitWrites). A document someone else wrote in the meantime runs the transaction again on what's there now
    * (like Firestore, `fn` may run more than once). Transactions in this page also run one at a time, so
    * two of the page's own writes never build on the same stale read. A write landing between the check
    * and the writes can still be lost; that window is one request long.

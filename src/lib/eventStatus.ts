@@ -5,7 +5,8 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
 const toTimestamp = (value: string | number | undefined | null): number | null => {
-  if (value === undefined || value === null || value === '') return null;
+  // 0 is PocketBase's unset number, not 1970.
+  if (value === undefined || value === null || value === '' || value === 0) return null;
   const ts = typeof value === 'number' ? value : Date.parse(value);
   return Number.isNaN(ts) ? null : ts;
 };

@@ -9,9 +9,9 @@ import {
   Input,
 } from "@heroui/react";
 
-import { Event, Call } from "@/app/types";
+import { Event } from "@/app/types";
 import { useDispatchTerms } from "@/lib/dispatchVocabulary/context";
-import { hhmmOf } from "@/lib/clock";
+import { clinicWalkup } from "@/lib/newCall";
 
 type ClinicCallState = {
   age: string;
@@ -46,38 +46,7 @@ export default function ClinicWalkupModal({
 }: Props) {
   const { t } = useDispatchTerms();
   async function submit() {
-    const now = new Date();
-    const stamp = hhmmOf(now);
-
-    const nextOrder =
-      event?.calls?.length
-        ? Math.max(
-            ...event.calls.map((c) => (typeof c.order === "number" ? c.order : 0))
-          ) + 1
-        : 1;
-
-    const cleanCall: Call = {
-      id: Date.now().toString(),
-      order: nextOrder,
-      status: "Delivered", // clinic walkups are delivered to clinic immediately
-      location: "Clinic",
-      assignedTeam: [],
-      chiefComplaint: clinicCall.chiefComplaint?.trim() || "Walkup",
-      source: "Walkup",
-      ...(clinicCall.age?.trim() && { age: clinicCall.age.trim() }),
-      ...(clinicCall.gender?.trim() && { gender: clinicCall.gender.trim() }),
-      clinic: true,
-      ...(clinicId && { clinicId }),
-      priority: false,
-      log: [
-        {
-          timestamp: now.getTime(),
-          message: `${stamp} - Clinic walkup call created${
-            clinicCall.chiefComplaint ? `, complaint: ${clinicCall.chiefComplaint}` : ""
-          }, age/sex: ${formatAgeSex(clinicCall.age, clinicCall.gender) || "N/A"}`,
-        },
-      ],
-    };
+    const cleanCall = clinicWalkup(event, { ...clinicCall, clinicId }, Date.now());
 
     await updateEvent({
       calls: [...(event?.calls || []), cleanCall],

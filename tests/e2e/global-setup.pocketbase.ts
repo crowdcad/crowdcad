@@ -198,6 +198,12 @@ async function globalSetup(): Promise<void> {
   // ensureBaseCollection only sets fields at creation time, not on existing collections.
   await ensureField(headers, 'venues', { name: 'isOrgVenue', type: 'bool' });
   await ensureField(headers, 'events', { name: 'ended', type: 'bool' });
+  // Surge settings and history, and when it was created.
+  await ensureField(headers, 'events', { name: 'createdAt', type: 'text' });
+  await ensureField(headers, 'events', { name: 'manualSurgeActive', type: 'bool' });
+  for (const name of ['surgeLimitPercent', 'pendingTransportSurgeThreshold', 'unassignedCallSurgeSeconds', 'manualSurgeStartedAt', 'surgeLog']) {
+    await ensureField(headers, 'events', { name, type: 'json' });
+  }
   // Vehicles (src/lib/vehicles.ts).
   for (const field of [{ name: 'vehiclesEnabled', type: 'bool' }, { name: 'vehicles', type: 'json' }]) await ensureField(headers, 'venues', field);
   for (const field of [{ name: 'vehiclesEnabled', type: 'bool' }, { name: 'eventVehicles', type: 'json' }]) await ensureField(headers, 'events', field);

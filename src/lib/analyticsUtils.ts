@@ -1,5 +1,6 @@
-import { Event, Staff } from '@/app/types';
+import { Call, Event, Staff } from '@/app/types';
 import { getLastActivityTimestamp, getScheduleBounds } from './eventStatus';
+import { stripLogTime } from './eventLog';
 
 const TWO_HOURS = 2 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
@@ -8,6 +9,8 @@ const TEN_MINUTES = 10 * 60 * 1000;
 const AVAILABLE = 'Available';
 const ON_BREAK = 'On Break';
 const IN_CLINIC = 'In Clinic';
+/** An MCI's off-duty status: not on a call, so it counts with breaks. */
+const UNAVAILABLE = 'Unavailable';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -34,7 +37,8 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
  */
 export function getScheduleWindow(event: Event): { start: number; end: number } {
   const getNum = (v: unknown): number | undefined => {
-    if (typeof v === 'number') return v;
+    // 0 is PocketBase's unset number, not 1970.
+    if (typeof v === 'number') return v > 0 ? v : undefined;
     if (typeof v === 'string') {
       const parsed = Date.parse(v);
       return Number.isNaN(parsed) ? undefined : parsed;
@@ -96,51 +100,90 @@ export function callsByTeam(event: Event): { team: string; count: number }[] {
   return Object.entries(counts).map(([team, count]) => ({ team, count }));
 }
 
-/**
- * Pulls the status a log message implies, for the handful of message shapes
- * that unambiguously carry one (see the call sites in the dispatch page:
- * manual status changes, call assignment, detachment, and admin resets).
- * Anything else (post changes, roster edits, etc.) returns null and is
- * ignored by the caller — the prior status just carries forward.
- */
+/** Statuses a unit can hold, longest first so "En Route Eq" is never read as "En Route". */
+const UNIT_STATUSES = [
+  'Pending Transport', 'Retrieving Eq', 'Returning Eq', 'Transporting', 'En Route Eq', 'Unavailable', 'In Clinic', 'Available',
+  'Treatment', 'Assisting', 'On Break', 'En Route', 'On Scene', 'Triage',
+];
+/** Ways a team closes a call from its row: it's free again. */
+const CLOSING_STATUSES = ['Refusal', 'NMM', 'Treat and Release', 'Unable to Locate', 'Rolled from Scene', 'Detached'];
+
+/** The status at the start of `text` ("On Scene at Gate A, call #4"), else its words up to " at ", "," or "(". */
+function leadingStatus(text: string): string {
+  const lower = text.trim().toLowerCase();
+  const starts = (status: string) => lower.startsWith(status.toLowerCase()) && !/[a-z]/.test(lower.charAt(status.length));
+  const known = UNIT_STATUSES.find(starts);
+  if (known) return known;
+  if (starts('Delivered')) return IN_CLINIC;
+  if (CLOSING_STATUSES.some(starts)) return AVAILABLE;
+  return text.split(/\s+at\s|,|\(/)[0].replace(/\.$/, '').trim();
+}
+
+/** The status a line in a unit's own log implies, or null for one that says nothing about it (post changes, edits). */
 function statusFromLogMessage(message: string): string | null {
-  const changedTo = message.match(/status changed to (.+?)\.?$/i);
-  if (changedTo) return changedTo[1].trim();
+  const text = stripLogTime(message);
+  const setTo = text.match(/(?:status changed to|\bset to)\s+(.+)$/i);
+  if (setTo) return leadingStatus(setTo[1]);
+  if (/\btransporting to\b/i.test(text)) return 'Transporting';
+  if (/^responding to call.* with /i.test(text)) return 'En Route Eq';
+  if (/responding to call/i.test(text)) return 'En Route';
+  if (/^retrieving .+ from .+ for call/i.test(text)) return 'Retrieving Eq';
+  if (/^returning .+ to /i.test(text)) return 'Returning Eq';
+  if (/detached from (?:completed )?call|freed from duplicate call/i.test(text)) return AVAILABLE;
+  return null;
+}
 
-  const setTo = message.match(/status set to (.+?)(?:\s+at\s+\S.*)?$/i);
-  if (setTo) return setTo[1].trim();
-
-  if (/responding to call/i.test(message)) return 'En Route';
-  if (/detached from call|freed from duplicate call/i.test(message)) return AVAILABLE;
-
+/** The status a line in a call's log implies for the unit called one of `names`, or null when it isn't about it. */
+function statusFromCallMessage(message: string, names: string[]): string | null {
+  const text = stripLogTime(message);
+  if (/^Call created\b/i.test(text)) {
+    return names.some((name) => text.endsWith(`, assigned to ${name}`) || text.includes(`, assigned to ${name} (`)) ? 'En Route' : null;
+  }
+  for (const name of names) {
+    if (!text.startsWith(`${name} `)) continue;
+    const rest = text.slice(name.length + 1);
+    if (/^assigned and en route/i.test(rest) || /^status reverted/i.test(rest)) return 'En Route';
+    if (/^set to /i.test(rest)) return leadingStatus(rest.slice(7));
+    if (/^transporting to/i.test(rest)) return 'Transporting';
+    if (/^En Route\b/.test(rest)) return 'En Route Eq';
+    // "Delivered <equipment>" ends an equipment run; the patient's delivery is "set to Delivered".
+    if (/^Transferred to ambulance|^Delivered\b|^detached from call/i.test(rest)) return AVAILABLE;
+  }
   return null;
 }
 
 export type TeamStatusSegment = { status: string; start: number; end: number };
 
 /**
- * Staff only stores a team's *current* status — this reconstructs status
- * over time from the team's free-text log so time-in-status can be
- * computed. Only messages statusFromLogMessage recognizes advance the
- * timeline; teams default to Available before their first recognized entry
- * (the log has no record of a team's status before it starts logging).
- * This is a best-effort reconstruction, not an authoritative audit trail —
- * a handful of rarer status-changing actions in the dispatch page don't log
- * a recognizable message and won't be reflected here.
+ * Staff only stores a team's *current* status, so this reads its status over
+ * time from the logs: its own, and its calls' (`calls`), since a status picked
+ * on a call's row (On Scene, Refusal, Delivered) is written only there.
+ *
+ * Before its first recognized entry a team counts as Available, unless that
+ * entry is it being set Available: then it was on break, as setup leaves a new
+ * team. This is a best-effort reading, not an authoritative audit trail: a
+ * line none of the shapes above match changes nothing.
  */
 export function deriveTeamStatusSegments(
   team: Staff,
   windowStart: number,
-  windowEnd: number
+  windowEnd: number,
+  calls: readonly Call[] = []
 ): TeamStatusSegment[] {
-  const changes = (team.log || [])
-    .slice()
-    .sort((a, b) => a.timestamp - b.timestamp)
-    .map((entry) => ({ ts: entry.timestamp, status: statusFromLogMessage(entry.message || '') }))
-    .filter((e): e is { ts: number; status: string } => e.status != null);
+  const own = team.log || [];
+  // Call logs keep the name a team had at the time.
+  const names = [team.team, ...own.flatMap((e) => e.message?.match(/\(renamed from (.+)\)$/)?.[1] ?? [])];
+  const fromCalls = calls.flatMap((call) =>
+    (call.log || []).map((entry) => ({ ts: entry.timestamp, status: statusFromCallMessage(entry.message || '', names), own: false }))
+  );
+  const fromOwn = own.map((entry) => ({ ts: entry.timestamp, status: statusFromLogMessage(entry.message || ''), own: true }));
+  // Calls first: for the same moment the team's own line is the later word ("Refusal", then "returning AED").
+  const changes = [...fromCalls, ...fromOwn]
+    .filter((e): e is { ts: number; status: string; own: boolean } => e.status != null)
+    .sort((a, b) => a.ts - b.ts);
 
   const segments: TeamStatusSegment[] = [];
-  let currentStatus = AVAILABLE;
+  let currentStatus = changes[0]?.own && changes[0].status === AVAILABLE ? ON_BREAK : AVAILABLE;
   let segmentStart = windowStart;
 
   for (const change of changes) {
@@ -181,9 +224,9 @@ export function teamStatusBreakdown(
   return (event.staff || []).map((team) => {
     const totals = { available: 0, onBreak: 0, inClinic: 0, onCalls: 0 };
 
-    for (const seg of deriveTeamStatusSegments(team, windowStart, windowEnd)) {
+    for (const seg of deriveTeamStatusSegments(team, windowStart, windowEnd, event.calls)) {
       const duration = seg.end - seg.start;
-      if (seg.status === ON_BREAK) totals.onBreak += duration;
+      if (seg.status === ON_BREAK || seg.status === UNAVAILABLE) totals.onBreak += duration;
       else if (seg.status === IN_CLINIC) totals.inClinic += duration;
       else if (seg.status === AVAILABLE) totals.available += duration;
       else totals.onCalls += duration;
@@ -235,7 +278,7 @@ export function teamAvailabilitySeries(
   const pad2 = (n: number) => String(n).padStart(2, '0');
 
   const teams = event.staff || [];
-  const teamSegments = teams.map((team) => deriveTeamStatusSegments(team, s, e));
+  const teamSegments = teams.map((team) => deriveTeamStatusSegments(team, s, e, event.calls));
 
   const buckets: AvailabilityPoint[] = [];
   for (let t = s; t <= e; t += TEN_MINUTES) {
