@@ -2,7 +2,8 @@
 
 import React from 'react';
 import { Button, Card } from '@heroui/react';
-import { ChevronLeft, ChevronRight, Map as MapIcon, MapPinned, Plus, Trash2, Upload } from '@/components/ui/icons';
+import LayerStepButton from '@/components/ui/layer-step-button';
+import { Map as MapIcon, MapPinned, Plus, Trash2, Upload } from '@/components/ui/icons';
 
 interface LayerControlBarProps {
   mapFileName: string;
@@ -50,31 +51,9 @@ export default function LayerControlBar({
           </Button>
         </div>
         <div className="flex items-center justify-end gap-2">
-          <Button
-            isIconOnly
-            size="sm"
-            radius="full"
-            variant="flat"
-            isDisabled={currentLayer <= 0}
-            onPress={onPreviousLayer}
-            aria-label="Previous layer"
-            title="Previous layer"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
+          <LayerStepButton to="previous" onPress={onPreviousLayer} isDisabled={currentLayer <= 0} />
           <span className="text-xs text-surface-light min-w-[100px] text-center">{currentLayerName || 'Layer'}</span>
-          <Button
-            isIconOnly
-            size="sm"
-            radius="full"
-            variant="flat"
-            isDisabled={totalLayers <= 1 || currentLayer >= totalLayers - 1}
-            onPress={onNextLayer}
-            aria-label="Next layer"
-            title="Next layer"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
+          <LayerStepButton to="next" onPress={onNextLayer} isDisabled={totalLayers <= 1 || currentLayer >= totalLayers - 1} />
           <Button
             isIconOnly
             size="sm"

@@ -18,7 +18,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import ShareModal from '@/components/modals/sharemodal';
 import { Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, Input } from '@heroui/react';
 import { useConfirmDialog } from '@/components/ui/confirmdialog';
-import { MoreVertical, Edit, Trash2, Play, Search, ChevronLeft, Share2, Building2, MapPin } from '@/components/ui/icons';
+import { MoreVertical, Edit, Trash2, Play, Search, ChevronLeft, Lock, Share2, Building2, MapPin } from '@/components/ui/icons';
 import CrowdcadLoader from '@/components/ui/crowdcad-loader';
 import VenuePreviewMap, { venueLayers, type MapPick } from '@/components/venues/venuepreviewmap';
 import { isStandardPost, postName } from '@/lib/standardPosts';
@@ -671,7 +671,11 @@ export default function VenueSelection() {
                     <div className="flex min-w-0 items-baseline gap-2">
                       <span className="truncate font-semibold">{event.name || 'Untitled Event'}</span>
                       {event.isOrgEvent && <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-accent">Org</span>}
-                      {event.legalHold && <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-status-yellow">Legal hold</span>}
+                      {event.legalHold && (
+                        <span role="img" aria-label="Legal hold" title="Legal hold" className="shrink-0 self-center text-status-blue">
+                          <Lock className="h-3.5 w-3.5" aria-hidden />
+                        </span>
+                      )}
                     </div>
                     {/* Narrow screens: the hidden columns fold into one line. */}
                     <div className="truncate font-mono text-xs text-surface-faint md:hidden">

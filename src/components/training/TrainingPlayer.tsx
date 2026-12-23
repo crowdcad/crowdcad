@@ -204,19 +204,33 @@ function useCardBottom(active: boolean) {
   return { ref: setEl, bottom };
 }
 
+/** The space around the phone, its edge, and the shortest screen it gets before it is drawn smaller (px). */
+const AREA_PAD = 24;
+const PHONE_EDGE = 10;
+const MIN_PHONE_HEIGHT = 560;
+
 /** A phone module on a computer: the module in a phone-sized frame, the step card beside it. */
 function FramedPlayer({ module, startIndex }: { module: TrainingModule; startIndex: number }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<TrainingCardState>({ index: startIndex, complete: false, unlocked: false, rejected: null });
   // The card waits for the frame's first state: a press before the frame listens would be lost.
   const [ready, setReady] = useState(false);
-  // The frame's height follows the window, up to a tall phone's.
-  const [height, setHeight] = useState(PHONE_VIEWPORT.height);
+  // The whole phone always fits under the bar, so this page never scrolls: its screen gets shorter with the space
+  // there is, down to a small phone's, and below that the phone is drawn smaller.
+  const areaRef = useRef<HTMLDivElement>(null);
+  const [{ height, scale }, setFit] = useState({ height: PHONE_VIEWPORT.height, scale: 1 });
   useEffect(() => {
-    const fit = () => setHeight(Math.max(560, Math.min(PHONE_VIEWPORT.height, window.innerHeight - 56 - 48)));
+    const area = areaRef.current;
+    if (!area) return;
+    const fit = () => {
+      const room = area.clientHeight - 2 * AREA_PAD - 2 * PHONE_EDGE;
+      const height = Math.max(MIN_PHONE_HEIGHT, Math.min(PHONE_VIEWPORT.height, room));
+      setFit({ height, scale: Math.max(0.3, Math.min(1, (room + 2 * PHONE_EDGE) / (height + 2 * PHONE_EDGE))) });
+    };
     fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    const observer = new ResizeObserver(fit);
+    observer.observe(area);
+    return () => observer.disconnect();
   }, []);
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -244,16 +258,22 @@ function FramedPlayer({ module, startIndex }: { module: TrainingModule; startInd
   return (
     <div className="flex h-dvh flex-col bg-surface-deepest">
       <PlayerHeader module={module} index={state.index} complete={state.complete} onJump={actions.jumpTo} />
-      <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 items-center justify-center gap-8 overflow-auto p-6">
-        <div className="shrink-0 rounded-[2.75rem] border-[10px] border-surface-liner bg-black p-0 shadow-2xl" data-testid="training-phone-frame">
+      <div ref={areaRef} className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 items-center justify-center gap-8 overflow-hidden" style={{ padding: AREA_PAD }}>
+        <div className="shrink-0" style={{ width: (PHONE_VIEWPORT.width + 2 * PHONE_EDGE) * scale, height: (height + 2 * PHONE_EDGE) * scale }}>
+        <div
+          className="w-max rounded-[1.75rem] border-surface-liner bg-black shadow-2xl"
+          style={{ borderWidth: PHONE_EDGE, transform: scale < 1 ? `scale(${scale})` : undefined, transformOrigin: 'left top' }}
+          data-testid="training-phone-frame"
+        >
           <iframe
             ref={frameRef}
             title={`${module.title} on a phone`}
             src={`/training/${module.id}?embed=phone&step=${startIndex + 1}`}
             style={{ width: PHONE_VIEWPORT.width, height }}
-            className="block rounded-[2rem] bg-surface-deepest"
+            className="block rounded-[1.125rem] bg-surface-deepest"
             data-testid="training-phone-iframe"
           />
+        </div>
         </div>
         {ready ? (
           <TrainingCard module={module} state={state} actions={actions} layout="inline" />

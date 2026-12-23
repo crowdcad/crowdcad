@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Event, Venue, Staff, Supervisor, Post, EventEquipment } from '@/app/types';
 import { auditLog, authService, dbService } from '@/lib/services';
 import { Button, Card } from '@heroui/react';
-import { ChevronLeft, ChevronRight } from '@/components/ui/icons';
+import LayerStepButton from '@/components/ui/layer-step-button';
 import { syncClinicsFromVenue } from '@/lib/clinics';
 import { syncDispatchZonesFromVenue } from '@/lib/zones';
 import MapZoomControls from '@/components/ui/map-zoom-controls';
@@ -806,29 +806,11 @@ export default function EventCreation() {
               </div>
               {eventData.venue?.layers && eventData.venue.layers.length > 1 && (
                 <div className="flex items-center gap-2">
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    radius="full"
-                    variant="flat"
-                    onPress={() => setCurrentLayer(prev => Math.max(0, prev - 1))}
-                    isDisabled={currentLayer === 0}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
+                  <LayerStepButton to="previous" onPress={() => setCurrentLayer(prev => Math.max(0, prev - 1))} isDisabled={currentLayer === 0} />
                   <span className="text-xs text-surface-light">
                     {currentLayer + 1} / {eventData.venue.layers.length}
                   </span>
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    radius="full"
-                    variant="flat"
-                    onPress={() => setCurrentLayer(prev => Math.min((eventData.venue?.layers?.length || 1) - 1, prev + 1))}
-                    isDisabled={currentLayer === (eventData.venue?.layers?.length || 1) - 1}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
+                  <LayerStepButton to="next" onPress={() => setCurrentLayer(prev => Math.min((eventData.venue?.layers?.length || 1) - 1, prev + 1))} isDisabled={currentLayer === (eventData.venue?.layers?.length || 1) - 1} />
                 </div>
               )}
             </div>

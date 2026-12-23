@@ -95,6 +95,10 @@ const inputClassNames = {
 - Check it with keyboard focus (Tab into the field) or an `autoFocus` field, not only a mouse click: a click doesn't show the wrapper ring.
 - Keep focus visible: this removes only the duplicate inner ring, not the wrapper's focus styling.
 
+## Stepping through map layers
+
+The previous and next chevrons beside a map layer's name are `LayerStepButton` (`src/components/ui/layer-step-button.tsx`): the icon is the button, with no box around it.
+
 ## Dropdown chevrons and modal close buttons: no press animation
 
 HeroUI's press feedback (ripple, press scale, hover and press background) is off for two buttons everywhere in the app. A dropdown's chevron only flips when it opens, and a modal's X closes it with no animation. Both settings live in `src/lib/heroStatic.ts`, and lint (`no-restricted-syntax` in `eslint.config.mjs`) fails a component that leaves them out:

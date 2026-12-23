@@ -9,15 +9,15 @@ import { MARKER_ENLARGE, MarkerCard, MarkerCardTitle } from '@/components/modals
 // The location pin on venue setup's image map (Locations step), which can be
 // dragged and renamed there. It looks and moves like the dispatch map's own
 // location marker (PostMarker): the same symbol, the same grow on hover,
-// the same card with its name, and the same arrow when it is selected (a row
-// in the Locations list hovered or clicked).
+// the same card with its name, and the same brackets when it is selected (a
+// row in the Locations list hovered or clicked).
 export interface VenueMapMarkerProps {
   x: number; // percent, left edge of the map image
   y: number; // percent, top edge of the map image
   name?: string;
   isClinic?: boolean;
   isHover?: boolean;
-  /** Picked in the list beside the map: the dispatch map's arrow points at it. */
+  /** Picked in the list beside the map: corner brackets around it. */
   isSelected?: boolean;
   isPending?: boolean;
   isDragging?: boolean;

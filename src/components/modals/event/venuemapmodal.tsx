@@ -193,13 +193,46 @@ function MarkerBox({ at, scale, offset = AT_ANCHOR, grow, z, boxRef, onHover, on
  * A marker's info card, shown while it's hovered (or tapped, on touch). It
  * renders inside the marker, so it moves with the point as the map pans and
  * zooms. `grown` undoes the marker's hover enlarge so the card stays its
- * normal size.
+ * normal size. `reachable` is for a card that scrolls: it takes the pointer, and the space between it and the
+ * marker does too, so moving onto the card keeps it open.
  */
-export function MarkerCard({ children, grown = true }: { children: React.ReactNode; grown?: boolean }) {
+export function MarkerCard({ children, grown = true, reachable = false }: { children: React.ReactNode; grown?: boolean; reachable?: boolean }) {
+  const scale = grown ? 1 / MARKER_ENLARGE : 1;
+  const bridge = reachable ? 12 : 0;
   return (
     <div
-      className="pointer-events-none absolute whitespace-nowrap rounded-md bg-surface-deepest/95 px-2 py-1 text-xs text-surface-light shadow-lg"
-      style={{ left: '50%', top: '50%', marginLeft: 20, marginTop: -12, transform: `scale(${grown ? 1 / MARKER_ENLARGE : 1})`, transformOrigin: 'left top', zIndex: 2 }}
+      className={`absolute ${reachable ? 'pointer-events-auto' : 'pointer-events-none'}`}
+      style={{ left: '50%', top: '50%', marginLeft: 20 - bridge * scale, marginTop: -12, paddingLeft: bridge, transform: `scale(${scale})`, transformOrigin: 'left top', zIndex: 2 }}
+    >
+      <div className="whitespace-nowrap rounded-md bg-surface-deepest/95 px-2 py-1 text-xs text-surface-light shadow-lg">{children}</div>
+    </div>
+  );
+}
+
+/** Rows shown before a stack's list scrolls. */
+const LIST_ROWS = 10;
+
+/**
+ * The rows of a stack's card or call list, scrolling after ten. The map pans and zooms on the same wheel and
+ * drags, so they stop here while the list scrolls.
+ */
+function StackList({ count, rowHeight, gap = 0, className = '', children }: { count: number; rowHeight: number; gap?: number; className?: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const scrolls = count > LIST_ROWS;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !scrolls) return;
+    const stop = (e: globalThis.Event) => e.stopPropagation();
+    const kinds = ['wheel', 'mousedown', 'touchstart', 'touchmove'];
+    kinds.forEach((k) => el.addEventListener(k, stop, { passive: true }));
+    return () => kinds.forEach((k) => el.removeEventListener(k, stop));
+  }, [scrolls]);
+  return (
+    <div
+      ref={ref}
+      className={`${className} ${scrolls ? 'pointer-events-auto touch-pan-y overflow-y-auto overscroll-contain pr-2' : ''}`}
+      style={scrolls ? { maxHeight: LIST_ROWS * rowHeight + (LIST_ROWS - 1) * gap } : undefined}
+      data-testid={scrolls ? 'stack-list-scroll' : undefined}
     >
       {children}
     </div>
@@ -233,7 +266,7 @@ interface PostMarkerProps {
   post: Post;
   at: MarkerAt;
   scale: number;
-  /** True when this post was just navigated to (e.g. via the Map tab's location search): brackets and a bouncing arrow. */
+  /** True when this post was just navigated to (e.g. via the Map tab's location search). */
   isSelected?: boolean;
   /** Clicking the pin toggles a small "Add Call" button above it; provided only where a Call actually makes sense (the dispatch board). */
   onAddCall?: (postName: string) => void;
@@ -348,7 +381,7 @@ export function CallMarker({ calls, at, scale, offset, numbers, onOpenCall }: Ca
       />
       {m.expanded && onOpenCall ? (
         <AboveSymbol kind="call" grown>
-          <div className="flex flex-col items-center gap-1">
+          <StackList count={calls.length} rowHeight={24} gap={4} className="flex flex-col items-center gap-1">
             {calls.map((c) => (
               <button
                 key={c.id}
@@ -358,26 +391,28 @@ export function CallMarker({ calls, at, scale, offset, numbers, onOpenCall }: Ca
                   onOpenCall(c.id);
                   m.setExpanded(false);
                 }}
-                className={`${MARKER_BUTTON} text-left`}
+                className={`${MARKER_BUTTON} shrink-0 text-left`}
                 data-testid={`call-marker-open-${numbers.get(c.id) ?? c.id}`}
               >
                 Open {label(c)} · {c.location || 'No location'}
               </button>
             ))}
-          </div>
+          </StackList>
         </AboveSymbol>
       ) : (
         (m.hovered || m.expanded) && (
-          <MarkerCard>
+          <MarkerCard reachable={calls.length > LIST_ROWS}>
             <MarkerCardTitle>{stacked ? `${calls.length} calls here` : label(calls[0]!)}</MarkerCardTitle>
-            {calls.map((c) => (
-              <div key={c.id}>
-                {stacked && <strong>#{numbers.get(c.id)} </strong>}
-                {c.location || 'No location'} · {c.status}
-                {c.assignedTeam?.length ? ` · ${c.assignedTeam.join(', ')}` : ''}
-                {c.chiefComplaint ? ` · ${c.chiefComplaint}` : ''}
-              </div>
-            ))}
+            <StackList count={calls.length} rowHeight={16}>
+              {calls.map((c) => (
+                <div key={c.id}>
+                  {stacked && <strong>#{numbers.get(c.id)} </strong>}
+                  {c.location || 'No location'} · {c.status}
+                  {c.assignedTeam?.length ? ` · ${c.assignedTeam.join(', ')}` : ''}
+                  {c.chiefComplaint ? ` · ${c.chiefComplaint}` : ''}
+                </div>
+              ))}
+            </StackList>
           </MarkerCard>
         )
       )}
@@ -703,13 +738,15 @@ function StackMarker({ at, scale, offset = AT_ANCHOR, symbol, members, z }: { at
         >
           <MapSymbol {...symbol} stack={{ count: members.length, fills: members.slice(1).map((mb) => mb.fill) }} />
           {hovered && (
-            <MarkerCard>
+            <MarkerCard reachable={members.length > LIST_ROWS}>
               <MarkerCardTitle>{members.length} here</MarkerCardTitle>
-              {members.map((mb) => (
-                <div key={mb.key}>
-                  {mb.name} · {t(mb.status)}
-                </div>
-              ))}
+              <StackList count={members.length} rowHeight={16}>
+                {members.map((mb) => (
+                  <div key={mb.key}>
+                    {mb.name} · {t(mb.status)}
+                  </div>
+                ))}
+              </StackList>
             </MarkerCard>
           )}
         </MarkerBox>
