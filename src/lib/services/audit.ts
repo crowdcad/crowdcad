@@ -19,6 +19,7 @@
 import type { IAuthService } from './IAuthService';
 import type { IDbService } from './IDbService';
 import { SecondFactorRequiredError, type ServiceUser } from './types';
+import { csvCell } from '@/lib/csv';
 
 export const AUDIT_COLLECTION = 'audit';
 
@@ -81,16 +82,6 @@ export interface AuditLog {
 }
 
 const clip = (s: string | undefined, max: number) => (s ? s.slice(0, max) : undefined);
-
-/**
- * A CSV cell. Quoted when it holds a comma, quote or line break; text a spreadsheet would run as a
- * formula (=, +, -, @, tab, return) gets a leading apostrophe, since names and details come from users.
- */
-function csvCell(value: string | number | undefined): string {
-  let text = value === undefined ? '' : String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
 
 /** Audit rows as CSV, one row per entry in the order given, for Profile > Admin > Audit log's export. */
 export function auditCsv(rows: AuditEntry[], timeZone?: string): string {

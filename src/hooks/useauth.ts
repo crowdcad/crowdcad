@@ -46,6 +46,9 @@ let state: AuthState = NOT_READY;
 let started = false;
 const listeners = new Set<() => void>();
 
+// A non-secret UI hint only ('1' when a session exists), read so the first paint can skip a sign-in
+// flash — never a credential, so it carries nothing sensitive and needs no httpOnly/Secure. The real
+// token lives in the SDK; access is enforced by the database rules and the server routes, not this flag.
 function setAuthCookie(user: ServiceUser | null) {
   if (user) document.cookie = 'ccad_auth=1; Max-Age=604800; Path=/; SameSite=Lax'; // 7 days
   else document.cookie = 'ccad_auth=0; Max-Age=0; Path=/; SameSite=Lax';
