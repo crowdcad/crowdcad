@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import { MAP_INK } from '@/lib/colorTokens';
 import { getStatusColor } from '@/lib/statusColors';
 import type { EquipmentIconType } from '@/lib/equipmentIcon';
@@ -70,15 +70,10 @@ function octagonAt(cx: number, cy: number, r: number): string {
   return `M${pts.join(' L')}Z`;
 }
 
-/** A pin: a half dodecagon of radius r around (0, cy) over a point at the anchor (the MapPin icon's shape). */
-function pin(r: number, cy: number): string {
-  const pts: string[] = [];
-  for (let i = 0; i <= 6; i++) {
-    const a = Math.PI + (i * Math.PI) / 6;
-    pts.push(`${r2(r * Math.cos(a))} ${r2(cy + r * Math.sin(a))}`);
-  }
-  return `M${pts.join(' L')} L0 0Z`;
-}
+/** A post's pin, the MapPin icon's shape at map size: a round head on straight sides meeting in a sharp point at the anchor. */
+const PIN = 'M0 0 L-7.46 -11.03 A9 9 0 1 1 7.46 -11.03 Z';
+/** The middle of the pin's head, where its dot or glyph goes. */
+const PIN_HEAD = -16.07;
 
 export type MapSymbolKind = 'unit' | 'supervisor' | 'equipment' | 'call' | 'post' | 'clinic';
 
@@ -87,7 +82,7 @@ const FRAMES: Record<MapSymbolKind, string> = {
   supervisor: decagon(14),
   equipment: 'M-10 -10 H10 V10 H-10 Z',
   call: 'M0 -15 L15 0 L0 15 L-15 0 Z',
-  post: pin(9, -14),
+  post: PIN,
   // Clinics keep the square-topped flag so a treatment site reads apart from a post's pin.
   clinic: 'M-11 -28 H11 V-11 L0 0 L-11 -11 Z',
 };
@@ -97,7 +92,7 @@ const BOUNDS: Record<MapSymbolKind, [number, number, number, number]> = {
   supervisor: [-14, -13.3, 14, 13.3],
   equipment: [-10, -10, 10, 10],
   call: [-15, -15, 15, 15],
-  post: [-9, -23, 9, 0],
+  post: [-9, -25.1, 9, 0],
   clinic: [-11, -28, 11, 0],
 };
 
@@ -168,7 +163,7 @@ function Glyph({ name, c }: { name: GlyphName; c: string }) {
         </>
       );
     case 'dot':
-      return <rect x={-2.4} y={-2.4} width={4.8} height={4.8} fill={c} />;
+      return <circle r={4} fill={c} />;
     case 'check':
       return line('M-4.6 0 L-1.4 3.2 L4.6 -3.2', 2.2, c);
   }
@@ -246,6 +241,9 @@ function motionReduced(): boolean {
 /** The search arrow: one closed shape, so its dark edge runs only around the outside. */
 const ARROW = 'M-2.8 -17 H2.8 V-8 H8 L0 0 L-8 -8 H-2.8 Z';
 
+/** On inside the dispatch page's map, where a found point also gets a bouncing arrow. Everywhere else it gets only the brackets. */
+export const LocateArrow = createContext(false);
+
 export interface MapSymbolProps {
   kind: MapSymbolKind;
   /** Frame fill (unitInk, equipmentInk, MAP_INK.*). */
@@ -270,7 +268,7 @@ export interface MapSymbolProps {
   priority?: boolean;
   /** Calls: closed (dark fill and a check). */
   resolved?: boolean;
-  /** Found by search or "view on map": corner brackets and a bouncing arrow. */
+  /** Found by search, picked in a list or "view on map": corner brackets, and the bouncing arrow where LocateArrow is on. */
   searched?: boolean;
   title?: string;
 }
@@ -292,6 +290,7 @@ export function MapSymbol({
   title,
 }: MapSymbolProps) {
   const d = FRAMES[kind];
+  const arrow = useContext(LocateArrow);
   // Every symbol is fully opaque so it reads over any map; a closed call is a solid dark fill, a stale one a dashed frame.
   const frameFill = resolved ? INK : fill;
   const gc = resolved ? '#ffffff' : kind === 'post' || kind === 'clinic' ? '#ffffff' : glyphOn(fill);
@@ -333,7 +332,7 @@ export function MapSymbol({
     );
   } else {
     content = (
-      <g transform="translate(0 -14) scale(0.82)">
+      <g transform={`translate(0 ${PIN_HEAD}) scale(0.82)`}>
         <Glyph name={glyph ?? 'dot'} c={gc} />
       </g>
     );
@@ -407,7 +406,7 @@ export function MapSymbol({
       {searched && (
         <g pointerEvents="none">
           {keyed(bracket)}
-          <g transform={`translate(0 ${by0 - 7})`}>
+          {arrow && <g transform={`translate(0 ${by0 - 7})`}>
             <g>
               {animate && (
                 <animateTransform
@@ -423,7 +422,7 @@ export function MapSymbol({
               )}
               <path d={ARROW} fill={MAP_INK.select} stroke={KEY} strokeWidth={2.5} strokeLinejoin="miter" paintOrder="stroke" />
             </g>
-          </g>
+          </g>}
         </g>
       )}
     </svg>

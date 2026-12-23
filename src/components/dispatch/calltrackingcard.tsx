@@ -1,6 +1,7 @@
 // calltrackingcard.tsx
 'use client';
 
+import { CHIP_CLOSE_CLASS, ChipRemoveIcon } from './chipremove';
 import React, { useState, useMemo } from 'react';
 import CallRowFooters from './callrowfooter';
 import { CallAddButton, CallAddMenuExtras, CallNumberMarks } from './callextras';
@@ -251,6 +252,8 @@ export default function CallTrackingCard({
                 color="default"
                 className={`text-surface-light h-9 ${teamStatusColor.chipClass} ${isResolved ? TRACKING_RESOLVED_CHIP_CLASS : ''}`}
                 onClose={() => onRemoveTeamFromCall(call.id, team)}
+                endContent={<ChipRemoveIcon />}
+                classNames={{ closeButton: CHIP_CLOSE_CLASS }}
               >
                 <div className="flex items-center gap-2" data-testid={`team-chip-${team}`}>
                   <span className="font-medium">{team}</span>
@@ -347,6 +350,7 @@ export default function CallTrackingCard({
               color="default"
               className={`h-9 ${getStatusColor(detachedTeam.reason).chipClass} ${isResolved ? TRACKING_RESOLVED_CHIP_CLASS : ''}`}
               onClose={() => handleRevertDetachment(call.id, detachedTeam.team)}
+              classNames={{ closeButton: CHIP_CLOSE_CLASS }}
               endContent={<RotateCw className="w-3.5 h-3.5" aria-label={t('Reopen Call')} />}
             >
               <span className="text-surface-light font-medium mr-2">

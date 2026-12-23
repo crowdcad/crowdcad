@@ -1,6 +1,7 @@
 // components/calltracking.tsx
 'use client';
 
+import { CHIP_CLOSE_CLASS, ChipRemoveIcon } from './chipremove';
 import React, {} from 'react';
 import CallRowFooters from './callrowfooter';
 import { CallAddButton, CallAddMenuExtras, CallNumberMarks } from './callextras';
@@ -507,6 +508,8 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                                   color="default"
                                   className={`text-surface-light h-8 shrink-0 ${teamStatusColor.chipClass} ${isResolvedCall ? TRACKING_RESOLVED_CHIP_CLASS : ''}`}
                                   onClose={() => handleRemoveTeamFromCall(call.id, team)}
+                                  endContent={<ChipRemoveIcon />}
+                                  classNames={{ closeButton: CHIP_CLOSE_CLASS }}
                                 >
                                   <div className="flex items-center gap-2" data-testid={`team-chip-${team}`}>
                                     <span>{team}</span>
@@ -621,6 +624,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                                 color="default"
                                 className={`h-8 ${getStatusColor(detachedTeam.reason).chipClass} ${isResolvedCall ? TRACKING_RESOLVED_CHIP_CLASS : ''}`}
                                 onClose={() => handleRevertDetachment(call.id, detachedTeam.team)}
+                                classNames={{ closeButton: CHIP_CLOSE_CLASS }}
                                 endContent={<RotateCw className="w-3.5 h-3.5" aria-label={t('Reopen Call')} />}
                               >
                                 <span className="text-surface-light font-medium mr-2">

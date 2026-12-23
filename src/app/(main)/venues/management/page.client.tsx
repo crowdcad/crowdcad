@@ -57,8 +57,6 @@ import {
   Tooltip,
 } from '@heroui/react';
 import {
-  ChevronLeft,
-  ChevronRight,
   MapPin,
   Plus,
   Trash2,
@@ -67,6 +65,7 @@ import {
   CircleHelp,
   HousePlus,
 } from '@/components/ui/icons';
+import LayerStepButton from '@/components/ui/layer-step-button';
 import { SMALL_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import { useIsMobile } from '@/hooks/use-mobile';
 import SetupOnComputer from '@/components/layout/setup-on-computer';
@@ -1246,29 +1245,11 @@ export default function VenueManagementPageClient() {
         </span>
         {venueData.layers.length > 1 && (
           <div className="flex items-center gap-2">
-            <Button
-              isIconOnly
-              size="sm"
-              radius="full"
-              variant="flat"
-              onPress={() => setCurrentLayer((prev) => Math.max(0, prev - 1))}
-              isDisabled={currentLayer === 0}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
+            <LayerStepButton to="previous" onPress={() => setCurrentLayer((prev) => Math.max(0, prev - 1))} isDisabled={currentLayer === 0} />
             <span className="text-xs text-surface-light">
               {currentLayer + 1} / {venueData.layers.length}
             </span>
-            <Button
-              isIconOnly
-              size="sm"
-              radius="full"
-              variant="flat"
-              onPress={() => setCurrentLayer((prev) => Math.min(venueData.layers.length - 1, prev + 1))}
-              isDisabled={currentLayer === venueData.layers.length - 1}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
+            <LayerStepButton to="next" onPress={() => setCurrentLayer((prev) => Math.min(venueData.layers.length - 1, prev + 1))} isDisabled={currentLayer === venueData.layers.length - 1} />
           </div>
         )}
       </div>

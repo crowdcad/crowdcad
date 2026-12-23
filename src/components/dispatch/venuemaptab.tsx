@@ -2,7 +2,9 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Autocomplete, AutocompleteItem, Button } from '@heroui/react';
-import { ChevronLeft, ChevronRight, Plus, Search } from '@/components/ui/icons';
+import { Plus, Search } from '@/components/ui/icons';
+import { LocateArrow } from '@/components/geo/mapSymbol';
+import LayerStepButton from '@/components/ui/layer-step-button';
 import { describePoint } from '@/lib/geo/describePoint';
 import type { Layer, Staff, Supervisor, Equipment, Call, Clinic, Vehicle } from '@/app/types';
 import { useZoomPan } from '@/hooks/useZoomPan';
@@ -337,37 +339,16 @@ export default function VenueMapTab({
   };
 
   return (
+    <LocateArrow.Provider value={true}>
     <div className="flex h-full flex-col gap-2" data-testid="venue-map-tab">
       <div className="flex shrink-0 items-center gap-2">
         {layers.length > 1 ? (
           <div className="flex shrink-0 items-center gap-1">
-            <Button
-              isIconOnly
-              size="sm"
-              radius="full"
-              variant="flat"
-              isDisabled={safeCurrentLayer <= 0}
-              onPress={() => goToLayer(safeCurrentLayer - 1)}
-              aria-label="Previous layer"
-              title="Previous layer"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
+            <LayerStepButton to="previous" onPress={() => goToLayer(safeCurrentLayer - 1)} isDisabled={safeCurrentLayer <= 0} />
             <span className="min-w-[110px] truncate text-center text-sm font-medium text-surface-light">
               {layerTitle(currentLayerData?.name, venueName)}
             </span>
-            <Button
-              isIconOnly
-              size="sm"
-              radius="full"
-              variant="flat"
-              isDisabled={safeCurrentLayer >= layers.length - 1}
-              onPress={() => goToLayer(safeCurrentLayer + 1)}
-              aria-label="Next layer"
-              title="Next layer"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
+            <LayerStepButton to="next" onPress={() => goToLayer(safeCurrentLayer + 1)} isDisabled={safeCurrentLayer >= layers.length - 1} />
           </div>
         ) : (
           <span className="shrink-0 text-sm font-medium text-surface-light">
@@ -532,5 +513,6 @@ export default function VenueMapTab({
       </div>
       )}
     </div>
+    </LocateArrow.Provider>
   );
 }
