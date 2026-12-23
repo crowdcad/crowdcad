@@ -360,6 +360,16 @@ const MFA_RULE = [
   ...MFA_EXEMPT,
 ].join(' && ');
 
+/** Batch requests on: a change to several documents saves all at once (src/lib/services/pocketbase/commitWrites.ts). */
+async function ensureBatchRequests(headers) {
+  const res = await pbFetch('/api/settings', {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({ batch: { enabled: true, maxRequests: 100, timeout: 10, maxBodySize: 0 } }),
+  });
+  if (!res.ok) throw new Error(`Failed to turn on batch requests: ${res.status} — ${await res.text()}`);
+}
+
 async function ensureTwoStepSignIn(headers) {
   const res = await pbFetch('/api/collections/users', {
     method: 'PATCH',
@@ -541,6 +551,15 @@ async function main() {
   await ensureField(headers, 'events', { name: 'scheduleStart', type: 'number' });
   await ensureField(headers, 'events', { name: 'scheduleEnd', type: 'number' });
   await ensureField(headers, 'events', { name: 'callTime', type: 'text', max: 5 });
+  // When the event was made, and its surges (history and thresholds). The numbers are json fields on purpose: an
+  // unset number field reads back as 0, which would put every older event over its surge threshold.
+  await ensureField(headers, 'events', { name: 'createdAt', type: 'text' });
+  await ensureField(headers, 'events', { name: 'surgeLimitPercent', type: 'json' });
+  await ensureField(headers, 'events', { name: 'pendingTransportSurgeThreshold', type: 'json' });
+  await ensureField(headers, 'events', { name: 'unassignedCallSurgeSeconds', type: 'json' });
+  await ensureField(headers, 'events', { name: 'manualSurgeActive', type: 'bool' });
+  await ensureField(headers, 'events', { name: 'manualSurgeStartedAt', type: 'json' });
+  await ensureField(headers, 'events', { name: 'surgeLog', type: 'json' });
 
   await ensureCollection(
     headers,
@@ -702,6 +721,7 @@ async function main() {
 
 
   await ensureTwoStepSignIn(headers);
+  await ensureBatchRequests(headers);
 
   console.log('\nDone. CrowdCAD collections are ready, with owner/admin-scoped access rules applied automatically.');
   console.log(
