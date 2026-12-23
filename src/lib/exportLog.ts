@@ -166,16 +166,9 @@ export function buildSummaryRows(event: Event): string[][] {
   return rows;
 }
 
-function escapeCsvField(field: string): string {
-  if (/[",\n]/.test(field)) {
-    return `"${field.replace(/"/g, '""')}"`;
-  }
-  return field;
-}
-
-export function toCsv(rows: string[][]): string {
-  return rows.map((row) => row.map(escapeCsvField).join(',')).join('\n');
-}
+// Shared, formula-safe CSV encoder (src/lib/csv.ts). Re-exported so this module's importers keep calling
+// toCsv, and so the event log and patient record exports now neutralize spreadsheet formulas like the rest.
+export { toCsv } from './csv';
 
 export function buildExportFilename(eventName: string, variant: ExportVariant): string {
   const safeName = (eventName || 'Event').replace(/[^a-zA-Z0-9 _-]/g, '').trim().replace(/\s+/g, '_');

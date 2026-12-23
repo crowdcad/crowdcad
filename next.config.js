@@ -12,35 +12,26 @@ const nextConfig = {
   output: 'standalone',
   // Ensure Next.js traces output from the project root (Dispatch)
   outputFileTracingRoot: path.resolve(__dirname),
-  images: {
-    remotePatterns: [
-      // Classic Firebase Storage REST endpoint
-      {
-        protocol: 'https',
-        hostname: 'firebasestorage.googleapis.com',
-        pathname: '/v0/b/**', // allow any bucket path
-      },
-      // Alternate Google Storage endpoint (some URLs resolve here)
-      {
-        protocol: 'https',
-        hostname: 'storage.googleapis.com',
-        pathname: '/**',
-      },
-      // App Check / modern storage domains for your bucket
-      // Replace dispatch-60ca7 with YOUR actual bucket name if different
-      {
-        protocol: 'https',
-        hostname: 'dispatch-60ca7.firebasestorage.app',
-        pathname: '/**',
-      },
-      // If your bucket is regionalized and uses a regional subdomain, add a wildcard:
-      {
-        protocol: 'https',
-        hostname: '*.firebasestorage.app',
-        pathname: '/**',
-      },
-    ],
-  },
+  // The image optimizer will fetch and proxy any URL that matches a pattern here, so each is scoped to this
+  // deployment's own Storage bucket (NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET) rather than all of Google Storage.
+  // With no bucket configured (PocketBase-only installs) it optimizes nothing remote.
+  images: (() => {
+    const bucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || '';
+    // The modern per-bucket host, whichever way the bucket is named (classic <project>.appspot.com or
+    // <project>.firebasestorage.app) — getDownloadURL() usually returns the REST host below, but some
+    // URLs point straight at this one.
+    const appHost = bucket.replace(/\.appspot\.com$/, '.firebasestorage.app');
+    const remotePatterns = bucket
+      ? [
+          // Firebase Storage REST endpoint, this bucket only.
+          { protocol: 'https', hostname: 'firebasestorage.googleapis.com', pathname: `/v0/b/${bucket}/**` },
+          // Alternate Google Storage endpoint (some download URLs resolve here).
+          { protocol: 'https', hostname: 'storage.googleapis.com', pathname: `/${bucket}/**` },
+          { protocol: 'https', hostname: appHost, pathname: '/**' },
+        ]
+      : [];
+    return { remotePatterns };
+  })(),
   eslint: {
     ignoreDuringBuilds: true,
   },
