@@ -4,6 +4,7 @@
  * numbers, the starting status or the log lines.
  */
 import type { Call, Event, Staff, Supervisor, TeamLogEntry } from '@/app/types';
+import { formatAgeSex } from '@/lib/ageSex';
 import { hhmmOf } from '@/lib/clock';
 
 export interface NewCallFields {
@@ -81,4 +82,37 @@ export function newCall(
     else if (event.staff) patch.staff = event.staff.map(send);
   }
   return { call, patch };
+}
+
+export interface ClinicWalkupFields {
+  age?: string;
+  gender?: string;
+  chiefComplaint?: string;
+  clinicId?: string;
+}
+
+/** A patient who walked into a clinic: a call that starts there, with no team. */
+export function clinicWalkup(event: Pick<Event, 'calls'> | null | undefined, fields: ClinicWalkupFields, now: number, id: string = String(now)): Call {
+  const age = fields.age?.trim();
+  const gender = fields.gender?.trim();
+  return {
+    id,
+    order: nextCallOrder(event?.calls),
+    status: 'Delivered',
+    location: 'Clinic',
+    assignedTeam: [],
+    chiefComplaint: fields.chiefComplaint?.trim() || 'Walkup',
+    source: 'Walkup',
+    ...(age && { age }),
+    ...(gender && { gender }),
+    clinic: true,
+    ...(fields.clinicId && { clinicId: fields.clinicId }),
+    priority: false,
+    log: [
+      {
+        timestamp: now,
+        message: `${hhmmOf(now)} - Clinic walkup call created${fields.chiefComplaint ? `, complaint: ${fields.chiefComplaint}` : ''}, age/sex: ${formatAgeSex(fields.age, fields.gender) || 'N/A'}`,
+      },
+    ],
+  };
 }
