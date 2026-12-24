@@ -19,5 +19,5 @@ When('I set the clinic outcome for the latest call to {string}', async ({ page }
   await page.getByRole('menuitem', { name: outcome }).click();
   // After setting an outcome the call moves to the resolved section (hidden by default).
   // Toggle "Show Resolved Clinic Calls" so the outcome text becomes visible.
-  await page.getByLabel('Toggle resolved clinic calls').first().click();
+  await page.getByTestId('clinic-resolved-toggle').first().click();
 });
