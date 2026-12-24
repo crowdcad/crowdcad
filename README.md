@@ -151,4 +151,4 @@ For questions, security reports or hosting inquiries, email support@crowdcad.org
 
 CrowdCAD is built by volunteers and the maintainers listed in the project metadata.
 
-CrowdCAD is an open-source software framework and does not provide HIPAA compliance out of the box. Organizations hosting CrowdCAD are solely responsible for ensuring their implementation meets applicable legal and regulatory requirements, including HIPAA. CrowdCAD contributors assume no responsibility for how this software is used.
+CrowdCAD is open-source software provided as is. HIPAA compliance depends on the organization running it: its hosting, agreements, settings, policies and training. CrowdCAD has security features that support it, listed in [docs/COMPLIANCE.md](docs/COMPLIANCE.md). Organizations hosting CrowdCAD are responsible for meeting the laws that apply to them, and CrowdCAD contributors assume no responsibility for how this software is used.

@@ -46,14 +46,14 @@ describe('security settings', () => {
   it('keeps the last settings read when the connection is lost', () => {
     const data = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) });
-    const seen: number[] = [];
-    subscribeSecuritySettings((s) => seen.push(s.idleLockMinutes));
+    const seen: [number, string][] = [];
+    subscribeSecuritySettings((s) => seen.push([s.idleLockMinutes, s.mfa]));
     const [, , onSnap, onError] = subscribeToDocument.mock.calls[0];
-    onSnap({ exists: true, data: { value: { idleLockMinutes: 15, mfa: 'off' } } });
+    onSnap({ exists: true, data: { value: { idleLockMinutes: 15, mfa: 'admins' } } });
     onError({ code: 'unavailable', message: 'x' });
-    expect(seen).toEqual([15, 15]);
+    expect(seen).toEqual([[15, 'admins'], [15, 'admins']]);
     onError({ code: 'permission-denied', message: 'x' });
-    expect(seen).toEqual([15, 15, 0]);
+    expect(seen).toEqual([[15, 'admins'], [15, 'admins'], [0, 'off']]);
     vi.unstubAllGlobals();
   });
 });

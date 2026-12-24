@@ -59,11 +59,11 @@ export function mfaRequiredFor(policy: MfaPolicy, isAdmin: boolean): boolean {
   return policy === 'everyone' || (policy === 'admins' && isAdmin);
 }
 
-/** The settings as this browser last read them, so losing the connection doesn't turn the idle lock off. */
+/** The settings record as this browser last read it, so losing the connection doesn't turn the idle lock off. */
 const LAST_SETTINGS_KEY = 'ccad-security-settings';
 
 export function lastKnownSettings(): SecuritySettings {
-  return parseSecuritySettings({ value: readLastKnown(LAST_SETTINGS_KEY) });
+  return parseSecuritySettings(readLastKnown(LAST_SETTINGS_KEY));
 }
 
 /**
@@ -75,9 +75,9 @@ export function subscribeSecuritySettings(onChange: (settings: SecuritySettings)
     SETTINGS_COLLECTION,
     SECURITY_SETTINGS_ID,
     (snap) => {
-      const settings = parseSecuritySettings(snap.exists ? snap.data : null);
-      writeLastKnown(LAST_SETTINGS_KEY, settings);
-      onChange(settings);
+      const raw = snap.exists ? snap.data : null;
+      writeLastKnown(LAST_SETTINGS_KEY, raw);
+      onChange(parseSecuritySettings(raw));
     },
     (error) => onChange(isConnectionError(error) ? lastKnownSettings() : { ...DEFAULT_SECURITY_SETTINGS }),
   );

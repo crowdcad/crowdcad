@@ -1,6 +1,6 @@
 # Security settings and your risk assessment
 
-CrowdCAD is software your organization runs on its own Firebase project or PocketBase server. It isn't certified under HIPAA or any other law, and using it doesn't make an organization compliant with anything. What it gives you is a set of controls. Your organization decides which ones it needs, in its own risk assessment, and is responsible for how it runs and uses them.
+CrowdCAD is software your organization runs on its own Firebase project or PocketBase server. Compliance with HIPAA and similar laws depends on the organization, not on the software alone, and there is no official HIPAA certification for software ([HHS doesn't endorse private ones](https://www.hhs.gov/hipaa/for-professionals/faq/2003/are-we-required-to-certify-our-organizations-compliance-with-the-standards/index.html)). CrowdCAD is provided as is, with a set of controls that support compliance. Your organization decides which ones it needs, in its own risk assessment, and is responsible for how it runs and uses them.
 
 Most of these settings are off until an admin turns them on, because the right answer depends on how you work. A staffed, secured command post with a team map on the wall needs different settings from laptops carried around a public venue.
 
@@ -160,7 +160,7 @@ gcloud firestore backups schedules list --database="(default)" --project=YOUR_PR
 
 ## Deploying for regulated use
 
-CrowdCAD doesn't make a deployment compliant with HIPAA, FERPA, state privacy laws or anything else. If your organization has obligations like these, work through this list with whoever is responsible for them. It covers what CrowdCAD touches, not your whole program.
+Compliance with HIPAA, FERPA and state privacy laws depends on how your organization sets up and runs CrowdCAD. If your organization has obligations like these, work through this list with whoever is responsible for them. It covers what CrowdCAD touches, not your whole program.
 
 **Agreements**
 - Sign a Business Associate Agreement (or your sector's equivalent) with your hosting provider before any patient data goes in. Your organization signs it as a legal entity, so it needs one first, not a volunteer's personal account.
