@@ -1,7 +1,8 @@
 import { createBdd } from 'playwright-bdd';
+import { expect } from '@playwright/test';
 import { test } from '../fixtures';
 
-const { When } = createBdd(test);
+const { When, Then } = createBdd(test);
 
 /**
  * Sets the clinic outcome for the most recent call in the clinic tracking table.
@@ -20,4 +21,9 @@ When('I set the clinic outcome for the latest call to {string}', async ({ page }
   // After setting an outcome the call moves to the resolved section (hidden by default).
   // Toggle "Show Resolved Clinic Calls" so the outcome text becomes visible.
   await page.getByTestId('clinic-resolved-toggle').first().click();
+});
+
+/** The outcome shows on the patient's row, so other text on the board can't match it. */
+Then('the latest clinic patient should show {string}', async ({ page }, outcome: string) => {
+  await expect(page.locator('[data-testid^="clinic-row-"]').first().getByText(outcome, { exact: true })).toBeVisible();
 });
