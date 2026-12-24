@@ -1,4 +1,5 @@
 'use client';
+import { useSignOutCheck } from '@/hooks/useSignOutCheck';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -21,7 +22,7 @@ import {
   NavbarMenuItem,
 } from '@heroui/react';
 
-import { BrandLogo, navLinkClass, NavbarEndActions, LiveClock, LoginModalLazy, MobileMenuAccountItems } from '@/components/layout/navbarshared';
+import { BrandLogo, navLinkClass, NavbarEndActions, LiveClock, NavbarEventName, LoginModalLazy, MobileMenuAccountItems } from '@/components/layout/navbarshared';
 import HelpButton from '@/components/training/HelpButton';
 
 const liteNavItems = [
@@ -42,6 +43,7 @@ export default function LiteNavbar() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginMode, setLoginMode] = useState<'login' | 'signup'>('login');
   const [postingScheduleEnabled, setPostingScheduleEnabled] = useState(true);
+  const [eventName, setEventName] = useState('');
   const isDispatch = !!(pathname && /^\/lite\/events\/[^/]+\/dispatch(?:$|\/|\?)/.test(pathname));
   const liteDispatchEventId = pathname?.match(/^\/lite\/events\/([^/?#]+)\/dispatch(?:$|[/?#])/)?.[1] ?? null;
 
@@ -67,6 +69,7 @@ export default function LiteNavbar() {
       if (cancelled) return;
 
       setPostingScheduleEnabled(hasPostingSchedule(event));
+      setEventName(event?.name ?? '');
     };
 
     void loadPostingScheduleConfig();
@@ -88,6 +91,7 @@ export default function LiteNavbar() {
     window.dispatchEvent(new CustomEvent('open-lite-export-summary'));
   };
 
+  const { askToSignOut, dialog: signOutDialog } = useSignOutCheck();
   const onLogout = async () => {
     await authService.signOut();
     document.cookie = 'ccad_auth=0; Max-Age=0; Path=/; SameSite=Lax';
@@ -117,8 +121,8 @@ export default function LiteNavbar() {
         }}
       >
         <div className={`flex w-full items-center justify-between ${containerWidthClass} mx-auto`}>
-          <div className="relative z-[30] min-w-0 flex items-center gap-2 sm:gap-4 md:gap-6">
-            <NavbarBrand>
+          <div className="relative z-[30] min-w-0 flex flex-1 items-center gap-2 sm:gap-4 md:gap-6">
+            <NavbarBrand className="shrink-0 !grow-0 !basis-auto">
               <BrandLogo full={!isDispatch} onClick={() => router.push("/")} />
 
               {isDispatch && (
@@ -128,6 +132,7 @@ export default function LiteNavbar() {
                 
               )}
             </NavbarBrand>
+            {isDispatch && <NavbarEventName name={eventName} />}
 
           <NavbarContent
             className={`hidden lg:flex flex-none ${desktopNavGapClass}`}
@@ -194,7 +199,7 @@ export default function LiteNavbar() {
                 setLoginOpen(true);
               }}
               onProfile={() => router.push('/profile')}
-              onLogout={onLogout}
+              onLogout={() => askToSignOut(onLogout)}
               square={!isDispatch}
             />
         </div>
@@ -261,11 +266,12 @@ export default function LiteNavbar() {
               setLoginMode(mode);
               setLoginOpen(true);
             }}
-            onLogout={onLogout}
+            onLogout={() => askToSignOut(onLogout)}
           />
         </NavbarMenu>
       </Navbar>
 
+      {signOutDialog}
       {loginOpen && (
         <LoginModalLazy
           open={loginOpen}

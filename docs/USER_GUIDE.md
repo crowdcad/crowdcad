@@ -51,9 +51,12 @@ Click **Create Venue** on Venue Selection. The venue wizard has five steps:
 
 1. **Venue Configuration:** name and basic details.
 2. **Map:** upload a map image per floor, or import a GIS map (see below). Draw areas with **Add Area**: click the area's points in order, then click the first point's open circle to complete it, and check "Mark as Dispatch Zone" to give an area its own call tab (dispatch zones are drawn with diagonal stripes). A drawn map area works the same way.
-3. **Locations:** place post markers and mark clinics.
+3. **Locations:** place post markers and mark clinics. Drag a marker to move it, or press its **Move** button and pick the new spot.
+   - **Without a mouse:** on the map, the arrow keys move a crosshair (hold Shift for small steps) and Enter places a point there. **Finish** closes an area and Esc cancels.
 4. **Equipment:** add equipment and set each item's default location.
 5. **Review:** confirm and save.
+
+Editing a venue ticks the steps already done. Click any step to go straight to it, and **Update Venue** saves from any step.
 
 ### Create an event
 
@@ -73,7 +76,7 @@ From a venue, start a new event. The event wizard has five steps:
 - Calls inside a dispatch zone also appear on that zone's tab.
 - Record transports with "Transporting to" and capture the transport unit when prompted.
 - Use the Clinic tab to track walk-ups and patients delivered from calls.
-- The Map tab shows posts, teams, supervisors, equipment and open calls on the venue map. A call is a diamond with its number; units are decagons and equipment squares, filled with their status. Several at one place share a marker with a count: click it to spread them out. A unit's equipment shows as a count on its corner: click the unit to see it, and click a piece to find it in the Equipment list. Click a call marker to open the call. A call's place is its dropped pin, else the location it names. Teams on a call with a dropped pin are drawn at the pin. The Layers menu can hide calls.
+- The Map tab shows posts as gray pins, the venue's other locations as gray squares (with an icon when the name says what it is, like "North Restrooms"), clinics as white flags with a red cross, and teams, supervisors, equipment and open calls on the venue map. A call is a diamond with its number; units are decagons and equipment squares, filled with their status. Several at one place share a marker with a count: click it to spread them out. A unit's equipment shows as a count on its corner: click the unit to see it, and click a piece to find it in the Equipment list. Click a call marker to open the call. A call's place is its dropped pin, else the location it names. Teams on a call with a dropped pin are drawn at the pin. The Layers menu picks what shows: zones, calls, teams, supervisors, equipment, and locations all together or by kind (posts, clinics, restrooms and so on).
 - A dropped pin is named by the nearest location ("Near Sather Gate", or "80 m from Sather Gate"); type over it to name it yourself.
 - **Posting Schedule** opens the rotation, and **Update all posts** moves every team to its next scheduled post.
 
@@ -96,6 +99,20 @@ On the venue Map step, "Or import a GIS map with pre-placed points and areas" op
 
 - **Profile** holds your details, language, preferences and password.
 - Admins also see **Profile > Admin**, which manages the certification list, venues, users and **Manage Admins**.
+
+## Working with no connection
+
+The board's top bar shows **Connected** or **Offline**. A small number above the word is how many changes are waiting to be sent. Click it for details.
+
+- Keep working when the connection drops. Your changes show at once and are sent when it's back.
+- A board you've opened on this computer in the last week opens and reloads offline, if you're still signed in. Before an event, open the board and check **Ready for no connection** in the status.
+- Other dispatchers' changes arrive once the connection is back.
+- If the server refuses a change, the status turns red. Open it to see why, try again, or copy the text.
+- **Protect** asks the browser not to delete the saved event when the disk fills up. If it says no, see [Protecting events](https://www.crowdcad.org/docs/protecting-events).
+- Venue map images are saved along with the event. Street maps are saved when you ask: see below.
+- Signing in and searching for places need the internet. You can type coordinates instead.
+
+**Offline street maps.** In venue setup, turn on **Offline maps** on the Review step (recommended). It saves the streets around the venue on that computer, usually in under a minute. The venue needs a place on the real map: draw its area, or line up its map image. On every other dispatch computer, open an event there while online, click **Save offline maps** in the top bar, then **Save**.
 
 ## Privacy and data handling
 

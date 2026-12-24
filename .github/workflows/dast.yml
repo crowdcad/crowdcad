@@ -1,0 +1,60 @@
+# Dynamic analysis: OWASP ZAP crawls a running CrowdCAD and attacks what it finds (changed inputs, not real
+# users' data). Every pull request to main is scanned, so every release is scanned before it goes out.
+# .github/zap/rules.tsv lists what fails the scan. Runs on the public repository only, like CodeQL.
+name: Security scan (ZAP)
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '43 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dast-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zap:
+    name: OWASP ZAP
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_PUBLIC_FIREBASE_API_KEY: placeholder
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: localhost
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-crowdcad
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: demo-crowdcad.appspot.com
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: '0'
+      NEXT_PUBLIC_FIREBASE_APP_ID: '1:0:web:0'
+      NEXT_PUBLIC_ASSERTIONS: 'on'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx next build
+      - name: Start CrowdCAD
+        run: |
+          npx next start -p 3000 > server.log 2>&1 &
+          npx wait-on -t 60000 http://localhost:3000
+      # Limits: the DOM XSS check opens a browser per thread, and would otherwise use every core for over half an hour.
+      - name: Scan
+        run: |
+          mkdir -p zap && cp .github/zap/rules.tsv zap/ && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-full-scan.py -t http://localhost:3000 -c rules.tsv -m 2 -T 20 -I -r report.html -J report.json \
+            -z "-config scanner.threadPerHost=2 -config scanner.maxRuleDurationInMins=4 -config scanner.maxScanDurationInMins=15"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: zap-report
+          path: |
+            zap/report.*
+            server.log
+          retention-days: 30

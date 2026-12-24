@@ -13,7 +13,7 @@ import TrackingTextEntry from '@/components/dispatch/trackingtextentry';
 import DispatchMotionCell from '@/components/dispatch/motioncell';
 import { useDispatchTerms } from '@/lib/dispatchVocabulary/context';
 import { useMMSS } from '@/hooks/useMMSS';
-import { textToLog } from '@/lib/logText';
+import { logToText, textToLog } from '@/lib/logText';
 import { hhmmOf } from '@/lib/clock';
 import type { DroppedPin } from '@/components/geo/PinDropModal';
 
@@ -91,7 +91,6 @@ export function CallAgeSexComplaintRow({
   );
 }
 
-const joinLog = (log: Call['log']) => (log && log.length > 0 ? log.map(entry => entry.message).join('\n') : '');
 
 /** Expandable Notes + editable Log section at the bottom of a call/clinic card. */
 export function CallNotesAndLog({
@@ -112,7 +111,7 @@ export function CallNotesAndLog({
   // flicker, and doesn't re-sync from props while the field is focused.
   const [notesText, setNotesText] = useState(call.notes || '');
   const notesFocusedRef = useRef(false);
-  const [logText, setLogText] = useState(() => joinLog(call.log));
+  const [logText, setLogText] = useState(() => logToText(call.log));
   const logFocusedRef = useRef(false);
 
   useEffect(() => {
@@ -120,7 +119,7 @@ export function CallNotesAndLog({
   }, [call.notes]);
 
   useEffect(() => {
-    if (!logFocusedRef.current) setLogText(joinLog(call.log));
+    if (!logFocusedRef.current) setLogText(logToText(call.log));
   }, [call.log]);
 
   const saveCall = (updates: Partial<Call>) =>

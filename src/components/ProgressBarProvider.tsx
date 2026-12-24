@@ -8,7 +8,7 @@ export default function ProgressBarProvider() {
     <Suspense fallback={null}>
       <ProgressBar
         height="4px"
-        color="#3eb1fd"
+        color="rgb(var(--text-accent))"
         options={{ 
           showSpinner: true,
           easing: 'ease',

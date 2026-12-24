@@ -15,6 +15,8 @@ export interface BasemapOption {
   style: string | StyleSpecification;
   /** Plain-text credit shown with the map. Empty for no basemap. */
   attribution: string;
+  /** Drawn in neutral grays (charcoal.ts). */
+  charcoal?: boolean;
 }
 
 export const NO_BASEMAP_ID = 'none';
@@ -39,8 +41,8 @@ const NONE: BasemapOption = { id: NO_BASEMAP_ID, label: 'No basemap', style: bla
 const OPENFREEMAP: BasemapOption[] = [
   { id: LIGHT_ID, label: 'Light', style: 'https://tiles.openfreemap.org/styles/positron', attribution: OSM_CREDIT },
   // OpenFreeMap's "dark" style is nearly black (#0c0c0c), the same as CrowdCAD's dark theme, so streets around
-  // an event map disappear; "fiord" is a dark blue-gray that stays readable on it.
-  { id: DARK_ID, label: 'Dark', style: 'https://tiles.openfreemap.org/styles/fiord', attribution: OSM_CREDIT },
+  // an event map disappear; "fiord" stays readable on it, and its blue is turned to charcoal so blue zones show (charcoal.ts).
+  { id: DARK_ID, label: 'Dark', style: 'https://tiles.openfreemap.org/styles/fiord', attribution: OSM_CREDIT, charcoal: true },
   { id: 'liberty', label: 'Streets', style: 'https://tiles.openfreemap.org/styles/liberty', attribution: OSM_CREDIT },
 ];
 

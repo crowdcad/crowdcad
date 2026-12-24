@@ -3,7 +3,7 @@ import type { Anchor, TrainingStep } from './types';
 /** The CSS selector for an anchor: `css:` prefix as is, otherwise a `data-testid`. */
 export function anchorSelector(anchor: Anchor): string {
   if (anchor.startsWith('css:')) return anchor.slice(4);
-  const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(anchor) : anchor.replace(/"/g, '\\"');
+  const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(anchor) : anchor.replace(/["\\]/g, '\\$&');
   return `[data-testid="${escaped}"]`;
 }
 

@@ -14,7 +14,7 @@ export default function AreaModeToggleButton({
   className = '',
 }: AreaModeToggleButtonProps) {
   return (
-    <Button
+    <Button data-placing-toggle={isAddAreaMode ? "on" : undefined}
       size="md"
       variant={isAddAreaMode ? 'solid' : 'bordered'}
       color={isAddAreaMode ? 'primary' : 'default'}
@@ -26,7 +26,7 @@ export default function AreaModeToggleButton({
           <Shapes className="h-3.5 w-3.5" />
         )
       }
-      className={`${isAddAreaMode ? 'bg-accent hover:bg-accent/90' : ''} ${className}`}
+      className={`${isAddAreaMode ? 'bg-accent text-accent-foreground hover:bg-accent/90' : ''} ${className}`}
     >
       {isAddAreaMode ? 'Click to Draw' : 'Add Area'}
     </Button>

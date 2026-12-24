@@ -151,7 +151,7 @@ export default function ExportLogModal({ isOpen, onClose, event }: ExportLogModa
           <Button
             onPress={handleExport}
             radius="lg"
-            className="px-4 py-2 bg-accent hover:bg-accent/90 text-surface-light"
+            className="px-4 py-2 bg-accent hover:bg-accent/90 text-accent-foreground"
           >
             Export CSV
           </Button>

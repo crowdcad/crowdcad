@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Input } from '@heroui/react';
-import { Check, X } from '@/components/ui/icons';
+import { Check, ChevronRight, X } from '@/components/ui/icons';
 import LiteStoredEvents, { LiteStorageNotice } from '@/components/lite/litestoredevents';
 
 /**
@@ -108,7 +108,7 @@ export default function LiteLandingPage() {
                   <li key={item} className="flex gap-3"><X className="mt-0.5 h-4 w-4 flex-none text-surface-faint" aria-hidden="true" /><span>{item}</span></li>
                 ))}
               </ul>
-              <a href="https://www.crowdcad.org/docs/self-hosting" className="text-sm text-accent hover:text-accent/80">Set up your own server →</a>
+              <a href="https://www.crowdcad.org/docs/self-hosting" className="inline-flex items-center gap-0.5 text-sm text-accent hover:text-accent/80">Set up your own server <ChevronRight className="h-3.5 w-3.5" aria-hidden /></a>
             </section>
             <LiteStorageNotice className="mt-auto border-t border-surface-liner pt-5" />
           </aside>

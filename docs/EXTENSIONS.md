@@ -30,7 +30,7 @@ Packs install after modules load. **Read the registry inside a function, a hook 
   - a `CallNumberMark`: a small mark beside a call's number;
   - `CallAddMenuItems` and `callAddAttention`: items at the top of a call's + menu, and whether the + button flashes because they hold something for dispatch.
 
-  `host` gives a pack the event, the write path (`updateEvent`, `setLocalEvent`), `showTab`, `setUnitStatus` and live tracking.
+  `host` gives a pack the event, the write path (`updateEvent`, `setLocalEvent`), `showTab`, `setUnitStatus` and live tracking. A write the dispatcher didn't make passes `background: true`, so Ctrl+Z still undoes their own last change.
 - **Summary page** (`useSummary`): `sections`, step `charts` and `csvLines`.
 - **Elsewhere:**
   - `eventCreate` (settings on the basics step, saved by `afterCreate` once the event exists; `onOpen` as the builder opens the event's dispatch page);
@@ -39,6 +39,7 @@ Packs install after modules load. **Read the registry inside a function, a hook 
   - `postMarker` (a medical map pin);
   - `logKinds`;
   - `alertsMuted`;
+  - `isPractice` (an event that isn't a real one: tagged in lists, left out of the calendar, the roster's counts and statistics) and `venueActions` (buttons beside "Start now" on a venue's page);
   - `training` (tracks, modules, a `PracticeSurface` for `surface` modules, a `Provider`, a `TrackingPanel` and its `panelSteps`).
 - **Server** (`ServerExtension`): `deleteEventData` removes what the pack keeps for an event outside the event's own documents (login accounts, records in a backend's own collections) when the event is deleted or purged. Everything under `events/{id}` goes with the event anyway.
 - **Events:** shared code calls `emit(name, payload)` (see `AppEvents`). Packs react with `on`. Prefer this over adding a member when a pack only needs to react, for example to send a receipt or push to an integration.

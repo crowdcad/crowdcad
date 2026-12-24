@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { clearPageCache } from '@/lib/pageCache';
 import { authService, dbService, isPocketbaseBackend, type ServiceUser } from '@/lib/services';
 import { firstOf } from '@/extensions';
+import { pruneSavedEvents } from '@/lib/offline/savedEvents';
 import { DEFAULT_ROLE } from '@/lib/roles';
 
 // Tracks which uids have already had their `users/{uid}` doc synced with
@@ -60,6 +61,8 @@ function start() {
   authService.onAuthStateChanged((u) => {
     // Another account (or none) must never see what the last one loaded.
     if (state.user && state.user.uid !== u?.uid) clearPageCache();
+    // Boards saved on this computer go with the sign-in, and after a week (src/lib/offline/savedEvents.ts).
+    pruneSavedEvents(u?.uid ?? null).catch(() => undefined);
     state = { user: u, ready: true };
     setAuthCookie(u);
     listeners.forEach((l) => l());

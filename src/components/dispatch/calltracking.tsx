@@ -49,7 +49,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { dropdownMotionProps, pinCallPatch } from './trackingcardparts';
-import { textToLog } from '@/lib/logText';
+import { logToText, textToLog } from '@/lib/logText';
 import { EQUIPMENT_RUN_STATUSES, equipmentOfUnit, findUnit, fleetOf } from '@/lib/equipmentCustody';
 import { hhmmOf } from '@/lib/clock';
 import PinDropModal, { firstGeoLayer } from '@/components/geo/PinDropModal';
@@ -93,11 +93,6 @@ interface CallTrackingTableProps {
   formatAgeSex: (age?: string | number, gender?: string) => string;
   /** Overrides the default column widths. Must be a stable (module-scope) component. */
   TableColGroup?: React.ComponentType;
-}
-
-interface LogEntry {
-  timestamp: number;
-  message: string;
 }
 
 
@@ -220,7 +215,15 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
     if (tokenCallIsResolved && !showResolvedCalls) {
       setOpenMenuToken(null);
     }
-  }, [openMenuToken, event.calls, showResolvedCalls]);
+  }, [openMenuToken, event.calls, resolvedCallStatuses, showResolvedCalls]);
+
+  // Enter saves an edited cell: once its button is back, focus returns to it instead of dropping to the page.
+  const returnToCell = React.useRef<HTMLElement | null>(null);
+  React.useEffect(() => {
+    if (editingCell) return;
+    returnToCell.current?.querySelector('button')?.focus();
+    returnToCell.current = null;
+  }, [editingCell]);
 
   React.useEffect(() => {
     if (!openCallId) return;
@@ -275,7 +278,6 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
       <button
         onClick={() => setShowResolvedCalls(prev => !prev)}
         className="text-surface-faint text-base hover:text-surface-light"
-        aria-label="Toggle resolved calls"
       >
         {showResolvedCalls ? t('Hide Resolved Calls') : t('Show Resolved Calls')}
       </button>
@@ -320,7 +322,10 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                         <td className="p-0">
                           <DispatchMotionCell isOpen={isMotionVisible} animate={isResolvedCall} delayMs={motionDelayMs} className="px-3 py-2.5">
                             <span className="inline-flex items-center gap-1">
-                              {callDisplayNumberMap.get(call.id)}
+                              <button type="button" className="min-h-6 min-w-6 text-left" aria-expanded={openCallId === call.id} onClick={() => setOpenCallId(openCallId === call.id ? null : call.id)}>
+                                <span className="sr-only">{t('Call')} </span>
+                                {callDisplayNumberMap.get(call.id)}
+                              </button>
                               <CallNumberMarks call={call} />
                             </span>
                           </DispatchMotionCell>
@@ -331,6 +336,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                           <DispatchMotionCell isOpen={isMotionVisible} animate={isResolvedCall} delayMs={motionDelayMs} className="px-3 py-2.5 truncate">
                             {editingCell?.callId === call.id && editingCell.field === 'chiefComplaint' ? (
                               <input
+                                aria-label={t('Chief Complaint')}
                                 type="text"
                                 value={editValue}
                                 autoFocus
@@ -345,7 +351,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                                 }}
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') {
-                                    (e.target as HTMLInputElement).blur();
+                                    returnToCell.current = (e.target as HTMLInputElement).closest('td'); (e.target as HTMLInputElement).blur();
                                   } else if (e.key === 'Tab' && !e.shiftKey) {
                                     e.preventDefault();
                                     handleCellBlur(call.id, 'chiefComplaint').then(() => {
@@ -359,7 +365,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                               />
                             ) : (
                               // Prefer a pending value while saving to avoid flashing the placeholder
-                              <InlineCellBox onEdit={() => handleCellClick(call.id, 'chiefComplaint', call.chiefComplaint)} value={pendingForCall.chiefComplaint !== undefined ? pendingForCall.chiefComplaint : call.chiefComplaint} />
+                              <InlineCellBox label={t('Chief Complaint')} onEdit={() => handleCellClick(call.id, 'chiefComplaint', call.chiefComplaint)} value={pendingForCall.chiefComplaint !== undefined ? pendingForCall.chiefComplaint : call.chiefComplaint} />
                             )}
                           </DispatchMotionCell>
                         </td>
@@ -369,6 +375,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                           <DispatchMotionCell isOpen={isMotionVisible} animate={isResolvedCall} delayMs={motionDelayMs} className="px-3 py-2.5">
                             {editingCell?.callId === call.id && editingCell.field === 'ageSex' ? (
                               <input
+                                aria-label={t('A/S')}
                                 type="text"
                                 value={editValue}
                                 autoFocus
@@ -381,7 +388,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                                 }}
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') {
-                                    (e.target as HTMLInputElement).blur();
+                                    returnToCell.current = (e.target as HTMLInputElement).closest('td'); (e.target as HTMLInputElement).blur();
                                   } else if (e.key === 'Tab' && !e.shiftKey) {
                                     e.preventDefault();
                                     handleAgeSexBlur(call.id).then(() => {
@@ -395,6 +402,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                               />
                             ) : (
                               <InlineCellBox
+                                label={t('A/S')}
                                 onEdit={() => {
                                   setEditingCell({ callId: call.id, field: 'ageSex' });
                                   setEditValue(formatAgeSex(call.age, call.gender));
@@ -411,6 +419,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                             {editingCell?.callId === call.id && editingCell.field === 'location' ? (
                               <>
                                 <input
+                                  aria-label={t('Location')}
                                   type="text"
                                   list={`location-options-${call.id}`}
                                   value={editValue}
@@ -425,7 +434,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                                   onBlur={() => handleCellBlur(call.id, 'location')}
                                   onKeyDown={e => {
                                     if (e.key === 'Enter') {
-                                      (e.target as HTMLInputElement).blur();
+                                      returnToCell.current = (e.target as HTMLInputElement).closest('td'); (e.target as HTMLInputElement).blur();
                                     }
                                   }}
                                   placeholder={INLINE_CELL_PLACEHOLDER}
@@ -439,7 +448,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                                 </datalist>
                               </>
                             ) : (
-                              <InlineCellBox onEdit={() => handleCellClick(call.id, 'location', call.location)} value={call.location} />
+                              <InlineCellBox label={t('Location')} onEdit={() => handleCellClick(call.id, 'location', call.location)} value={call.location} />
                             )}
                           </DispatchMotionCell>
                         </td>
@@ -748,7 +757,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                                         );
                                       return notAssignedToThisCall && isAvailable;
                                     }).length === 0) && (
-                                      <DropdownMenuItem disabled className="text-surface-light/50">
+                                      <DropdownMenuItem disabled className="text-surface-faint">
                                         {t('No supervisors available')}
                                       </DropdownMenuItem>
                                     )}
@@ -880,12 +889,7 @@ export const CallTrackingTable: React.FC<CallTrackingTableProps> = ({
                           await updateEvent({ calls: updated });
                         }
                       }}
-                      logText={logTexts[call.id] ?? (() => {
-                        if (call.log && call.log.length > 0) {
-                          return call.log.map((entry: LogEntry) => entry.message).join('\n');
-                        }
-                        return '';
-                      })()}
+                      logText={logTexts[call.id] ?? logToText(call.log)}
                       onLogChange={(value) => {
                         setLogTexts((prev) => ({ ...prev, [call.id]: value }));
                       }}

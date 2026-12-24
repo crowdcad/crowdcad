@@ -20,8 +20,9 @@ import { useConfirmDialog } from '@/components/ui/confirmdialog';
 export function LiteStorageNotice({ className = '' }: { className?: string }) {
   return (
     <p className={`text-xs text-surface-faint ${className}`} data-testid="lite-storage-notice">
-      Lite keeps everything in this browser on this device. It&apos;s never sent to CrowdCAD, and you&apos;re responsible
-      for it: who uses this device, exporting it and deleting it. Clearing your browser data deletes it for good.
+      CrowdCAD Lite stores all of your event data in this browser on this device. Your data is never sent to CrowdCAD,
+      and you are responsible for who accesses this device, exporting the data, and deleting it. Clearing your browser
+      data deletes it permanently.
     </p>
   );
 }
@@ -104,7 +105,7 @@ export default function LiteStoredEvents({ className = '' }: { className?: strin
                   <span className="min-w-0 truncate font-semibold text-surface-light">{name}</span>
                   <span
                     className={`hidden justify-self-start px-2 py-0.5 text-xs font-bold uppercase tracking-wider sm:block ${
-                      running ? 'bg-status-green text-white' : 'border border-status-orange text-status-orange'
+                      running ? 'bg-status-card-green text-status-on-green' : 'border border-status-orange text-status-orange'
                     }`}
                   >
                     {running ? 'Running' : 'In setup'}

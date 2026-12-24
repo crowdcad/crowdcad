@@ -61,7 +61,7 @@ export default function NewLayerModal({ isOpen, onClose, onSubmit }: Props) {
               />
 
               {/* Hidden file input */}
-              <input
+              <input aria-label="Map image"
                 ref={fileInputRef}
                 type="file"
                 accept="image/*"
@@ -79,7 +79,7 @@ export default function NewLayerModal({ isOpen, onClose, onSubmit }: Props) {
                   <div className="flex items-center gap-2 rounded-xl border border-default bg-surface-deep p-2">
                     <Upload className="ml-2 h-6 w-6 text-accent" />
                     <span className="text-sm text-surface-light truncate">{file.name}</span>
-                    <Button
+                    <Button aria-label="Remove the map image"
                       size="sm"
                       radius="full"
                       variant="light"
@@ -99,7 +99,7 @@ export default function NewLayerModal({ isOpen, onClose, onSubmit }: Props) {
                     <Upload className="h-12 w-12" />
                     <div className="text-center">
                       <p className="text-sm font-medium">Upload Layer Map</p>
-                      <p className="mt-1 text-xs text-surface-light/50">
+                      <p className="mt-1 text-xs text-surface-faint">
                         Required - Click to select an image
                       </p>
                     </div>
@@ -118,7 +118,7 @@ export default function NewLayerModal({ isOpen, onClose, onSubmit }: Props) {
               </Button>
               <Button
                 onPress={handleSubmit}
-                className="flex-1 bg-accent hover:bg-accent/90 text-surface-light"
+                className="flex-1 bg-accent hover:bg-accent/90 text-accent-foreground"
                 isDisabled={!name.trim() || !file}
               >
                 Add Layer

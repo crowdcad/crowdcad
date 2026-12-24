@@ -27,6 +27,22 @@ const STATUS_COLORS_HEX = {
   alarm: '#e8823c',
 };
 
+// The same colours as text (and the accent blue, which its fills and lines take too: tailwind.config.js), per theme,
+// as `text-status-*` and `text-accent`. The bright
+// ones above only read on dark backgrounds, so light mode gets darker ones that hold 4.5:1 (WCAG AA) on the
+// page, the panels and their own faint tint.
+const TEXT_COLORS = {
+  accent: { light: '#0050a0', dark: '#3eb1fd' },
+  red:    { light: '#9c2424', dark: STATUS_COLORS_HEX.red },
+  green:  { light: '#0b6128', dark: STATUS_COLORS_HEX.green },
+  blue:   { light: '#1f4d82', dark: STATUS_COLORS_HEX.blue },
+  orange: { light: '#614d00', dark: STATUS_COLORS_HEX.orange },
+  alarm:  { light: '#7d3a0e', dark: STATUS_COLORS_HEX.alarm },
+};
+
+// The text on an accent fill.
+const ON_ACCENT = { light: '#ffffff', dark: '#111827' };
+
 // Solid status fills and the text colour on each, per theme. Chips, status
 // buttons and status selects use these: a solid fill, never the status colour
 // at low opacity behind text. Each `on` colour holds 4.5:1 on its fill, and
@@ -61,7 +77,11 @@ const MAP_INK = {
   onBreak: '#6b7280',
   other: '#3b37d0',
   pending: '#e8823c',
-  place: '#3fb0fc',
+  // Locations, posts and clinics say where, not how: gray, so zones, units and calls keep the colours. A clinic is
+  // a white flag with a red cross.
+  place: '#4b4e55',
+  clinic: '#ffffff',
+  clinicCross: '#c81e1e',
   select: '#f97316',
 };
 
@@ -72,6 +92,8 @@ function hexToRgb(hex) {
 
 module.exports = {
   STATUS_COLORS_HEX,
+  TEXT_COLORS,
+  ON_ACCENT,
   STATUS_SOLID,
   STATUS_TINT_OPACITY,
   MAP_INK,

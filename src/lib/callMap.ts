@@ -10,7 +10,8 @@
 import type { Call, Layer } from '@/app/types';
 import { distanceM } from '@/lib/geo/distance';
 import { isGeoLayer } from '@/lib/geo/layers';
-import { imagePercentFor, postLatLng } from '@/lib/geo/positions';
+import { imagePercentFor, postLatLng, zoneLatLngs } from '@/lib/geo/positions';
+import { pointInPolygon } from '@/lib/zones';
 import type { UnitPosition, UnitTracking } from '@/lib/unitTracking';
 import { isCallResolved } from '@/lib/clinics';
 
@@ -100,6 +101,19 @@ export function callSpots(calls: Call[], layer: Layer, live: boolean): CallSpot[
     }
   }
   return spots;
+}
+
+/** The layer's zones with a call in them that no team has been sent to yet: the map fills these. */
+export function waitingZoneIds(calls: Call[], layer: Layer): string[] {
+  const live = isGeoLayer(layer);
+  const spots = calls.filter((c) => isOpenCall(c) && !c.assignedTeam?.length).flatMap((c) => callPlace(c, layer, live) ?? []);
+  if (!spots.length) return [];
+  return (layer.zones ?? [])
+    .filter((zone) => {
+      const outline = live ? zoneLatLngs(zone, layer)?.map((c) => ({ x: c.lng, y: c.lat })) : zone.points;
+      return !!outline && outline.length > 2 && spots.some((s) => pointInPolygon(live ? { x: s.lng!, y: s.lat! } : { x: s.x!, y: s.y! }, outline));
+    })
+    .map((zone) => zone.id);
 }
 
 /** How many calls have no place on any of the venue's layers (shown as a note under the summary map). */

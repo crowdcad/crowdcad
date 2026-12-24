@@ -201,3 +201,18 @@ export function patched(event: Event, ops: PatchOp[]): Event {
   for (const [k, v] of Object.entries(changes)) if (v === undefined) delete next[k];
   return next as unknown as Event;
 }
+
+/**
+ * The ops that can't apply to `event` because what they change is gone (another dispatcher deleted the call or
+ * team). applyPatch leaves these out; the sender keeps them so the dispatcher is told.
+ */
+export function orphanedOps(event: Event, ops: readonly PatchOp[]): PatchOp[] {
+  const base = event as unknown as Item;
+  const added = new Set(ops.flatMap((o) => (o.op === 'insert' ? [`${o.key}:${o.id}`] : [])));
+  return ops.filter((o) => {
+    if ((o.op !== 'fields' && o.op !== 'append') || !o.id || added.has(`${o.key}:${o.id}`)) return false;
+    const idOf = ID_LISTS[o.key];
+    const list = base[o.key];
+    return !!idOf && !(Array.isArray(list) && (list as Item[]).some((item) => idOf(item) === o.id));
+  });
+}

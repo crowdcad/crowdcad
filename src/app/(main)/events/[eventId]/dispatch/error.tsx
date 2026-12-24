@@ -21,7 +21,7 @@ export default function DispatchError({ error }: { error: Error & { digest?: str
           logging on paper and tell your admin.
         </p>
         <div className="mt-1 flex flex-wrap justify-center gap-2">
-          <Button onPress={() => window.location.reload()} className="bg-accent text-surface-light hover:bg-accent/90" data-testid="dispatch-error-reload">
+          <Button onPress={() => window.location.reload()} className="bg-accent text-accent-foreground hover:bg-accent/90" data-testid="dispatch-error-reload">
             Reload board
           </Button>
           <Button variant="flat" onPress={() => window.location.assign('/')} className="text-surface-light">

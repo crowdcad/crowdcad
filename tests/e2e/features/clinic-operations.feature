@@ -39,7 +39,7 @@ Feature: Clinic operations on the dispatch board
     And I change team "ClinicTeam2" status on the call to "Delivered"
     And I switch to the "Clinic" section
     And I set the clinic outcome for the latest call to "Discharged"
-    Then I should see the text "Discharged"
+    Then the latest clinic patient should show "Discharged"
 
   Scenario: Clinic outcome can be set to AMA
     When I open the add team modal
@@ -50,4 +50,4 @@ Feature: Clinic operations on the dispatch board
     And I change team "ClinicTeam3" status on the call to "Delivered"
     And I switch to the "Clinic" section
     And I set the clinic outcome for the latest call to "AMA"
-    Then I should see the text "AMA"
+    Then the latest clinic patient should show "AMA"

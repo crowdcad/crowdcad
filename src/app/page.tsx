@@ -86,7 +86,7 @@ function SignedInHome({ user }: { user: { uid: string; email?: string | null } }
                       <th className="pb-2 text-right font-medium">Teams</th>
                       <th className="pb-2 text-right font-medium">Open calls</th>
                       <th className="pb-2 text-right font-medium">Started</th>
-                      <th className="pb-2">
+                      <th className="relative pb-2">
                         <span className="sr-only">Open</span>
                       </th>
                     </tr>
@@ -100,10 +100,10 @@ function SignedInHome({ user }: { user: { uid: string; email?: string | null } }
                         </td>
                         <td className="py-3 text-surface-light/80">{e.venue}</td>
                         <td className="py-3 text-right">{e.teams}</td>
-                        <td className={`py-3 text-right ${e.openCalls ? 'font-semibold text-status-yellow' : 'text-surface-light/80'}`}>{e.openCalls}</td>
+                        <td className={`py-3 text-right ${e.openCalls ? 'font-semibold text-status-orange' : 'text-surface-light/80'}`}>{e.openCalls}</td>
                         <td className="py-3 text-right text-surface-light/80">{clock(e.startedAt)}</td>
                         <td className="py-3 pl-4 text-right">
-                          <Link href={`/events/${e.id}/dispatch`} className="inline-flex h-8 items-center whitespace-nowrap border border-accent px-3 text-sm font-semibold uppercase tracking-wider text-accent transition-colors hover:bg-accent hover:text-surface-deepest">
+                          <Link href={`/events/${e.id}/dispatch`} className="inline-flex h-8 items-center whitespace-nowrap border border-accent px-3 text-sm font-semibold uppercase tracking-wider text-accent transition-colors hover:bg-accent hover:text-accent-foreground">
                             Open dispatch
                           </Link>
                         </td>
@@ -142,7 +142,7 @@ function SignedInHome({ user }: { user: { uid: string; email?: string | null } }
           {canCreate && <button
             type="button"
             onClick={() => router.push('/venues/selection')}
-            className="hidden h-10 items-center justify-center gap-2.5 border border-accent md:flex font-semibold uppercase tracking-wider text-accent transition-colors hover:bg-accent hover:text-surface-deepest"
+            className="hidden h-10 items-center justify-center gap-2.5 border border-accent md:flex font-semibold uppercase tracking-wider text-accent transition-colors hover:bg-accent hover:text-accent-foreground"
             data-testid="home-set-up-event"
           >
             <WithPlus>Set up an event</WithPlus>
@@ -196,7 +196,7 @@ function HomeReadout() {
   }, []);
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 border-b border-surface-liner pb-5" data-testid="home-readout">
-      <div className="flex items-baseline gap-5 font-mono tabular-nums text-surface-light">
+      <div className="flex flex-wrap items-baseline gap-x-5 font-mono tabular-nums text-surface-light">
         <span className="text-4xl">{now ? now.toLocaleDateString([], { year: 'numeric', month: '2-digit', day: '2-digit' }) : '\u00a0'}</span>
         <span className="text-4xl text-surface-light/70">{now ? now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}</span>
       </div>
@@ -249,7 +249,7 @@ function SignedOutHome({ onSignIn }: { onSignIn: () => void }) {
       <div className="flex flex-col items-center justify-center gap-9 bg-surface-deep px-6 py-14 sm:px-12">
         <CrowdcadIcon className="h-14 w-auto text-surface-light" />
         <h1 className="text-center text-3xl font-semibold">Sign in to CrowdCAD</h1>
-        <button type="button" onClick={onSignIn} className="flex h-12 w-full items-center justify-center bg-accent font-semibold text-surface-deepest hover:bg-accent/90" data-testid="home-sign-in">
+        <button type="button" onClick={onSignIn} className="flex h-12 w-full items-center justify-center bg-accent font-semibold text-accent-foreground hover:bg-accent/90" data-testid="home-sign-in">
           Sign in
         </button>
         {SignInAlternative && (

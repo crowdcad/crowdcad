@@ -25,7 +25,7 @@ export default function DebugModal({ isOpen, onClose, onPopulate, onReset, onCle
              <ShieldAlert className="w-5 h-5 text-status-red" />
              <h2 className="text-lg font-bold">Admin Actions</h2>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-2 text-surface-light hover:text-surface-light hover:bg-surface-liner rounded transition-colors"
           >
@@ -35,7 +35,7 @@ export default function DebugModal({ isOpen, onClose, onPopulate, onReset, onCle
 
         {/* Content */}
         <div className="p-6 flex flex-col gap-3">
-          <p className="text-xs text-surface-light/50 uppercase tracking-wider font-semibold mb-2">Testing Tools</p>
+          <p className="text-xs text-surface-faint uppercase tracking-wider font-semibold mb-2">Testing Tools</p>
           
           <button
             onClick={onPopulate}
@@ -82,7 +82,7 @@ export default function DebugModal({ isOpen, onClose, onPopulate, onReset, onCle
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <div className="text-xs text-surface-light/50 uppercase tracking-wider font-semibold">Debug Snapshot</div>
+              <div className="text-xs text-surface-faint uppercase tracking-wider font-semibold">Debug Snapshot</div>
               <button
                 onClick={() => {
                   try {

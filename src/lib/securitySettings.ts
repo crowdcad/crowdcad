@@ -15,6 +15,8 @@
  *   Integration accounts are never asked.
  */
 import { auditLog, dbService, type Unsubscribe } from '@/lib/services';
+import { isConnectionError } from '@/lib/offline/connection';
+import { readLastKnown, writeLastKnown } from '@/lib/offline/lastKnown';
 
 export type MfaPolicy = 'off' | 'admins' | 'everyone';
 
@@ -57,13 +59,27 @@ export function mfaRequiredFor(policy: MfaPolicy, isAdmin: boolean): boolean {
   return policy === 'everyone' || (policy === 'admins' && isAdmin);
 }
 
-/** Live settings; `onChange` gets the defaults when the record is missing or unreadable. */
+/** The settings record as this browser last read it, so losing the connection doesn't turn the idle lock off. */
+const LAST_SETTINGS_KEY = 'ccad-security-settings';
+
+export function lastKnownSettings(): SecuritySettings {
+  return parseSecuritySettings(readLastKnown(LAST_SETTINGS_KEY));
+}
+
+/**
+ * Live settings; `onChange` gets the defaults when the record is missing or refused, and the last ones this browser
+ * read while the server can't be reached.
+ */
 export function subscribeSecuritySettings(onChange: (settings: SecuritySettings) => void): Unsubscribe {
   return dbService.subscribeToDocument(
     SETTINGS_COLLECTION,
     SECURITY_SETTINGS_ID,
-    (snap) => onChange(parseSecuritySettings(snap.exists ? snap.data : null)),
-    () => onChange({ ...DEFAULT_SECURITY_SETTINGS }),
+    (snap) => {
+      const raw = snap.exists ? snap.data : null;
+      writeLastKnown(LAST_SETTINGS_KEY, raw);
+      onChange(parseSecuritySettings(raw));
+    },
+    (error) => onChange(isConnectionError(error) ? lastKnownSettings() : { ...DEFAULT_SECURITY_SETTINGS }),
   );
 }
 

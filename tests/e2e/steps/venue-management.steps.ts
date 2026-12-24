@@ -134,3 +134,34 @@ When('I delete the equipment {string}', async ({ page }, name: string) => {
   const row = page.getByTestId('equipment-row').filter({ hasText: name }).first();
   await row.locator('button').last().click();
 });
+
+// ── Editing a saved venue ─────────────────────────────────────────────────────
+
+When('I fill the venue name with a unique name', async ({ page, scenarioState }) => {
+  scenarioState.createdVenueName = `Edit-Venue-${uniqueSuffix()}`;
+  await page.getByPlaceholder('e.g., Convention Center Hall A').fill(scenarioState.createdVenueName);
+});
+
+When('I create the venue and edit it', async ({ page, scenarioState }) => {
+  await page.getByRole('button', { name: 'Create Venue' }).click();
+  await page.waitForURL('/venues/selection', { timeout: NAV_TIMEOUT });
+  const actions = page
+    .getByRole('heading', { name: scenarioState.createdVenueName, level: 3 })
+    .locator('xpath=ancestor::div[.//button[@aria-label="Venue actions"]][1]//button[@aria-label="Venue actions"]');
+  // The list may still be settling after the save, which can close the menu.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await actions.click({ timeout: 2_000 });
+    await page.getByRole('menuitem', { name: 'Edit' }).click({ timeout: 2_000 });
+    await page.waitForURL(/venues\/management\?venueId=/, { timeout: 5_000 });
+  }).toPass({ timeout: NAV_TIMEOUT });
+  await expect(page.getByPlaceholder('e.g., Convention Center Hall A')).toHaveValue(scenarioState.createdVenueName, { timeout: NAV_TIMEOUT });
+});
+
+Then('the {string} venue step should be done', async ({ page }, label: string) => {
+  await expect(page.getByRole('button', { name: `${label}: completed` })).toBeVisible();
+});
+
+Then('the {string} venue step should not be looked at yet', async ({ page }, label: string) => {
+  await expect(page.getByRole('button', { name: `${label}: not looked at yet` })).toBeVisible();
+});

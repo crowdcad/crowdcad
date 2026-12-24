@@ -50,7 +50,7 @@ export const CallAddButton = React.forwardRef<HTMLButtonElement, { call: Call; d
         data-testid={testId}
         data-attention={attention || undefined}
         isDisabled={disabled}
-        className={`h-8 w-8 rounded-full hover:bg-surface-liner ${attention ? '!bg-status-orange !text-surface-deepest animate-pulse motion-reduce:animate-none' : ''} ${className}`}
+        className={`h-8 w-8 rounded-full hover:bg-surface-liner ${attention ? '!bg-status-orange !text-accent-foreground animate-pulse motion-reduce:animate-none' : ''} ${className}`}
       >
         <Plus className="h-4 w-4" />
       </Button>

@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 const setDocument = vi.fn(async () => {});
 const record = vi.fn(async () => {});
-vi.mock('@/lib/services', () => ({ dbService: { setDocument }, auditLog: { record } }));
+const subscribeToDocument = vi.fn();
+vi.mock('@/lib/services', () => ({ dbService: { setDocument, subscribeToDocument }, auditLog: { record } }));
 
-const { DEFAULT_SECURITY_SETTINGS, SECURITY_SETTINGS_ID, mfaRequiredFor, parseSecuritySettings, saveSecuritySettings } = await import(
+const { DEFAULT_SECURITY_SETTINGS, SECURITY_SETTINGS_ID, mfaRequiredFor, parseSecuritySettings, saveSecuritySettings, subscribeSecuritySettings } = await import(
   './securitySettings'
 );
 
@@ -40,5 +41,19 @@ describe('security settings', () => {
       expect.objectContaining({ target: 'security.idleLock', detail: 'after 10 minutes' }),
       expect.objectContaining({ target: 'security.twoStep', detail: 'everyone' }),
     ]);
+  });
+
+  it('keeps the last settings read when the connection is lost', () => {
+    const data = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) });
+    const seen: [number, string][] = [];
+    subscribeSecuritySettings((s) => seen.push([s.idleLockMinutes, s.mfa]));
+    const [, , onSnap, onError] = subscribeToDocument.mock.calls[0];
+    onSnap({ exists: true, data: { value: { idleLockMinutes: 15, mfa: 'admins' } } });
+    onError({ code: 'unavailable', message: 'x' });
+    expect(seen).toEqual([[15, 'admins'], [15, 'admins']]);
+    onError({ code: 'permission-denied', message: 'x' });
+    expect(seen).toEqual([[15, 'admins'], [15, 'admins'], [0, 'off']]);
+    vi.unstubAllGlobals();
   });
 });

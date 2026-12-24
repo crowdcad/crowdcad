@@ -1,6 +1,6 @@
 # Firebase Setup for CrowdCAD
 
-This guide sets up CrowdCAD with the Firebase backend for local development and production. Firebase is the managed cloud option. If your organization handles regulated data, Google offers a BAA for some Google Cloud products; check its covered-products list for each one you use. CrowdCAD itself isn't certified, and compliance stays with your organization. For the self-hosted option see [`SETUP_POCKETBASE.md`](SETUP_POCKETBASE.md), and for a side-by-side comparison see [`DEPLOYMENT.md`](DEPLOYMENT.md).
+This guide sets up CrowdCAD with the Firebase backend for local development and production. Firebase is the managed cloud option. If your organization handles regulated data, Google offers a BAA for some Google Cloud products; check its covered-products list for each one you use. Compliance depends on your organization's setup and policies; [COMPLIANCE.md](COMPLIANCE.md) covers the settings that support it. For the self-hosted option see [`SETUP_POCKETBASE.md`](SETUP_POCKETBASE.md), and for a side-by-side comparison see [`DEPLOYMENT.md`](DEPLOYMENT.md).
 
 A step-by-step version of this guide for readers with no terminal experience, with separate Mac and Windows instructions, is published at [crowdcad.org/docs/firebase-setup](https://crowdcad.org/docs/firebase-setup).
 

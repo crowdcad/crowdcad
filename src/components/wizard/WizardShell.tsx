@@ -64,6 +64,7 @@ export default function WizardShell({ steps, currentStepId, onStepChange, classN
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.22, ease: 'easeOut' }}
       >
+        {!currentStep.showsTitle && <h2 className="sr-only">{currentStep.label}</h2>}
         {currentStep.component}
       </motion.div>
     </div>

@@ -237,8 +237,10 @@ export function TeamActionButtonGroup({
                 isReadOnly
                 className="cursor-default hover:bg-transparent px-0 py-0"
                 textValue="View toggle"
+                aria-label={t('Card view')}
               >
                 <Tabs
+                  aria-label={t('Card view')}
                   selectedKey={cardViewMode}
                   onSelectionChange={(key) => onCardViewModeChange(key as CardViewMode)}
                   size="sm"
@@ -251,6 +253,7 @@ export function TeamActionButtonGroup({
                 >
                   <Tab
                     key="normal"
+                    aria-label={t('Standard cards')}
                     title={
                       <Tooltip content="Standard card view with full details" placement="top">
                         <div className="flex items-center gap-1 pointer-events-none">
@@ -261,6 +264,7 @@ export function TeamActionButtonGroup({
                   />
                   <Tab
                     key="condensed"
+                    aria-label={t('Compact cards')}
                     title={
                       <Tooltip content="Compact card view for more teams on screen" placement="top">
                         <div className="flex items-center gap-1 pointer-events-none">
@@ -276,6 +280,7 @@ export function TeamActionButtonGroup({
                 isReadOnly
                 className="p-0 m-0 h-px bg-surface-liner cursor-default"
                 textValue="divider"
+                aria-label={t('Sort')}
               >
                 <div className="h-px" />
               </DropdownItem>

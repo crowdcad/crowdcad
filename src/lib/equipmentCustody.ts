@@ -8,6 +8,7 @@ import type {
   Staff,
   Supervisor,
 } from '@/app/types';
+import { assert } from '@/lib/assert';
 import { getEventClinics } from '@/lib/clinics';
 import { hhmmOf } from '@/lib/clock';
 
@@ -110,6 +111,15 @@ export function custodyOf(eq: EventEquipment, event: EventLike): Custody {
   return { phase: 'staged', holder: postHolder(loc || stagingLocation(eq, event)) };
 }
 
+/** What can hold equipment in each phase; equipment being fetched can still be anywhere. */
+const HOLDER_OF_PHASE: Partial<Record<EquipmentPhase, EquipmentHolder['kind']>> = {
+  staged: 'post',
+  carried: 'team',
+  with_care_team: 'team',
+  returning: 'team',
+  in_clinic: 'clinic',
+};
+
 const sameHolder = (a: EquipmentHolder, b: EquipmentHolder) => a.kind === b.kind && a.name === b.name;
 
 /**
@@ -122,6 +132,8 @@ export function withCustody(
   opts: { t: number; by: CustodyActor; team?: string | null }
 ): EventEquipment {
   const { phase, holder } = custody;
+  assert(() => !HOLDER_OF_PHASE[phase] || HOLDER_OF_PHASE[phase] === holder.kind, `${eq.name} can't be ${phase} with a ${holder.kind}`);
+  assert(() => Number.isFinite(opts.t), 'a custody change needs a time');
   const team = phase === 'retrieving' ? opts.team ?? eq.assignedTeam ?? null : null;
   const assignedTeam = phase === 'retrieving' ? team : holder.kind === 'team' ? holder.name : null;
   const status = phase === 'staged' ? 'Available' : phase === 'in_clinic' ? 'In Clinic' : 'In Use';

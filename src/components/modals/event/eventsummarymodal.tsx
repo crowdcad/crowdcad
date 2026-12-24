@@ -74,7 +74,7 @@ export default function EventSummaryModal({
           {can('viewPastEvents') && <Button
             onPress={handleViewSummary}
             radius="lg"
-            className="px-4 py-2 bg-accent hover:bg-accent/90 text-surface-light"
+            className="px-4 py-2 bg-accent hover:bg-accent/90 text-accent-foreground"
           >
             View Full Summary
           </Button>}

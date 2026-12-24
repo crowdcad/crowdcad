@@ -8,6 +8,8 @@ import { getNextZoneColor } from '@/lib/zoneColors';
 import type { LatLng } from '@/lib/geo/positions';
 import MarkerModeToggleButton from '@/components/venue-management/MarkerModeToggleButton';
 import AreaModeToggleButton from '@/components/venue-management/AreaModeToggleButton';
+import FinishAreaButton from '@/components/venue-management/FinishAreaButton';
+import { focusPlaceOnMap } from '@/components/venue-management/PlaceOnMapButton';
 import PendingMarkerDialog from '@/components/venue-management/PendingMarkerDialog';
 import PendingZoneDialog from '@/components/venue-management/PendingZoneDialog';
 import { clipOutsideCoords, readNoOverlapPref, writeNoOverlapPref } from '@/lib/zoneClip';
@@ -30,6 +32,8 @@ export default function GeoLocationsEditor({
   onAddPost,
   onMovePost,
   onAddZone,
+  moving,
+  onMovingDone,
   heading,
   children,
   tutorial = false,
@@ -41,6 +45,9 @@ export default function GeoLocationsEditor({
   onMovePost: (postIdx: number, p: LatLng) => void;
   /** Returns an error to show, or null once added. */
   onAddZone: (zone: Zone) => string | null;
+  /** A location whose Move button was pressed: the next click or the crosshair's Enter is its new spot. */
+  moving?: { idx: number; name: string } | null;
+  onMovingDone?: () => void;
   heading?: React.ReactNode;
   children?: React.ReactNode;
   /** Lite's tutorial tips: add a marker, then optionally an area. */
@@ -97,7 +104,40 @@ export default function GeoLocationsEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cancelZone only resets state
   }, [drawing]);
 
+  // Escape stops placing (cancelling an area being drawn or a name being typed comes first, on their own Escape).
+  useEffect(() => {
+    if (moving) {
+      cancelMarker();
+      cancelZone();
+      setMode('none');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the cancels only reset state
+  }, [moving]);
+  const idlePlacing = (mode !== 'none' || !!moving) && !pendingMarker && !drawing;
+  useEffect(() => {
+    if (!idlePlacing) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (moving) {
+        onMovingDone?.();
+        focusPlaceOnMap(moving.name);
+        return;
+      }
+      const toggle = document.querySelector<HTMLElement>('[data-placing-toggle]');
+      setMode('none');
+      toggle?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [idlePlacing, moving, onMovingDone]);
+
   const handleMapClick = (p: LatLng) => {
+    if (moving) {
+      onMovePost(moving.idx, p);
+      onMovingDone?.();
+      focusPlaceOnMap(moving.name);
+      return;
+    }
     if (mode === 'area') {
       if (!pendingZone) setZoneColor(getNextZoneColor(layer.zones || []));
       if (!draft.closed) draft.add(p);
@@ -159,8 +199,9 @@ export default function GeoLocationsEditor({
   };
 
   const count = pendingZone?.coords.length ?? 0;
-  const hint =
-    mode === 'marker'
+  const hint = moving
+    ? `Click where ${moving.name} should be. Esc cancels.`
+    : mode === 'marker'
       ? 'Click anywhere on the map to place a location. Drag a location to move it.'
       : mode === 'area'
         ? !pendingZone
@@ -191,6 +232,7 @@ export default function GeoLocationsEditor({
             isAddMarkerMode={mode === 'marker'}
             onToggle={() => {
               cancelZone();
+              onMovingDone?.();
               setMode(mode === 'marker' ? 'none' : 'marker');
             }}
           />
@@ -200,20 +242,29 @@ export default function GeoLocationsEditor({
             onToggle={() => {
               cancelMarker();
               cancelZone();
+              onMovingDone?.();
               setMode(mode === 'area' ? 'none' : 'area');
             }}
           />
           {tutorialTip}
         </div>
-        {hint && <p className="flex-shrink-0 pt-2 pb-3 text-xs leading-snug text-surface-faint">{hint}</p>}
+        {hint && <p className="flex-shrink-0 pt-2 pb-3 text-xs leading-snug text-surface-faint" role="status">{hint}</p>}
+        {pendingZone?.isDrawing && count >= MIN_AREA_POINTS && (
+          <div className="flex-shrink-0 pb-3">
+            <FinishAreaButton onPress={draft.close} />
+          </div>
+        )}
         {children}
       </div>
       <div className="relative min-w-0 flex-1 overflow-hidden rounded-sm">
         <GeoLayerMap
           className="absolute inset-0"
           layer={layer}
-          onMapClick={mode !== 'none' ? handleMapClick : undefined}
-          cursor={mode !== 'none' ? 'crosshair' : 'grab'}
+          fillZones
+          // Off while a name is asked for; back on, it takes focus again for the next one.
+          onMapClick={(mode !== 'none' || moving) && !pendingMarker && !naming ? handleMapClick : undefined}
+          placingTask={moving ? `move:${moving.idx}` : mode}
+          cursor={mode !== 'none' || moving ? 'crosshair' : 'grab'}
           onPostMove={onMovePost}
           draftZone={
             pendingZone

@@ -70,6 +70,10 @@ export interface Venue {
   userId: string;
   sharedWith?: string[]; // Array of emails
   isOrgVenue?: boolean; // Visible to all users on this instance, set by an admin
+  /** Ids of the setup steps looked at by the last save, so editing the venue shows them as done. */
+  setupSteps?: string[];
+  /** Dispatch computers should keep this venue's street maps for offline use (src/lib/offline/maps.ts). */
+  offlineMaps?: boolean;
   /** Vehicles are set up for this venue (src/lib/vehicles.ts). */
   vehiclesEnabled?: boolean;
   vehicles?: Vehicle[];

@@ -27,6 +27,7 @@ export function withCompact(Classic: LucideIcon, compact: ReactNode): LucideIcon
  * color and className props.
  */
 export const Github = forwardRef<SVGSVGElement, LucideProps>(
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- taken out so they don't reach the svg
   ({ size = 24, color = 'currentColor', className, strokeWidth: _strokeWidth, absoluteStrokeWidth: _absolute, ...props }, ref) => (
     <svg
       ref={ref}
@@ -44,3 +45,35 @@ export const Github = forwardRef<SVGSVGElement, LucideProps>(
   ),
 );
 Github.displayName = 'Github';
+
+/**
+ * One glyph for both UI styles (no Lucide version), drawn like Lucide's icons: 24 grid, stroked in
+ * currentColor, same size, color and strokeWidth props. Corners stay sharp (miter joins).
+ */
+export function sameInBoth(displayName: string, glyph: ReactNode): LucideIcon {
+  const Icon = forwardRef<SVGSVGElement, LucideProps>(
+    ({ size = 24, color = 'currentColor', strokeWidth = 2, absoluteStrokeWidth, className, children, ...props }, ref) => (
+      <svg
+        ref={ref}
+        xmlns="http://www.w3.org/2000/svg"
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={color}
+        strokeWidth={absoluteStrokeWidth ? (Number(strokeWidth) * 24) / Number(size) : strokeWidth}
+        strokeLinecap="butt"
+        strokeLinejoin="miter"
+        strokeMiterlimit={8}
+        className={className}
+        {...(labelled(props) ? {} : { 'aria-hidden': true })}
+        {...props}
+      >
+        {glyph}
+        {children}
+      </svg>
+    ),
+  );
+  Icon.displayName = displayName;
+  return Icon as LucideIcon;
+}

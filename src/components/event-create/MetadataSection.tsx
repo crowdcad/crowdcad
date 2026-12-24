@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
+import { Collapse } from '@/components/ui/collapse';
 import { getLocalTimeZone, parseDate, Time, today, type CalendarDate } from '@internationalized/date';
 import { DatePicker, Input, TimeInput } from '@heroui/react';
 import { SettingRow, SettingsBlock, TextAction } from '@/components/settings/blocks';
@@ -98,7 +99,7 @@ export default function MetadataSection({
             className="w-44"
           />
         </SettingRow>
-        <SettingRow label="Call time" hint="When staff arrive. Optional; shows on the calendar and the venue's overview.">
+        <SettingRow label="Call time" tip="When staff arrive.">
           <TimeInput
             {...timeField}
             aria-label="Call Time"
@@ -107,17 +108,10 @@ export default function MetadataSection({
             data-testid="event-call-time"
           />
         </SettingRow>
-        <SettingRow label="Start time" hint="When the event's window begins. The event goes active when you create it, not at this time.">
+        <SettingRow label="Start time" tip="When the dispatch log begins.">
           <TimeInput {...timeField} aria-label="Start Time" value={scheduleFrom} onChange={(value) => value && setScheduleFrom(value)} isRequired />
         </SettingRow>
-        <SettingRow
-          label="End time"
-          hint={
-            crossesMidnight
-              ? 'Ends the next day, past midnight. The event stays open until you finish it, or an hour after this with no activity.'
-              : 'Doesn\'t end the event on its own: it stays open until you finish it, or an hour after this with no activity.'
-          }
-        >
+        <SettingRow label="End time" tip={crossesMidnight ? 'When the dispatch log ends. This is the next day, past midnight.' : 'When the dispatch log ends.'}>
           <TimeInput {...timeField} aria-label="End Time" value={scheduleTo} onChange={(value) => value && setScheduleTo(value)} isRequired />
         </SettingRow>
       </SettingsBlock>
@@ -125,16 +119,15 @@ export default function MetadataSection({
       <SettingsBlock
         title="Advanced settings"
         action={
-          <TextAction onClick={() => setAdvancedOpen((v) => !v)} aria-expanded={advancedOpen} aria-label="Advanced settings">
-            {advancedOpen ? 'Hide' : 'Show'}
+          <TextAction onClick={() => setAdvancedOpen((v) => !v)} aria-expanded={advancedOpen}>
+            {advancedOpen ? 'Hide' : 'Show'}<span className="sr-only"> advanced settings</span>
           </TextAction>
         }
       >
-        {advancedOpen && (
-          <div className="pt-3">
+        <Collapse open={advancedOpen} innerClassName="pt-3">
+
             <SurgeCriteriaSection eventData={eventData} setEventData={setEventData} inputClassNames={inputClassNames} />
-          </div>
-        )}
+        </Collapse>
       </SettingsBlock>
     </div>
   );

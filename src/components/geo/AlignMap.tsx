@@ -14,6 +14,7 @@ import { ACCENT_SLIDER_CLASSNAMES } from '@/lib/geo/ui';
 import { PREF, usePref } from '@/lib/geo/prefs';
 import type { ControlPoint, LatLon, MapAlignment } from '@/lib/geo/types';
 import BasemapPicker from './BasemapPicker';
+import { ImageCrosshair } from './Crosshair';
 import PlaceSearch from './PlaceSearch';
 import BasemapView, { type BasemapMarker, type BasemapViewRequest } from './BasemapView';
 
@@ -142,6 +143,9 @@ export default function AlignMap({
     const x = ((e.clientX - rect.left) / rect.width) * 100;
     const y = ((e.clientY - rect.top) / rect.height) * 100;
     if (x < 0 || x > 100 || y < 0 || y > 100) return;
+    pickOnImage({ x, y });
+  };
+  const pickOnImage = ({ x, y }: { x: number; y: number }) => {
     if (pendingGeo) return addPoint({ x, y }, pendingGeo);
     setPendingImg({ x, y });
     setCoordInput('');
@@ -301,6 +305,7 @@ export default function AlignMap({
       <div className="grid min-h-[260px] flex-1 gap-3 md:grid-cols-2">
         <div
           ref={paneRef}
+          data-map-viewport
           className={`relative overflow-hidden rounded-lg border border-surface-liner ${paneClassName}`}
           style={{
             ...MAP_CHECKER_BG,
@@ -342,6 +347,13 @@ export default function AlignMap({
                   })
                 }
                 onClick={handleImageClick}
+              />
+              <ImageCrosshair
+                active
+                onPlace={pickOnImage}
+                onPan={(dx, dy) => zp.setPosition((at) => ({ x: at.x + dx, y: at.y + dy }))}
+                scale={zp.scale}
+                label="Your map image"
               />
               {points.map((p, i) => (
                 <div key={i} className="pointer-events-none absolute" style={{ left: `${p.x}%`, top: `${p.y}%`, ...markerScale }}>
@@ -392,7 +404,7 @@ export default function AlignMap({
                 errorMessage={coordError ?? undefined}
                 className="min-w-[260px] flex-1"
               />
-              <Button size="sm" className="bg-accent text-surface-light" onPress={confirmTyped}>
+              <Button size="sm" className="bg-accent text-accent-foreground" onPress={confirmTyped}>
                 Add point
               </Button>
               <Button size="sm" variant="flat" startContent={<LocateFixed className="h-4 w-4" />} onPress={useDeviceLocation}>
@@ -420,7 +432,7 @@ export default function AlignMap({
               <th className="py-1">#</th>
               <th>Latitude, longitude</th>
               <th>Off by</th>
-              <th />
+              <th className="relative"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -469,7 +481,7 @@ export default function AlignMap({
               {cancelLabel}
             </Button>
           )}
-          <Button className="bg-accent text-surface-light" isDisabled={!fitOk || saving} isLoading={saving} onPress={save}>
+          <Button className="bg-accent text-accent-foreground" isDisabled={!fitOk || saving} isLoading={saving} onPress={save}>
             {saveLabel}
           </Button>
         </div>

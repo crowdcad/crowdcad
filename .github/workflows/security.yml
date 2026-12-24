@@ -50,8 +50,8 @@ jobs:
 
   codeql:
     name: CodeQL
-    needs: gate
-    if: ${{ !github.event.repository.private && needs.gate.outputs.run == 'true' }}
+    # Not gated: GitHub closes a fixed alert only when main itself is scanned, so pushes always run it.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

@@ -204,6 +204,8 @@ async function globalSetup(): Promise<void> {
   for (const name of ['surgeLimitPercent', 'pendingTransportSurgeThreshold', 'unassignedCallSurgeSeconds', 'manualSurgeStartedAt', 'surgeLog']) {
     await ensureField(headers, 'events', { name, type: 'json' });
   }
+  await ensureField(headers, 'venues', { name: 'offlineMaps', type: 'bool' });
+  await ensureField(headers, 'venues', { name: 'setupSteps', type: 'json' });
   // Vehicles (src/lib/vehicles.ts).
   for (const field of [{ name: 'vehiclesEnabled', type: 'bool' }, { name: 'vehicles', type: 'json' }]) await ensureField(headers, 'venues', field);
   for (const field of [{ name: 'vehiclesEnabled', type: 'bool' }, { name: 'eventVehicles', type: 'json' }]) await ensureField(headers, 'events', field);

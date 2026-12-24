@@ -1,6 +1,7 @@
 import type { DocSnapshot, QueryConstraint, Unsubscribe } from '../types';
 import { pb } from './client';
 import { toPbServiceError } from './utils';
+import { subscribeLive } from './live';
 import { applyUpdate, EVENT_DOCS, fromNestedRecord, mergeDeep, nestedCollectionFilter, nestedRecord, pbDocRef } from './docPaths';
 
 /**
@@ -92,32 +93,35 @@ export function subscribeNested<T>(path: string, id: string, callback: (s: DocSn
   const recordId = pbDocRef(path, id).id;
   let cancelled = false;
   let live = false;
-  let stop: (() => Promise<void>) | null = null;
-  col()
-    .subscribe(recordId, (e: { action: string; record: unknown }) => {
-      if (cancelled) return;
-      live = true;
-      callback(e.action === 'delete' ? { id, exists: false, data: null } : snapshotOf<T>(e.record as Record<string, unknown>));
-    })
-    .then((unsub) => (cancelled ? void unsub() : (stop = unsub)))
-    .catch((err: unknown) => onError?.(toPbServiceError(err)));
-  getNested<T>(path, id)
-    .then((snap) => {
-      if (!cancelled && !live) callback(snap);
-    })
-    .catch((err: unknown) => {
-      if (!cancelled) onError?.(err as Error);
-    });
+  const read = (first: boolean) =>
+    void getNested<T>(path, id).then(
+      (snap) => {
+        if (!cancelled && !(first && live)) callback(snap);
+      },
+      (err: unknown) => {
+        if (!cancelled) onError?.(err as Error);
+      },
+    );
+  const stop = subscribeLive(
+    () =>
+      col().subscribe(recordId, (e: { action: string; record: unknown }) => {
+        if (cancelled) return;
+        live = true;
+        callback(e.action === 'delete' ? { id, exists: false, data: null } : snapshotOf<T>(e.record as Record<string, unknown>));
+      }),
+    () => read(false),
+    onError,
+  );
+  read(true);
   return () => {
     cancelled = true;
-    void stop?.();
+    stop();
   };
 }
 
 /** A live query over one nested collection: re-read whenever one of its records changes. */
 export function subscribeNestedQuery<T>(path: string, constraints: QueryConstraint[], callback: (s: DocSnapshot<T>[]) => void, onError?: (e: Error) => void): Unsubscribe {
   let cancelled = false;
-  let stop: (() => Promise<void>) | null = null;
   const refetch = () =>
     queryNested<T>(path, constraints)
       .then((snaps) => {
@@ -127,12 +131,13 @@ export function subscribeNestedQuery<T>(path: string, constraints: QueryConstrai
         if (!cancelled) onError?.(err as Error);
       });
   void refetch();
-  col()
-    .subscribe('*', () => (cancelled ? undefined : void refetch()), { filter: nestedCollectionFilter(path) })
-    .then((unsub) => (cancelled ? void unsub() : (stop = unsub)))
-    .catch((err: unknown) => onError?.(toPbServiceError(err)));
+  const stop = subscribeLive(
+    () => col().subscribe('*', () => (cancelled ? undefined : void refetch()), { filter: nestedCollectionFilter(path) }),
+    () => void refetch(),
+    onError,
+  );
   return () => {
     cancelled = true;
-    void stop?.();
+    stop();
   };
 }

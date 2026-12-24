@@ -207,7 +207,7 @@ export default function BulkImportModal({
                 <span className="text-sm text-surface-light/70 truncate">
                   {fileName || "No file selected"}
                 </span>
-                <input
+                <input aria-label="CSV file"
                   ref={fileInputRef}
                   type="file"
                   accept=".csv"
@@ -272,7 +272,7 @@ export default function BulkImportModal({
               <Button
                 onPress={handleConfirm}
                 radius="lg"
-                className="px-4 py-2 bg-accent hover:bg-accent/90 text-surface-light"
+                className="px-4 py-2 bg-accent hover:bg-accent/90 text-accent-foreground"
                 isDisabled={submitting || validRows.length === 0}
               >
                 {`Import${validRows.length > 0 ? ` (${validRows.length})` : ""}`}

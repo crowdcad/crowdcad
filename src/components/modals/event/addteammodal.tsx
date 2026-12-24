@@ -257,6 +257,7 @@ export default function AddTeamModal({
                   <div key={row.id} className={rowGrid}>
                     {/* Roster names drop down once something is typed; any other name is kept as typed. */}
                     <Autocomplete
+                      clearButtonProps={{ 'aria-label': 'Clear' }}
                       ref={(el: HTMLInputElement | null) => {
                         nameInputRefs.current[row.id] = el;
                       }}
@@ -376,7 +377,7 @@ export default function AddTeamModal({
                   onPress={() => commitSave(false)}
                   isDisabled={submitting}
                   radius="lg"
-                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-surface-light"
+                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-accent-foreground"
                 >
                   {submitLabelOverride ?? t("Save Changes")}
                 </Button>
@@ -395,7 +396,7 @@ export default function AddTeamModal({
                     onPress={() => commitSave(false)}
                     isDisabled={submitting}
                     radius="lg"
-                    className="px-4 py-2 bg-accent hover:bg-accent/90 text-surface-light"
+                    className="px-4 py-2 bg-accent hover:bg-accent/90 text-accent-foreground"
                   >
                     {submitLabelOverride ?? t("Save & close")}
                   </Button>

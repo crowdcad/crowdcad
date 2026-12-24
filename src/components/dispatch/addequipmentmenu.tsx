@@ -78,7 +78,7 @@ export default function AddEquipmentSubmenu({
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="bg-surface-deep border-surface-liner">
         {equipment.length === 0 && (
-          <DropdownMenuItem disabled className="text-surface-light/50">
+          <DropdownMenuItem disabled className="text-surface-faint">
             {t('No equipment available')}
           </DropdownMenuItem>
         )}
@@ -110,7 +110,7 @@ export default function AddEquipmentSubmenu({
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="bg-surface-deep border-surface-liner">
                 {units.length === 0 && (
-                  <DropdownMenuItem disabled className="text-surface-light/50">
+                  <DropdownMenuItem disabled className="text-surface-faint">
                     {t('No teams available')}
                   </DropdownMenuItem>
                 )}

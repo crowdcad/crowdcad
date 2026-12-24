@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Call, Layer } from '@/app/types';
 import { describePoint } from '@/lib/geo/describePoint';
-import { callDisplayNumbers, callsOfTeam, callSpots, isOpenCall, unplacedCallCount, withCallPins } from './callMap';
+import { callDisplayNumbers, callsOfTeam, callSpots, isOpenCall, unplacedCallCount, waitingZoneIds, withCallPins } from './callMap';
 
 // A drawn-area (geo) layer with posts about 100 m apart, and an image layer with the same names by x/y.
 const geo = {
@@ -22,6 +22,17 @@ const image = {
 
 const call = (id: string, location: string, extra: Partial<Call> = {}) =>
   ({ id, order: Number(id), location, assignedTeam: [], status: 'En Route', chiefComplaint: '', ...extra }) as Call;
+
+describe('zones with a call waiting', () => {
+  const square = (id: string, x: number) => ({ id, name: id, color: '#3b82f6', points: [{ x, y: 0 }, { x: x + 40, y: 0 }, { x: x + 40, y: 40 }, { x, y: 40 }] });
+  const zoned = { ...image, zones: [square('west', 0), square('east', 50)] } as unknown as Layer;
+
+  it('lists a zone until every call in it has a team', () => {
+    expect(waitingZoneIds([call('1', 'Gate')], zoned)).toEqual(['west']);
+    expect(waitingZoneIds([call('1', 'Gate', { assignedTeam: ['T1'] })], zoned)).toEqual([]);
+    expect(waitingZoneIds([call('1', 'Nowhere')], zoned)).toEqual([]);
+  });
+});
 
 describe('calls on the map', () => {
   it('numbers calls oldest first, and knows open calls', () => {

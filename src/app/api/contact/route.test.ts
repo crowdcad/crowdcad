@@ -30,6 +30,15 @@ describe('contact form', () => {
     expect(sent[0].html).toContain('Hi &lt;img src=x&gt;<br/>&quot;bye&quot;');
   });
 
+  it('takes ordinary addresses and refuses malformed ones', async () => {
+    for (const [i, email] of ['a.b+c@mail.example.co.uk', 'sam@example.test'].entries()) {
+      expect((await post({ ...message, email }, `10.0.1.${i}`)).status).toBe(200);
+    }
+    for (const [i, email] of ['sam', 'sam@example', 'sam@example.', 'sam@.test', 'a@b@example.test', 's am@example.test'].entries()) {
+      expect((await post({ ...message, email }, `10.0.2.${i}`)).status).toBe(400);
+    }
+  });
+
   it('refuses a message that is too long', async () => {
     expect((await post({ ...message, message: 'x'.repeat(5001) }, '10.0.0.2')).status).toBe(400);
     expect(sent).toHaveLength(0);

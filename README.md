@@ -8,8 +8,8 @@
 
 [![CI](https://github.com/crowdcad/crowdcad/actions/workflows/ci.yml/badge.svg)](https://github.com/crowdcad/crowdcad/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE.md)
-[![Version](https://img.shields.io/badge/version-1.8.1-green.svg)](CHANGELOG.md)
-[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/7detyFE7GM)
+[![Version](https://img.shields.io/badge/version-1.9.0-green.svg)](CHANGELOG.md)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18639/badge)](https://www.bestpractices.dev/projects/18639)
 [![DOI](https://zenodo.org/badge/1169795235.svg)](https://doi.org/10.5281/zenodo.18864888)
 
 <br clear="left"/>
@@ -86,6 +86,8 @@ Then follow the "Updating to a new release" section of your backend's setup guid
 
 #### Testing
 
+Unit tests run with `npm test` and need no setup.
+
 The E2E suite uses Playwright BDD. The Firebase suite runs against the Firebase Emulator Suite, and the test runner starts the emulators and a production build automatically.
 
 Prerequisites:
@@ -149,4 +151,4 @@ For questions, security reports or hosting inquiries, email support@crowdcad.org
 
 CrowdCAD is built by volunteers and the maintainers listed in the project metadata.
 
-CrowdCAD is an open-source software framework and does not provide HIPAA compliance out of the box. Organizations hosting CrowdCAD are solely responsible for ensuring their implementation meets applicable legal and regulatory requirements, including HIPAA. CrowdCAD contributors assume no responsibility for how this software is used.
+CrowdCAD is open-source software provided as is. HIPAA compliance depends on the organization running it: its hosting, agreements, settings, policies and training. CrowdCAD has security features that support it, listed in [docs/COMPLIANCE.md](docs/COMPLIANCE.md). Organizations hosting CrowdCAD are responsible for meeting the laws that apply to them, and CrowdCAD contributors assume no responsibility for how this software is used.

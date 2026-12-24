@@ -55,7 +55,7 @@ Given('I have ended an event and am on the summary page', async ({ page }) => {
   await page.getByTestId('add-call-button').click();
   await expect(page.getByRole('dialog', { name: 'Add Call' })).toBeVisible();
   const callDialog = page.getByRole('dialog', { name: 'Add Call' });
-  await callDialog.getByLabel('Location').fill('Main Stage');
+  await callDialog.getByRole('combobox', { name: 'Location' }).fill('Main Stage');
   await callDialog.getByLabel('Chief Complaint').fill('Test Complaint');
   await callDialog.locator('[aria-label="Assign Team"]').click();
   await page.locator('[role="listbox"]').getByText('SummaryTeam').click();

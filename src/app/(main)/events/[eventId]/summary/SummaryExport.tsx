@@ -126,7 +126,7 @@ export default function SummaryExport({
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="flex h-10 items-center gap-2.5 rounded-full bg-accent px-4 text-sm font-bold uppercase tracking-wider text-white hover:bg-accent/90"
+        className="flex h-10 items-center gap-2.5 rounded-full bg-accent px-4 text-sm font-bold uppercase tracking-wider text-accent-foreground hover:bg-accent/90"
         data-testid="summary-export"
       >
         <Download className="h-4 w-4" />
@@ -208,7 +208,7 @@ export default function SummaryExport({
                 type="button"
                 onClick={() => void download()}
                 disabled={busy || (current === 'record' && record.exporting)}
-                className="flex h-10 items-center rounded-full bg-accent px-4 text-sm font-bold uppercase tracking-wider text-white hover:bg-accent/90 disabled:opacity-50"
+                className="flex h-10 items-center rounded-full bg-accent px-4 text-sm font-bold uppercase tracking-wider text-accent-foreground hover:bg-accent/90 disabled:opacity-50"
                 data-testid="summary-export-download"
               >
                 {p.action}

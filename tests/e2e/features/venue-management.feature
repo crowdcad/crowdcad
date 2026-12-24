@@ -107,3 +107,17 @@ Feature: Venue management
     When I fill the venue name with "Focus Test Venue"
     And I go to the "Map" venue step
     Then the focused element should be labeled "Map"
+
+  Scenario: Editing a venue shows the steps already done, and saves from any of them
+    When I fill the venue name with a unique name
+    And I go to the "Equipment" venue step
+    And I add equipment named "Gurney 1"
+    And I go to the "Vehicles" venue step
+    And I go to the "Review" venue step
+    And I create the venue and edit it
+    Then the "Equipment" venue step should be done
+    And the "Vehicles" venue step should be done
+    And the "Review" venue step should be done
+    But the "Locations" venue step should not be looked at yet
+    When I click the "Update Venue" button
+    Then the URL should be "/venues/selection"

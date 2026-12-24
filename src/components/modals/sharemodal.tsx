@@ -80,7 +80,7 @@ export default function ShareModal({
         <PanelBody>
           <div className="space-y-4">
             <div className="flex gap-2">
-              <Input
+              <Input aria-label="User email"
                 placeholder="Enter user email"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
@@ -90,7 +90,7 @@ export default function ShareModal({
                   input: "outline-none focus:outline-none data-[focus=true]:outline-none"
                 }}
               />
-              <Button 
+              <Button aria-label="Add user" 
                 color="primary" 
                 isIconOnly
                 isLoading={isLoading}

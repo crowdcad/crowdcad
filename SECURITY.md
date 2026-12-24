@@ -12,7 +12,7 @@ CrowdCAD takes the security and privacy of our users and contributors seriously.
 Do not open a public issue for security vulnerabilities. Use one of these channels:
 
 - Email: **support@crowdcad.org**
-- GitHub: the repository's **Security Advisories** (recommended for structured tracking).
+- GitHub: [report a vulnerability privately](https://github.com/crowdcad/crowdcad/security/advisories/new) (recommended for structured tracking).
 
 When reporting, include as much detail as possible to help us reproduce and assess the issue. Avoid sending secrets (API keys, passwords, private certificates).
 
@@ -66,7 +66,7 @@ A unit test (`src/lib/noTelemetry.test.ts`) fails if an analytics or error-track
 
 The audit log, idle lock, display boards and two-step sign-in are described in [docs/COMPLIANCE.md](docs/COMPLIANCE.md). The idle lock and two-step sign-in are off until an admin turns them on in Profile > Admin > Security.
 
-CrowdCAD is not certified under HIPAA or any other regulation. Your organization is responsible for its deployment's compliance.
+HIPAA compliance depends on the organization, and there is no official HIPAA certification for software. CrowdCAD is provided as is, with features that support compliance. Your organization is responsible for its own deployment.
 
 ## Non‑vulnerability issues
 

@@ -528,7 +528,7 @@ export default function EventCreation() {
   const equipmentStep = (
     <div className="flex flex-col h-full overflow-hidden px-3 pt-3">
       <div className="flex-shrink-0 pb-2 flex items-center justify-between">
-        <h3 className="text-surface-light font-semibold text-xl">Equipment</h3>
+        <h2 className="text-surface-light font-semibold text-xl">Equipment</h2>
       </div>
       <EquipmentSelectionSection
         hasVenue={hasVenue}
@@ -546,7 +546,7 @@ export default function EventCreation() {
   const vehiclesStep = (
     <div className="flex flex-col h-full overflow-hidden px-3 pt-4">
       <div className="flex-shrink-0 pb-3 pl-3 flex items-center justify-between">
-        <h3 className="text-surface-light font-semibold text-xl">Vehicles</h3>
+        <h2 className="text-surface-light font-semibold text-xl">Vehicles</h2>
       </div>
       <VehiclesSection
         eventData={eventData as Partial<Event> & { venue: Venue; eventEquipment: EventEquipment[] }}
@@ -660,7 +660,7 @@ export default function EventCreation() {
 
   const reviewStep = (
     <div className="px-6 pt-4 h-full overflow-y-auto space-y-4">
-      <h3 className="text-surface-light font-semibold text-xl mb-1">Review</h3>
+      <h2 className="text-surface-light font-semibold text-xl mb-1">Review</h2>
       <ReviewColumns columns={reviewColumns} onEdit={setCurrentStepId} />
     </div>
   );
@@ -675,13 +675,13 @@ export default function EventCreation() {
     { id: 'basics', label: 'Event Configuration', component: basicsStep, isComplete: hasRequiredBasics, needsAction: !hasRequiredBasics },
     { id: 'teams', label: 'Staff Assignments', component: teamsSupervisorsStep, isComplete: hasRequiredBasics },
     ...(hasVenueEquipment
-      ? [{ id: 'equipment', label: 'Equipment', component: equipmentStep, isComplete: hasRequiredBasics }]
+      ? [{ id: 'equipment', label: 'Equipment', showsTitle: true, component: equipmentStep, isComplete: hasRequiredBasics }]
       : []),
     ...(hasVenueVehicles
-      ? [{ id: 'vehicles', label: 'Vehicles', component: vehiclesStep, isComplete: hasRequiredBasics }]
+      ? [{ id: 'vehicles', label: 'Vehicles', showsTitle: true, component: vehiclesStep, isComplete: hasRequiredBasics }]
       : []),
     { id: 'postschedule', label: 'Post schedule', component: postScheduleStep, isComplete: hasRequiredBasics },
-    { id: 'review', label: 'Review', component: reviewStep, isComplete: hasRequiredBasics },
+    { id: 'review', label: 'Review', showsTitle: true, component: reviewStep, isComplete: hasRequiredBasics },
   ];
 
   const showMapPanel = currentStepId === 'equipment' || currentStepId === 'vehicles' || currentStepId === 'postschedule';
@@ -699,6 +699,9 @@ export default function EventCreation() {
     review: true,
   };
 
+  // Reopening a saved event (a scheduled one): what it already has shows as done.
+  const stepsDone = isNew || loading ? undefined : STEP_ORDER.filter((id) => stepHasInput[id]);
+
   const backButton = !isFirstStep && (
     <NavButton kind="back" onPress={goBack}>
       Back
@@ -708,7 +711,7 @@ export default function EventCreation() {
   // The last step's primary action creates the event instead of advancing.
   const primaryLabel = primaryStepLabel(isLastStep, stepHasInput[currentStepId as StepId], scheduling ? (isNew ? 'Schedule Event' : 'Save Schedule') : 'Create Event');
   const primaryButton = isLastStep ? (
-    <Button size="md" onPress={handleSubmit} isLoading={isSubmitting} className="px-6 bg-accent hover:bg-accent/90 text-surface-light">
+    <Button size="md" onPress={handleSubmit} isLoading={isSubmitting} className="px-6 bg-accent hover:bg-accent/90 text-accent-foreground">
       {primaryLabel}
     </Button>
   ) : (
@@ -826,9 +829,10 @@ export default function EventCreation() {
 
   return (
     <main className="relative bg-surface-deepest text-surface-light h-[calc(100dvh-3.5rem)] overflow-hidden leading-none">
+      <h1 className="sr-only">Set up an event</h1>
       <div className="relative z-10 max-w-[1360px] mx-auto h-full overflow-hidden flex flex-col">
         <div className="px-6 pt-4 flex-shrink-0">
-          <StepProgress steps={steps} currentStepId={currentStepId} onStepChange={setCurrentStepId} />
+          <StepProgress steps={steps} currentStepId={currentStepId} onStepChange={setCurrentStepId} done={stepsDone} />
         </div>
         <div className="flex-1 min-h-0 overflow-hidden">
           <div className="flex h-full overflow-hidden">

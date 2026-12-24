@@ -11,9 +11,17 @@ export function sortedLog<T extends LogEntry>(log: readonly T[] | undefined): T[
   return [...(log ?? [])].sort((a, b) => a.timestamp - b.timestamp);
 }
 
+/**
+ * A log line as people read it. Logs keep the status's stored name, "On Break", which the board has since renamed
+ * Unavailable; readers of the log (stats, timers) rely on the stored one.
+ */
+export function shownLogLine(message: string): string {
+  return message.replace(/\b(set to|status changed to) On Break\b/gi, '$1 Unavailable');
+}
+
 /** One line per entry, as shown in the editable log textarea. */
 export function logToText(log: readonly LogEntry[] | undefined): string {
-  return log && log.length > 0 ? log.map(entry => entry.message).join('\n') : '';
+  return log && log.length > 0 ? log.map(entry => shownLogLine(entry.message)).join('\n') : '';
 }
 
 /**
@@ -37,7 +45,7 @@ export function textToLog<T extends LogEntry>(
     // Match against the remaining existing entries in order, so reordering
     // or duplicate messages don't borrow a timestamp from elsewhere.
     for (let k = cursor; k < prev.length; k++) {
-      if (prev[k].message === line) {
+      if (prev[k].message === line || shownLogLine(prev[k].message) === line) {
         if (k !== i) changed = true;
         cursor = k + 1;
         return prev[k];

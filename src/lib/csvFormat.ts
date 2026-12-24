@@ -1,4 +1,5 @@
 import type { Event } from '@/app/types';
+import { shownLogLine } from './logText';
 
 const pad = (n: number, len = 2) => n.toString().padStart(len, '0');
 
@@ -25,12 +26,12 @@ export function buildLogSummaryCsv(event: Pick<Event, 'staff' | 'calls'>): strin
   const rows: string[] = [];
   for (const team of event.staff || []) {
     for (const entry of team.log || []) {
-      rows.push(`Staff,${team.team},${formatLogTimestampForCsv(entry.timestamp)},${csvQuote(entry.message || '')}`);
+      rows.push(`Staff,${team.team},${formatLogTimestampForCsv(entry.timestamp)},${csvQuote(shownLogLine(entry.message || ''))}`);
     }
   }
   for (const call of event.calls || []) {
     for (const entry of call.log || []) {
-      rows.push(`Call,${call.id},${formatLogTimestampForCsv(entry.timestamp)},${csvQuote(entry.message || '')}`);
+      rows.push(`Call,${call.id},${formatLogTimestampForCsv(entry.timestamp)},${csvQuote(shownLogLine(entry.message || ''))}`);
     }
   }
   return ['Log Type,Team/Call ID,Timestamp,Message', ...rows].join('\n');

@@ -3,9 +3,10 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Button, Card, Input, ScrollShadow, Select, SelectItem, Tooltip } from '@heroui/react';
+import { Button, Card, Input, Select, SelectItem, Tooltip } from '@heroui/react';
 import { Time } from '@internationalized/date';
 import { CircleHelp, Pencil, Trash2 } from '@/components/ui/icons';
+import PlaceOnMapButton from '@/components/venue-management/PlaceOnMapButton';
 import { equipmentHolderUnit, setupEquipmentHolder } from '@/lib/equipmentCustody';
 import EquipmentTeamSelect from '@/components/event-create/EquipmentTeamSelect';
 import type { Equipment, Event, EventEquipment, Post, Staff, Supervisor, Venue, Zone } from '@/app/types';
@@ -118,6 +119,8 @@ function LiteCreateContent() {
   const [locationInput, setLocationInput] = useState('');
   const [editingLocationIndex, setEditingLocationIndex] = useState<number | null>(null);
   const [locationEditInput, setLocationEditInput] = useState('');
+  // The location whose Move button was pressed: the next spot picked on the map is its new one.
+  const [movingPost, setMovingPost] = useState<{ idx: number; name: string } | null>(null);
   const [equipmentInput, setEquipmentInput] = useState('');
   const [editingEquipmentIndex, setEditingEquipmentIndex] = useState<number | null>(null);
   const [equipmentEditInput, setEquipmentEditInput] = useState('');
@@ -447,8 +450,9 @@ function LiteCreateContent() {
   const moveMapPost = (postIdx: number, p: LatLng) => {
     updateDraft((current) => {
       const layer = liteVenueLayers(current.venue)[0];
-      const post = current.venue.posts[postIdx];
-      if (!layer || !post || typeof post === 'string') return current;
+      const found = current.venue.posts[postIdx];
+      if (!layer || !found) return current;
+      const post = typeof found === 'string' ? { name: found, x: null, y: null } : found;
       const moved = postAt(post, p, layer);
       const posts = [...current.venue.posts];
       posts[postIdx] = moved;
@@ -573,12 +577,12 @@ function LiteCreateContent() {
 
   const mapStep = (
     <div className="px-6 pt-4 h-full min-h-0 flex flex-col gap-3">
-      <h3 className="flex-shrink-0 text-surface-light font-semibold text-xl inline-flex items-center gap-1.5">
+      <h2 className="flex-shrink-0 text-surface-light font-semibold text-xl inline-flex items-center gap-1.5">
         Map
         <Tooltip content="Optional. Find the place or type coordinates, then click around the event's area to place locations and areas on it. Requires Wifi." placement="top">
           <CircleHelp className="w-3.5 h-3.5 text-surface-faint" />
         </Tooltip>
-      </h3>
+      </h2>
       <AreaEditor
         tutorial
         className="min-h-0 flex-1"
@@ -611,7 +615,7 @@ function LiteCreateContent() {
       <div className="flex items-center justify-between px-3 py-2 gap-2">
         {isEditing ? (
           <>
-            <Input
+            <Input aria-label="Event name"
               value={editValue}
               onValueChange={setEditValue}
               onKeyDown={(e) => {
@@ -637,10 +641,10 @@ function LiteCreateContent() {
             <span className="text-surface-light font-medium truncate leading-normal">{label}</span>
             <div className="flex items-center gap-2 flex-shrink-0">
               {extra}
-              <button type="button" onClick={onStartEdit} className="p-1 rounded bg-transparent" aria-label="Edit">
+              <button type="button" onClick={onStartEdit} className="p-1 rounded bg-transparent" aria-label={`Edit ${label}`}>
                 <Pencil className="h-4 w-4 text-surface-light" />
               </button>
-              <button type="button" onClick={onRemove} className="p-1 rounded bg-transparent" aria-label="Delete">
+              <button type="button" onClick={onRemove} className="p-1 rounded bg-transparent" aria-label={`Delete ${label}`}>
                 <Trash2 className="h-4 w-4 text-status-red" />
               </button>
             </div>
@@ -652,12 +656,12 @@ function LiteCreateContent() {
 
   const locationsHeading = (
     <div className="flex-shrink-0 pb-3 flex items-center justify-between">
-      <h3 className="text-surface-light font-semibold text-lg inline-flex items-center gap-1.5">
+      <h2 className="text-surface-light font-semibold text-lg inline-flex items-center gap-1.5">
         Locations
         <Tooltip content="Posts or areas teams can be assigned to and dispatched between during the event (e.g., Main Entrance, First Aid Tent)." placement="top">
           <CircleHelp className="w-3.5 h-3.5 text-surface-faint" />
         </Tooltip>
-      </h3>
+      </h2>
     </div>
   );
 
@@ -665,7 +669,7 @@ function LiteCreateContent() {
   const locationsAddRow = (
     <>
       <div className="relative flex-shrink-0 flex gap-2 pb-3">
-        <Input
+        <Input aria-label="Location name"
           placeholder="e.g., Main Entrance"
           value={locationInput}
           onValueChange={setLocationInput}
@@ -690,7 +694,7 @@ function LiteCreateContent() {
 
   const locationsList = (
     <>
-      <ScrollShadow className="space-y-2 pr-2 scrollbar-hide flex-1 min-h-0" hideScrollBar style={{ overflow: 'auto' }}>
+      <div className="space-y-2 pr-2 flex-1 min-h-0 overflow-y-auto">
         {allPosts.map((post, index) =>
           locationListItem(
             getPostName(post),
@@ -701,10 +705,18 @@ function LiteCreateContent() {
             cancelLocationEdit,
             () => startLocationEdit(index),
             () => removeLocation(index),
-            `${getPostName(post)}_${index}`
+            `${getPostName(post)}_${index}`,
+            mapLayer ? (
+              <PlaceOnMapButton
+                name={getPostName(post)}
+                onMap={typeof post !== 'string' && typeof post.lat === 'number'}
+                isActive={movingPost?.idx === index}
+                onPress={() => setMovingPost(movingPost?.idx === index ? null : { idx: index, name: getPostName(post) })}
+              />
+            ) : undefined
           )
         )}
-      </ScrollShadow>
+      </div>
       {mapZones.length > 0 && (
         <div className="flex-shrink-0 pt-3 pb-2 space-y-2">
           <p className="text-surface-light font-semibold text-sm">Areas</p>
@@ -716,7 +728,7 @@ function LiteCreateContent() {
                   <span className="truncate">{zone.name}</span>
                   {zone.isDispatchZone && <span className="flex-shrink-0 text-xs text-surface-faint">Dispatch zone</span>}
                 </span>
-                <button type="button" onClick={() => removeMapZone(zone.id)} className="p-1 rounded bg-transparent flex-shrink-0" aria-label="Delete">
+                <button type="button" onClick={() => removeMapZone(zone.id)} className="p-1 rounded bg-transparent flex-shrink-0" aria-label={`Delete ${zone.name}`}>
                   <Trash2 className="h-4 w-4 text-status-red" />
                 </button>
               </div>
@@ -730,15 +742,15 @@ function LiteCreateContent() {
   const equipmentColumn = (
     <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
       <div className="flex-shrink-0 pb-3 flex items-center justify-between">
-        <h3 className="text-surface-light font-semibold text-lg inline-flex items-center gap-1.5">
+        <h2 className="text-surface-light font-semibold text-lg inline-flex items-center gap-1.5">
           Equipment
           <Tooltip content="Trackable gear (e.g., a gurney or AED) that can be assigned a default location and its status followed during dispatch." placement="top">
             <CircleHelp className="w-3.5 h-3.5 text-surface-faint" />
           </Tooltip>
-        </h3>
+        </h2>
       </div>
       <div className="relative flex-shrink-0 flex gap-2 pb-3">
-        <Input
+        <Input aria-label="Equipment name"
           placeholder="e.g., Gurney 1"
           value={equipmentInput}
           onValueChange={setEquipmentInput}
@@ -765,7 +777,7 @@ function LiteCreateContent() {
             Optionally, choose where each item starts from its Default location menu.
           </TutorialTip>
         )}
-        <ScrollShadow className="space-y-2 pr-2 scrollbar-hide flex-1 min-h-0" hideScrollBar style={{ overflow: 'auto' }}>
+        <div className="space-y-2 pr-2 flex-1 min-h-0 overflow-y-auto">
           {eventDraft.venue.equipment.map((item, index) =>
             locationListItem(
               item.name,
@@ -801,7 +813,7 @@ function LiteCreateContent() {
               </div>
             )
           )}
-        </ScrollShadow>
+        </div>
       </div>
     </div>
   );
@@ -815,6 +827,8 @@ function LiteCreateContent() {
       onAddPost={addMapPost}
       onMovePost={moveMapPost}
       onAddZone={addMapZone}
+      moving={movingPost}
+      onMovingDone={() => setMovingPost(null)}
       heading={locationsHeading}
       tutorial
     >
@@ -963,19 +977,19 @@ function LiteCreateContent() {
 
   const reviewStep = (
     <div className="px-6 pt-4 h-full overflow-y-auto space-y-4">
-      <h3 className="text-surface-light font-semibold text-xl mb-1">Review</h3>
+      <h2 className="text-surface-light font-semibold text-xl mb-1">Review</h2>
       <ReviewColumns columns={reviewColumns} onEdit={setCurrentStepId} />
     </div>
   );
 
   const steps: WizardStep[] = [
     { id: 'basics', label: 'Event Configuration', component: basicsStep, isComplete: hasRequiredBasics, needsAction: !hasRequiredBasics },
-    { id: 'map', label: 'Map', component: mapStep, isComplete: hasRequiredBasics },
-    { id: 'locations', label: 'Locations', component: locationsStep, isComplete: hasRequiredBasics },
-    { id: 'equipment', label: 'Equipment', component: equipmentStep, isComplete: hasRequiredBasics },
+    { id: 'map', label: 'Map', showsTitle: true, component: mapStep, isComplete: hasRequiredBasics },
+    { id: 'locations', label: 'Locations', showsTitle: true, component: locationsStep, isComplete: hasRequiredBasics },
+    { id: 'equipment', label: 'Equipment', showsTitle: true, component: equipmentStep, isComplete: hasRequiredBasics },
     { id: 'teams', label: 'Staff Assignments', component: teamsSupervisorsStep, isComplete: hasRequiredBasics },
     { id: 'postschedule', label: 'Post schedule', component: postScheduleStep, isComplete: hasRequiredBasics },
-    { id: 'review', label: 'Review', component: reviewStep, isComplete: hasRequiredBasics },
+    { id: 'review', label: 'Review', showsTitle: true, component: reviewStep, isComplete: hasRequiredBasics },
   ];
 
   const { isFirstStep, isLastStep, goNext, goBack } = getStepNavigation(STEP_ORDER, currentStepId, setCurrentStepId);
@@ -998,7 +1012,7 @@ function LiteCreateContent() {
   );
 
   const primaryButton = isLastStep ? (
-    <Button size="md" onPress={handleCreateLiteEvent} className="px-6 bg-accent hover:bg-accent/90 text-surface-light">
+    <Button size="md" onPress={handleCreateLiteEvent} className="px-6 bg-accent hover:bg-accent/90 text-accent-foreground">
       {primaryStepLabel(isLastStep, stepHasInput[currentStepId as StepId])}
     </Button>
   ) : (
@@ -1009,6 +1023,7 @@ function LiteCreateContent() {
 
   return (
     <main className="relative bg-surface-deepest text-surface-light h-full overflow-hidden leading-none">
+      <h1 className="sr-only">Set up an event</h1>
       <div className="relative z-10 max-w-[1360px] mx-auto h-full overflow-hidden flex flex-col">
         <div className="px-6 pt-4 flex-shrink-0">
           <StepProgress steps={steps} currentStepId={currentStepId} onStepChange={setCurrentStepId} />
@@ -1026,7 +1041,7 @@ function LiteCreateContent() {
             </div>
             <div className="flex items-center justify-between px-6 py-2.5 flex-shrink-0">
               <div>{backButton}</div>
-              <LiteStorageNotice className="hidden md:block max-w-lg px-4 text-center leading-snug" />
+              <LiteStorageNotice className="hidden md:block max-w-3xl px-4 text-center leading-snug" />
               <div>{primaryButton}</div>
             </div>
           </div>

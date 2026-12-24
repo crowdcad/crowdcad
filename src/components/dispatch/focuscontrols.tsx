@@ -26,6 +26,13 @@ export default function FocusControls({
   /** 'md' matches the left panel's 40 px action buttons; 'sm' the 32 px tab-bar buttons. */
   size?: 'sm' | 'md';
 }) {
+  // Going in or out of full screen swaps this button for the other pane's: focus moves to the new one.
+  const toggle = () => {
+    onToggle();
+    window.setTimeout(() => {
+      if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="focus-toggle"]')?.focus();
+    }, 50);
+  };
   const buttonClass =
     `${size === 'md' ? 'h-10 w-10' : 'h-8 w-8'} shrink-0 flex items-center justify-center rounded-md border border-surface-liner bg-surface-deep text-surface-light hover:bg-surface-liner transition-colors`;
   return (
@@ -41,7 +48,7 @@ export default function FocusControls({
         <button
           type="button"
           className={buttonClass}
-          onClick={onToggle}
+          onClick={toggle}
           aria-pressed={focused}
           aria-label={focused ? 'Exit full screen' : `Full screen: ${label}`}
           data-testid="focus-toggle"

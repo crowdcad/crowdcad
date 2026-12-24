@@ -5,11 +5,16 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { createPortal } from 'react-dom';
 import type { Map as MlMap, Marker as MlMarker } from 'maplibre-gl';
 import { BASEMAPS, DEFAULT_BASEMAP_ID, resolveBasemap } from '@/lib/geo/basemaps';
+import { setBasemap } from '@/lib/geo/charcoal';
 import { useIsDark } from '@/lib/geo/ui';
+import { installSavedMaps, isSavedAt, mapRequest } from '@/lib/offline/maps';
 import { HEAT_OPACITY, heatColor } from '@/lib/geo/heat';
-import { ZONE_STRIPE } from '@/lib/zoneColors';
+import { ZONE_EDGE, ZONE_STRIPE } from '@/lib/zoneColors';
+import { pointInPolygon } from '@/lib/zones';
 import styles from './basemap.module.css';
 import type { LatLon } from '@/lib/geo/types';
+import { arrowDirection, finishTarget, isFinishKey, isOnTarget, isPlaceKey } from '@/lib/geo/crosshair';
+import { CROSSHAIR_HINT, CrosshairMark } from './Crosshair';
 
 /**
  * An interactive basemap (MapLibre): the live map behind map alignment,
@@ -56,10 +61,15 @@ export interface GeoShape {
   closed: boolean;
   fillOpacity?: number;
   dashed?: boolean;
+  /** The line's own opacity; solid when left out. */
+  lineOpacity?: number;
   /** An open line's vertex dots (off where the caller pins its own, e.g. AreaVertex). */
   vertices?: boolean;
   /** Fill with 45° stripes alternating between fillOpacity and a little less (dispatch zones, ZONE_STRIPE). */
   striped?: boolean;
+  /** Only a band of colour along the inside of the line (ZONE_EDGE), filled while `lit` or pointed at. */
+  edge?: boolean;
+  lit?: boolean;
 }
 
 /** Any React content pinned to a position: posts, team markers. */
@@ -87,6 +97,8 @@ export interface BasemapViewProps {
   basemapId: string;
   className?: string;
   onMapClick?: (p: LatLon) => void;
+  /** What a click places ("marker", "move:3"): turning onMapClick on, or a new task, moves keyboard focus to the map. */
+  placingTask?: string;
   markers?: BasemapMarker[];
   image?: BasemapImage | null;
   heat?: HeatPoint[] | null;
@@ -112,10 +124,16 @@ let maplibrePromise: Promise<Maplibre> | null = null;
  * an asset here and its URL passed in.
  */
 export const loadMaplibre = () =>
-  (maplibrePromise ??= import('maplibre-gl').then((ml) => {
+  (maplibrePromise ??= import('maplibre-gl').then(async (ml) => {
     ml.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
+    // Street maps saved on this computer answer when the internet doesn't. Maps pass `mapRequest` for it.
+    await installSavedMaps(ml);
     return ml;
   }));
+
+/** An arrow key's step while placing, in screen pixels: zoom in to place more exactly. */
+const PAN_STEP_PX = 40;
+const FINE_PAN_STEP_PX = 4;
 
 const r6 = (n: number) => Number(n.toFixed(6));
 
@@ -219,6 +237,7 @@ export default function BasemapView({
   basemapId,
   className,
   onMapClick,
+  placingTask = '',
   markers = [],
   image,
   heat,
@@ -238,6 +257,8 @@ export default function BasemapView({
   const mlRef = useRef<Maplibre | null>(null);
   const markerRefs = useRef<MlMarker[]>([]);
   const [ready, setReady] = useState(false);
+  // The map exists: earlier than `ready`, which waits for its style and never comes if that can't load.
+  const [created, setCreated] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Latest props for the per-frame handlers, which must not wait for React.
@@ -253,8 +274,8 @@ export default function BasemapView({
   const dark = useIsDark();
   const option = resolveBasemap(basemapId, DEFAULT_BASEMAP_ID, BASEMAPS, dark);
   // MapLibre loads asynchronously; the map is created with whatever style is current by then.
-  const styleRef = useRef(option.style);
-  styleRef.current = option.style;
+  const optionRef = useRef(option);
+  optionRef.current = option;
   const appliedStyle = useRef<typeof option.style | null>(null);
 
   /** Positions the image over the map with a CSS matrix from three projected corners. */
@@ -322,6 +343,9 @@ export default function BasemapView({
     ctx.globalAlpha = 1;
   };
 
+  /** The edge-only shape under the pointer. */
+  const hoverShape = useRef<string | null>(null);
+
   /** Zones, drawn areas and the shape being drawn. */
   const drawShapes = (map: MlMap, ctx: CanvasRenderingContext2D) => {
     for (const shape of live.current.shapes ?? []) {
@@ -337,7 +361,16 @@ export default function BasemapView({
         ctx.closePath();
         ctx.fillStyle = shape.color;
         const opacity = shape.fillOpacity ?? 0.2;
-        if (shape.striped) {
+        if (shape.edge) {
+          ctx.globalAlpha = ZONE_EDGE.opacity;
+          if (shape.lit || hoverShape.current === shape.id) ctx.fill();
+          // Twice the band's width, with the outer half clipped away.
+          ctx.save();
+          ctx.clip();
+          ctx.lineWidth = ZONE_EDGE.bandPx * 2;
+          ctx.stroke();
+          ctx.restore();
+        } else if (shape.striped) {
           // The lighter band fills the area; the full-opacity band is drawn over it as thick 45° lines.
           ctx.globalAlpha = opacity * ZONE_STRIPE.lightRatio;
           ctx.fill();
@@ -367,8 +400,8 @@ export default function BasemapView({
           ctx.globalAlpha = opacity;
           ctx.fill();
         }
-        ctx.globalAlpha = 1;
       }
+      ctx.globalAlpha = shape.lineOpacity ?? 1;
       ctx.stroke();
       if (!shape.closed && shape.vertices !== false) {
         ctx.fillStyle = shape.color;
@@ -398,7 +431,7 @@ export default function BasemapView({
       mlRef.current = ml;
       const map = new ml.Map({
         container: containerRef.current,
-        style: styleRef.current,
+        transformRequest: mapRequest,
         center: [0, 20],
         zoom: 1,
         attributionControl: { compact: true },
@@ -416,11 +449,27 @@ export default function BasemapView({
         map.off('data', foldCredit);
       };
       map.on('data', foldCredit);
+      setBasemap(map, optionRef.current);
+      // The style itself was read; squares may still be missing.
+      let styleArrived = false;
+      map.on('style.load', () => (styleArrived = true));
+      map.on('styledataloading', () => (styleArrived = false));
       mapRef.current = map;
-      appliedStyle.current = styleRef.current;
+      appliedStyle.current = optionRef.current.style;
+      setCreated(true);
       // 'move' fires inside the map's render frame, before it paints, so DOM
       // written here appears in the same frame as the map.
       map.on('move', () => syncRef.current());
+      const hover = (at: { lat: number; lng: number } | null) => {
+        // The last one drawn is on top.
+        const over = at && (live.current.shapes ?? []).filter((s) => s.edge && pointInPolygon({ x: at.lng, y: at.lat }, s.coords.map((c) => ({ x: c.lng, y: c.lat })))).pop();
+        const id = over ? over.id : null;
+        if (id === hoverShape.current) return;
+        hoverShape.current = id;
+        syncRef.current();
+      };
+      map.on('mousemove', (e) => hover(e.lngLat));
+      map.on('mouseout', () => hover(null));
       map.on('resize', () => {
         syncRef.current();
         if (pendingView.current) applyViewRef.current(map, pendingView.current);
@@ -428,8 +477,11 @@ export default function BasemapView({
       map.on('moveend', () => {
         const c = map.getCenter();
         centerRef.current?.({ lat: c.lat, lon: c.lng });
+        // Back over the saved area, from the world view a map starts on or from past its edge.
+        if (styleArrived && isSavedAt(c)) setLoadError(null);
       });
-      map.on('click', (e) => clickRef.current?.({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
+      // A button on the map pressed from the keyboard also "clicks" (detail 0), at no real spot.
+      map.on('click', (e) => e.originalEvent.detail !== 0 && clickRef.current?.({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
       map.on('load', () => {
         setReady(true);
         setLoadError(null);
@@ -437,6 +489,7 @@ export default function BasemapView({
       });
       map.on('error', (e) => {
         // Tile or style failures (often offline). The overlays still work on a blank map.
+        if (styleArrived && isSavedAt(map.getCenter())) return;
         if (!map.isStyleLoaded()) setLoadError(e.error?.message ?? 'The basemap could not be loaded.');
       });
     });
@@ -451,12 +504,79 @@ export default function BasemapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Placing from the keyboard: the crosshair stays in the middle and the arrow keys move the map under it.
+  const placing = !!onMapClick;
+  const [crosshair, setCrosshair] = useState(false);
+  const [placedOnce, setPlacedOnce] = useState(false);
+  const [said, setSaid] = useState('');
+  // The open circle that completes an area is a pin: look after every render.
+  const [canFinish, setCanFinish] = useState(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setCanFinish(!!onMapClick && !!finishTarget(containerRef.current)));
+  useEffect(() => {
+    const canvas = mapRef.current?.getCanvas();
+    if (!placing || !canvas) return;
+    const plain = { role: canvas.getAttribute('role') ?? 'region', label: canvas.getAttribute('aria-label') ?? 'Map' };
+    canvas.setAttribute('role', 'application');
+    canvas.setAttribute('aria-label', `Map. ${CROSSHAIR_HINT}. Plus and minus zoom.`);
+    const spot = () => {
+      const c = mapRef.current!.getCenter();
+      return { lat: c.lat, lon: c.lng };
+    };
+    const words = () => `${spot().lat.toFixed(5)}, ${spot().lon.toFixed(5)}`;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const map = mapRef.current;
+      if (!map || e.ctrlKey || e.metaKey || e.altKey) return;
+      const dir = arrowDirection(e.key);
+      const target = finishTarget(containerRef.current);
+      const finishing = isFinishKey(e.key) && !!target;
+      if (!dir && !finishing && !isPlaceKey(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation(); // MapLibre's own arrow keys take bigger steps, and rotate with Shift
+      setCrosshair(true);
+      if (dir) {
+        const step = e.shiftKey ? FINE_PAN_STEP_PX : PAN_STEP_PX;
+        map.panBy([dir.dx * step, dir.dy * step], { duration: 0 });
+        setSaid(words());
+      } else if (finishing || isOnTarget(target, canvas.getBoundingClientRect().left + canvas.clientWidth / 2, canvas.getBoundingClientRect().top + canvas.clientHeight / 2)) {
+        if (e.repeat) return;
+        setSaid('Area finished');
+        target!.click();
+      } else if (!e.repeat) {
+        setPlacedOnce(true);
+        setSaid(`Placed at ${words()}`);
+        clickRef.current?.(spot());
+      }
+    };
+    const onFocus = () => setCrosshair(canvas.matches(':focus-visible'));
+    const onBlur = () => setCrosshair(false);
+    canvas.addEventListener('keydown', onKeyDown);
+    canvas.addEventListener('focus', onFocus);
+    canvas.addEventListener('blur', onBlur);
+    if (document.activeElement === canvas) onFocus();
+    return () => {
+      canvas.removeEventListener('keydown', onKeyDown);
+      canvas.removeEventListener('focus', onFocus);
+      canvas.removeEventListener('blur', onBlur);
+      canvas.setAttribute('role', plain.role);
+      canvas.setAttribute('aria-label', plain.label);
+      setCrosshair(false);
+    };
+  }, [placing, created]);
+  // A button that starts placing leads straight to the map. Not on first render, where nothing was pressed.
+  const doing = placing ? `on:${placingTask}` : null;
+  const wasDoing = useRef(doing);
+  useEffect(() => {
+    if (doing && doing !== wasDoing.current) mapRef.current?.getCanvas().focus({ preventScroll: true });
+    wasDoing.current = doing;
+  }, [doing]);
+
   useEffect(() => {
     if (!mapRef.current || appliedStyle.current === option.style) return;
     appliedStyle.current = option.style;
     setLoadError(null);
-    mapRef.current.setStyle(option.style);
-  }, [option.style, ready]);
+    setBasemap(mapRef.current, option);
+  }, [option, ready]);
 
   // Overlays follow prop changes immediately (not only on the next move).
   useEffect(() => {
@@ -539,6 +659,14 @@ export default function BasemapView({
         {pins?.length ? <GeoPins pins={pins} /> : null}
         {children}
       </GeoMapContext.Provider>
+      {crosshair && (
+        <div className="pointer-events-none absolute left-1/2 top-1/2 z-[4]" data-testid="map-crosshair">
+          <CrosshairMark hint={!placedOnce} finish={canFinish} />
+        </div>
+      )}
+      <span className="sr-only" role="status">
+        {said}
+      </span>
       {loadError && (
         <p className="absolute bottom-8 left-2 right-2 rounded bg-surface-deepest/90 px-2 py-1 text-xs text-status-red">
           Basemap unavailable ({loadError}). You can still type coordinates, or pick &quot;No basemap&quot;.

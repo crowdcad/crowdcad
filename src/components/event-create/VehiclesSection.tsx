@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Checkbox, Chip, Input, ScrollShadow, Select, SelectItem } from '@heroui/react';
+import { Button, Checkbox, Chip, Input, Select, SelectItem } from '@heroui/react';
 import { Plus, Trash2 } from '@/components/ui/icons';
 import type { Event, EventEquipment, Vehicle, Venue } from '@/app/types';
 import { randomId } from '@/lib/utils';
@@ -87,11 +87,11 @@ export function VehiclesSection({ eventData, setEventData, locations, selectClas
               classNames={SMALL_FIELD_CLASSNAMES}
               aria-label="Vehicle name"
             />
-            <Button isIconOnly size="lg" onPress={addVehicle} className="flex-shrink-0 bg-accent hover:bg-accent/90 text-surface-light" aria-label="Add vehicle">
+            <Button isIconOnly size="lg" onPress={addVehicle} className="flex-shrink-0 bg-accent hover:bg-accent/90 text-accent-foreground" aria-label="Add vehicle">
               <Plus className="h-5 w-5" />
             </Button>
           </div>
-          <ScrollShadow className="space-y-1.5 pr-2 scrollbar-hide flex-1 min-h-0" hideScrollBar style={{ overflow: 'auto' }}>
+          <div className="space-y-1.5 pr-2 flex-1 min-h-0 overflow-y-auto">
             {vehicles.map((vehicle) => (
               <div key={vehicle.id} className="rounded-sm p-3 bg-default/40" data-testid="event-vehicle-row">
                 <div className="flex items-center gap-3">
@@ -135,7 +135,7 @@ export function VehiclesSection({ eventData, setEventData, locations, selectClas
                 </div>
               </div>
             ))}
-          </ScrollShadow>
+          </div>
         </>
       )}
     </div>

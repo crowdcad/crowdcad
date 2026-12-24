@@ -9,7 +9,7 @@ import type { Event } from '@/app/types';
 export type DispatchStatusColor = {
   borderClass: string;
   fillClass: string;
-  /** The text colour that goes on fillClass. */
+  /** The text colour that goes on fillClass (has-value: HeroUI's Select sets its own once it has a value). */
   onClass: string;
   textClass: string;
   chipClass: string;
@@ -29,25 +29,25 @@ const DEFAULT_STATUS_COLOR: DispatchStatusColor = {
 const RED: Omit<DispatchStatusColor, 'textClass' | 'rowClass'> = {
   borderClass: 'border-status-card-ring-red',
   fillClass: 'bg-status-card-red text-status-on-red hover:!bg-status-card-hover-red data-[hover=true]:!bg-status-card-hover-red data-[pressed=true]:!bg-status-card-hover-red',
-  onClass: 'text-status-on-red',
+  onClass: 'text-status-on-red group-data-[has-value=true]:text-status-on-red',
   chipClass: 'border border-status-card-ring-red bg-transparent',
 };
 const GREEN: Omit<DispatchStatusColor, 'textClass' | 'rowClass'> = {
   borderClass: 'border-status-card-ring-green',
   fillClass: 'bg-status-card-green text-status-on-green hover:!bg-status-card-hover-green data-[hover=true]:!bg-status-card-hover-green data-[pressed=true]:!bg-status-card-hover-green',
-  onClass: 'text-status-on-green',
+  onClass: 'text-status-on-green group-data-[has-value=true]:text-status-on-green',
   chipClass: 'border border-status-card-ring-green bg-transparent',
 };
 const BLUE: Omit<DispatchStatusColor, 'textClass' | 'rowClass'> = {
   borderClass: 'border-status-card-ring-blue',
   fillClass: 'bg-status-card-blue text-status-on-blue hover:!bg-status-card-hover-blue data-[hover=true]:!bg-status-card-hover-blue data-[pressed=true]:!bg-status-card-hover-blue',
-  onClass: 'text-status-on-blue',
+  onClass: 'text-status-on-blue group-data-[has-value=true]:text-status-on-blue',
   chipClass: 'border border-status-card-ring-blue bg-transparent',
 };
 const YELLOW: Omit<DispatchStatusColor, 'textClass' | 'rowClass'> = {
   borderClass: 'border-status-card-ring-yellow',
   fillClass: 'bg-status-card-yellow text-status-on-yellow hover:!bg-status-card-hover-yellow data-[hover=true]:!bg-status-card-hover-yellow data-[pressed=true]:!bg-status-card-hover-yellow',
-  onClass: 'text-status-on-yellow',
+  onClass: 'text-status-on-yellow group-data-[has-value=true]:text-status-on-yellow',
   chipClass: 'border border-status-card-ring-yellow bg-transparent',
 };
 const red: DispatchStatusColor = { ...RED, textClass: 'text-status-red', rowClass: '' };

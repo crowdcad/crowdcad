@@ -97,6 +97,15 @@ try {
   for (const [field, value] of [['userId', shared.id], ['ended', true], ['legalHold', true], ['sharedWith', ['me@x.org']]])
     await allowed(`shared user can't change ${field}`, api(shared.token, 'PATCH', `/api/collections/events/records/${e1}`, { [field]: value }), false);
   await allowed("stranger can't update", api(stranger.token, 'PATCH', `/api/collections/events/records/${e1}`, { calls: [] }), false);
+  // Several changes save in one batch (src/lib/services/pocketbase/commitWrites.ts).
+  const batchSave = (who) => ({
+    requests: [
+      { method: 'PATCH', url: `/api/collections/events/records/${e1}`, body: { calls: [] } },
+      { method: 'POST', url: '/api/collections/audit/records', body: { t: Date.now(), uid: who.id, actor: 'x', action: 'event.update', eventId: e1 } },
+    ],
+  });
+  await allowed('shared user saves several changes in one batch', api(shared.token, 'POST', '/api/batch', batchSave(shared)), true);
+  await allowed("stranger can't", api(stranger.token, 'POST', '/api/batch', batchSave(stranger)), false);
   await allowed("owner can't delete a held event", api(owner.token, 'DELETE', `/api/collections/events/records/${eHeld}`), false);
   await allowed("admin can't delete a held event", api(admin.token, 'DELETE', `/api/collections/events/records/${eHeld}`), false);
   await allowed("shared user can't delete", api(shared.token, 'DELETE', `/api/collections/events/records/${e1}`), false);

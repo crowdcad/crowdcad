@@ -3,6 +3,7 @@
  * its outline going around them instead. Works on either kind of vertex (percent-of-image x/y, or lat/lng on a
  * live map, treated as flat over a venue's few hundred meters).
  */
+import { assert } from '@/lib/assert';
 import polygonClipping, { type Polygon, type Ring } from 'polygon-clipping';
 
 type XY = { x: number; y: number };
@@ -39,6 +40,7 @@ export function clipOutside(shape: XY[], others: XY[][]): XY[] | null {
   const open = best.slice(0, -1);
   // Unchanged: hand back the original vertices (same order and values).
   if (open.length === shape.length && Math.abs(ringArea(best) - ringArea(ringOf(shape))) < 1e-12) return shape;
+  assert(() => open.length >= 3 && open.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)), 'a cut zone is still an outline');
   return open.map(([x, y]) => ({ x, y }));
 }
 

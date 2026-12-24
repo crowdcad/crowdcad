@@ -55,10 +55,10 @@ export default function MapAlignmentStep({ uid, layers, onAlignmentChange, start
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto pb-2 text-surface-light">
       <div>
-        <h3 className="inline-flex items-center gap-1.5 text-xl font-semibold">
+        <h2 className="inline-flex items-center gap-1.5 text-xl font-semibold">
           Map alignment
           <HelpTip text="Optional. Match your map image to the real map so posts and areas can be placed anywhere, including outside the image, and the event's map shows streets around it. Points are kept as you add them and saved with the venue. Skip it to keep using the image on its own." />
-        </h3>
+        </h2>
       </div>
 
       {imageLayers.length === 0 ? (
@@ -81,7 +81,7 @@ export default function MapAlignmentStep({ uid, layers, onAlignmentChange, start
                     role="tab"
                     aria-selected={selected}
                     variant={selected ? 'solid' : 'flat'}
-                    className={selected ? 'bg-accent text-surface-light' : undefined}
+                    className={selected ? 'bg-accent text-accent-foreground' : undefined}
                     startContent={done ? <CheckCircle2 className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
                     onPress={() => {
                       setSelectedId(l.id);

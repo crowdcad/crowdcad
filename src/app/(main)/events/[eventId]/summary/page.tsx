@@ -5,12 +5,13 @@ import { formatEventDate } from '@/lib/eventDate';
 import { useParams } from 'next/navigation';
 import { auditLog, dbService } from '@/lib/services';
 import { Event, Call, TeamLogEntry, CallLogEntry, InteractionSession } from '@/app/types';
-import { loadExtensionData, useSummaryContributions } from '@/extensions';
+import { isPracticeEvent, loadExtensionData, useSummaryContributions } from '@/extensions';
 import dynamic from 'next/dynamic';
 import { Button } from '@heroui/react';
 import { getScheduleWindow, teamStatusBreakdown, teamAvailabilitySeries, getSurgeIntervals } from '@/lib/analyticsUtils';
 import { getZoneCallSummaries } from '@/lib/zones';
 import { formatLogTimestampForCsv } from '@/lib/csvFormat';
+import { shownLogLine } from '@/lib/logText';
 import { GRID_WRAPPER, GRID_CELL } from './summaryGrid';
 import EquipmentTimeline from './EquipmentTimeline';
 import LoadingScreen from '@/components/ui/loading-screen';
@@ -109,17 +110,19 @@ export default function SummaryPage() {
     // Headers
     csvRows.push('Log Type,Team/Call ID,Timestamp,Message');
 
+    if (isPracticeEvent(event)) csvRows.push('Practice,-,-,"Practice event with simulated calls, not a real one"');
+
     // Staff Logs
     event.staff.forEach((team) => {
       (team.log || []).forEach((entry: TeamLogEntry) => {
-        csvRows.push(`Staff,${team.team},${formatTimestamp(entry.timestamp)},"${entry.message}"`);
+        csvRows.push(`Staff,${team.team},${formatTimestamp(entry.timestamp)},"${shownLogLine(entry.message)}"`);
       });
     });
 
     // Call Logs
     event.calls.forEach((call) => {
       (call.log || []).forEach((entry: CallLogEntry) => {
-        csvRows.push(`Call,${call.id},${formatTimestamp(entry.timestamp)},"${entry.message}"`);
+        csvRows.push(`Call,${call.id},${formatTimestamp(entry.timestamp)},"${shownLogLine(entry.message)}"`);
       });
     });
 
@@ -297,6 +300,7 @@ export default function SummaryPage() {
             </h1>
             <p className="mt-1 text-surface-faint">
               {[
+                isPracticeEvent(event) ? 'Practice, not a real event' : '',
                 formatEventDate(event.date),
                 event.venue?.name,
                 event.attendance ? `${event.attendance.toLocaleString()} attendance` : '',
@@ -438,7 +442,7 @@ export default function SummaryPage() {
                     <div className="mt-2 text-sm space-y-1">
                       {(team.log || []).map((entry, idx) => (
                         <div key={idx}>
-                          {entry.message}
+                          {shownLogLine(entry.message)}
                         </div>
                       ))}
                     </div>
@@ -472,7 +476,7 @@ export default function SummaryPage() {
                     <div className="mt-2 text-sm space-y-1">
                       {(call.log || []).map((entry, idx) => (
                         <div key={idx}>
-                          {entry.message}
+                          {shownLogLine(entry.message)}
                         </div>
                       ))}
                     </div>

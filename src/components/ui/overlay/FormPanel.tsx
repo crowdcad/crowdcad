@@ -32,7 +32,7 @@ export function FormButtons({ onCancel, submitting, submitLabel, cancelLabel, su
       <Button size="sm" onPress={onCancel} className="border border-status-red px-4 text-status-red hover:bg-status-red/10" variant="bordered">
         {cancelLabel ?? t('Cancel')}
       </Button>
-      <Button size="sm" type="submit" className="bg-accent px-4 text-surface-light hover:bg-accent/90" isDisabled={submitting} data-testid={submitTestId}>
+      <Button size="sm" type="submit" className="bg-accent px-4 text-accent-foreground hover:bg-accent/90" isDisabled={submitting} data-testid={submitTestId}>
         {submitLabel ?? t('Submit')}
       </Button>
     </>

@@ -1,5 +1,6 @@
 // Firebase initialization — all values from environment variables.
 // Copy .env.example to .env.local and fill in your Firebase project values.
+/* eslint-disable no-restricted-imports -- this file sets Firebase up for the service adapters */
 import { initializeApp, getApps, getApp } from "firebase/app";
 import type { FirebaseApp } from "firebase/app";
 import { getAuth, connectAuthEmulator, initializeAuth, browserLocalPersistence } from "firebase/auth";

@@ -66,6 +66,8 @@ export default function EndEventModal({ isOpen, onClose, onConfirm }: Props) {
                 value={value}
                 onValueChange={setValue}
                 onKeyDown={(e) => {
+                  // The field keeps its keys to itself, so Escape has to close the dialog from here
+                  if (e.key === "Escape") onClose();
                   if (e.key === "Enter" && canSubmit) {
                     e.preventDefault();
                     handleConfirm();
@@ -88,7 +90,7 @@ export default function EndEventModal({ isOpen, onClose, onConfirm }: Props) {
                 isDisabled={!canSubmit || submitting}
                 isLoading={submitting}
                 radius="lg"
-                className="px-4 py-2 bg-status-red hover:bg-status-red/90 text-surface-light"
+                className="px-4 py-2 bg-status-card-red text-status-on-red"
               >
                 End Event
               </Button>

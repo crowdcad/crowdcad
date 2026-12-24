@@ -80,9 +80,26 @@ describe('place search', () => {
     expect(url).toMatch(/^https:\/\/photon\.komoot\.io\/api\/\?q=stadium&limit=6&lat=37\.7712&lon=-122\.4800$/);
   });
 
-  it('explains a failed search', async () => {
-    const f = vi.fn(async () => new Response('', { status: 503 }));
-    await expect(searchPlaces('x', undefined, f as unknown as typeof fetch)).rejects.toThrow('HTTP 503');
+  it('keeps the bias on the globe after the map was dragged around it', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ features: [] }), { status: 200 }));
+    await searchPlaces('stadium', { lat: 20, lon: -342.5 }, f as unknown as typeof fetch);
+    expect(String((f.mock.calls[0] as unknown[])[0])).toContain('lon=17.5000');
+  });
+
+  it('asks OpenStreetMap itself when the first service is down', async () => {
+    const f = vi.fn(async (url: string) => {
+      if (url.includes('photon')) throw new TypeError('Failed to fetch');
+      return new Response(JSON.stringify([{ display_name: 'Golden Gate Park', lat: '37.77', lon: '-122.48', boundingbox: ['37.76', '37.77', '-122.51', '-122.45'] }]), { status: 200 });
+    });
+    expect(await searchPlaces('golden gate park', undefined, f as unknown as typeof fetch)).toEqual([{ label: 'Golden Gate Park', lat: 37.77, lon: -122.48, bbox: [-122.51, 37.76, -122.45, 37.77] }]);
+  });
+
+  it('says what went wrong when neither answers, and only blames the internet when it is off', async () => {
+    const f = vi.fn(async () => new Response('', { status: 503 })) as unknown as typeof fetch;
+    await expect(searchPlaces('x', undefined, f)).rejects.toThrow("isn't answering");
+    vi.stubGlobal('navigator', { onLine: false });
+    await expect(searchPlaces('x', undefined, f)).rejects.toThrow('needs the internet');
+    vi.unstubAllGlobals();
   });
 
   it('can be turned off or pointed elsewhere', () => {

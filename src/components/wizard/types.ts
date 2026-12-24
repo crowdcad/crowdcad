@@ -15,6 +15,8 @@ export type WizardStep = {
   isComplete: boolean;
   /** Something on this step still has to be done (e.g. the name): a red asterisk until it is. */
   needsAction?: boolean;
+  /** The step's content opens with its own `<h2>` title. Otherwise the shell adds one for screen readers. */
+  showsTitle?: boolean;
 };
 
 export type WizardStepStatus = 'completed' | 'current' | 'upcoming';

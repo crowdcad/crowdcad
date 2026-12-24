@@ -164,9 +164,10 @@ function CalendarPageInner() {
                   <button
                     type="button"
                     onClick={() => setSelectedDay(day)}
-                    aria-label={`Show ${day}`}
+                    aria-label={new Date(`${day}T00:00`).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}
+                    aria-current={day === today ? 'date' : undefined}
                     aria-pressed={day === selectedDay}
-                    className={`inline-flex h-6 min-w-6 items-center justify-center px-1 text-sm hover:ring-1 hover:ring-surface-faint ${day === today ? 'bg-accent font-semibold text-surface-light' : inMonth ? '' : 'text-surface-faint'}`}
+                    className={`inline-flex h-6 min-w-6 items-center justify-center px-1 text-sm hover:ring-1 hover:ring-surface-faint ${day === today ? 'bg-accent font-semibold text-accent-foreground' : inMonth ? '' : 'text-surface-faint'}`}
                     data-testid={`calendar-pick-${day}`}
                   >
                     {Number(day.slice(8))}
@@ -241,6 +242,7 @@ function CalendarPageInner() {
             </p>
             {/* Type to find a venue: only the organization's venues, A to Z, no custom names. */}
             <Autocomplete
+              clearButtonProps={{ 'aria-label': 'Clear' }}
               label="Venue"
               placeholder="Type a venue's name"
               isRequired

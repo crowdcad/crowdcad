@@ -1,6 +1,6 @@
 import type { useMapFocus } from '@/hooks/useMapFocus';
 import React from 'react';
-import { Button, Checkbox, Input, ScrollShadow, Select, SelectItem, Tooltip } from '@heroui/react';
+import { Button, Checkbox, Input, Select, SelectItem, Tooltip } from '@heroui/react';
 import { Check, Plus, Trash2 } from '@/components/ui/icons';
 import type { Event, Post, Venue, EventEquipment } from '@/app/types';
 import { randomId } from '@/lib/utils';
@@ -135,7 +135,7 @@ export function PostsSelectionSection({
                   onClick={(e) => toggle(idx, e.shiftKey)}
                   className="flex min-w-0 flex-1 items-center gap-3 text-left text-sm text-surface-light focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
                 >
-                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center border ${on ? 'border-accent bg-accent text-surface-deepest' : 'border-surface-faint/70'}`} aria-hidden>
+                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center border ${on ? 'border-accent bg-accent text-accent-foreground' : 'border-surface-faint/70'}`} aria-hidden>
                     {on && <Check className="h-3 w-3" />}
                   </span>
                   <span className="truncate">{name}</span>
@@ -246,7 +246,7 @@ export function EquipmentSelectionSection({
       {hasVenue && (
         // The add box sits under the scrolling table (not inside it), so the scroll shadow never covers it.
         <div className="flex-1 min-h-0 flex flex-col border border-surface-liner">
-        <ScrollShadow className="flex-1 min-h-0" hideScrollBar style={{ overflow: 'auto' }}>
+        <div className="flex-1 min-h-0 overflow-y-auto">
           <table className="w-full border-collapse text-left text-sm" data-testid="event-equipment-table">
             <thead className="sticky top-0 z-10 bg-surface-deep text-xs uppercase tracking-wider text-surface-faint">
               <tr>
@@ -265,7 +265,7 @@ export function EquipmentSelectionSection({
                 <th className="px-2 py-2 font-semibold">Equipment</th>
                 <th className={`${fit} px-2 py-2 font-semibold`}>Default Location</th>
                 {units.length > 0 && <th className={`${fit} px-2 py-2 font-semibold`}>Team</th>}
-                <th className="w-8 py-2 pl-0 pr-2" />
+                <th className="relative w-8 py-2 pl-0 pr-2"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -305,7 +305,7 @@ export function EquipmentSelectionSection({
               ))}
             </tbody>
           </table>
-        </ScrollShadow>
+        </div>
                   <div className="flex flex-none items-center gap-2 border-t border-surface-liner bg-surface-deep py-1.5 pl-2">
                     <Input
                       placeholder="Add equipment for this event"
@@ -323,7 +323,7 @@ export function EquipmentSelectionSection({
                       className="flex-1"
                       classNames={SMALL_FIELD_CLASSNAMES}
                     />
-                    <Button isIconOnly size="sm" onPress={addCustomEquipment} aria-label="Add equipment" className="mr-2 h-8 w-8 min-w-8 flex-none bg-accent p-0 text-surface-light hover:bg-accent/90" isDisabled={!newEquipName.trim()}>
+                    <Button isIconOnly size="sm" onPress={addCustomEquipment} aria-label="Add equipment" className="mr-2 h-8 w-8 min-w-8 flex-none bg-accent p-0 text-accent-foreground hover:bg-accent/90" isDisabled={!newEquipName.trim()}>
                       <Plus className="h-4 w-4" />
                     </Button>
                   </div>

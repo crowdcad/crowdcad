@@ -3,6 +3,8 @@
 import { usePathname } from 'next/navigation';
 import AppNavbar from '@/components/layout/appnavbar';
 import { extensions } from '@/extensions';
+import PageTitle from '@/components/layout/pagetitle';
+import SkipLink from '@/components/layout/skiplink';
 import SecondFactorGate from '@/components/auth/secondfactorgate';
 import { useAuth } from '@/hooks/useauth';
 
@@ -19,6 +21,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <SkipLink />
+      <PageTitle />
       {!isLiteRoute && !isPackChrome && !isTrainingPlayer && !isSignedOutHome && <AppNavbar />}
       <div>{children}</div>
       {!isLiteRoute && !isPackChrome && <SecondFactorGate />}

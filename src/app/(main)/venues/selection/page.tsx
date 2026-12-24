@@ -24,6 +24,7 @@ import VenuePreviewMap, { venueLayers, type MapPick } from '@/components/venues/
 import { isStandardPost, postName } from '@/lib/standardPosts';
 import { WithPlus } from '@/components/settings/blocks';
 import { toast } from 'react-toastify';
+import { isPracticeEvent, withMember } from '@/extensions';
 
 type Access = 'all' | 'mine' | 'shared' | 'org';
 type Tab = 'events' | 'locations' | 'equipment';
@@ -644,15 +645,25 @@ export default function VenueSelection() {
                     {label} <span className="font-mono font-normal text-surface-faint">{list.length}</span>
                   </span>
                   {action && (
-                    <button
-                      type="button"
-                      onClick={action.run}
-                      disabled={isStartingEvent}
-                      className={`${ROW_ACTION} disabled:opacity-60`}
-                      data-testid={`venue-events-${key}-add`}
-                    >
-                      <WithPlus>{action.label}</WithPlus>
-                    </button>
+                    <span className="flex items-center gap-4">
+                      {key === 'live' &&
+                        withMember('venueActions').flatMap((x) =>
+                          x.venueActions.map((a) => (
+                            <button key={a.id} type="button" onClick={() => router.push(a.href(selectedVenue!.id))} className={ROW_ACTION} data-testid={`venue-action-${a.id}`}>
+                              <WithPlus>{a.label}</WithPlus>
+                            </button>
+                          )),
+                        )}
+                      <button
+                        type="button"
+                        onClick={action.run}
+                        disabled={isStartingEvent}
+                        className={`${ROW_ACTION} disabled:opacity-60`}
+                        data-testid={`venue-events-${key}-add`}
+                      >
+                        <WithPlus>{action.label}</WithPlus>
+                      </button>
+                    </span>
                   )}
                 </div>
               </th>
@@ -670,6 +681,7 @@ export default function VenueSelection() {
                   <td className="px-3 py-2 md:px-4">
                     <div className="flex min-w-0 items-baseline gap-2">
                       <span className="truncate font-semibold">{event.name || 'Untitled Event'}</span>
+                      {isPracticeEvent(event) && <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-accent">Practice</span>}
                       {event.isOrgEvent && <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-accent">Org</span>}
                       {event.legalHold && (
                         <span role="img" aria-label="Legal hold" title="Legal hold" className="shrink-0 self-center text-status-blue">
@@ -723,8 +735,10 @@ export default function VenueSelection() {
           const clinic = typeof post !== 'string' && post.isClinic;
           const pick: MapPick = { kind: 'post', layer: layerIdx, name: postName(post) };
           return (
-            <tr key={`${postName(post)}-${i}`} data-pick={pickKey(pick)} className={rowPickClass(pickKey(pick))} onClick={() => setPicked(pick)} aria-selected={pickKey(picked) === pickKey(pick)}>
-              <td className="truncate px-3 py-2 font-medium md:px-4">{postName(post)}</td>
+            <tr key={`${postName(post)}-${i}`} data-pick={pickKey(pick)} className={rowPickClass(pickKey(pick))} onClick={() => setPicked(pick)}>
+              <td className="truncate px-3 py-2 font-medium md:px-4">
+                <button type="button" className="max-w-full truncate text-left" aria-pressed={pickKey(picked) === pickKey(pick)}>{postName(post)}</button>
+              </td>
               <td className="hidden truncate px-3 py-2 text-surface-faint sm:table-cell">{layer || '–'}</td>
               <td className={`px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider md:px-4 ${standard ? 'text-accent' : clinic ? 'text-status-green' : 'text-surface-faint'}`}>
                 {standard ? 'Standard post' : clinic ? 'Clinic' : 'Location'}
@@ -750,8 +764,10 @@ export default function VenueSelection() {
         {shownEquipment.map((item) => {
           const pick: MapPick = { kind: 'equipment', name: item.name };
           return (
-            <tr key={item.id} data-pick={pickKey(pick)} className={rowPickClass(pickKey(pick))} onClick={() => setPicked(pick)} aria-selected={pickKey(picked) === pickKey(pick)}>
-              <td className="truncate px-3 py-2 font-medium md:px-4">{item.name}</td>
+            <tr key={item.id} data-pick={pickKey(pick)} className={rowPickClass(pickKey(pick))} onClick={() => setPicked(pick)}>
+              <td className="truncate px-3 py-2 font-medium md:px-4">
+                <button type="button" className="max-w-full truncate text-left" aria-pressed={pickKey(picked) === pickKey(pick)}>{item.name}</button>
+              </td>
               <td className="truncate px-3 py-2 text-right text-surface-faint md:px-4">{item.location || '–'}</td>
             </tr>
           );

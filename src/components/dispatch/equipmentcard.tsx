@@ -7,7 +7,8 @@ import {
   Card, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem,
   Select, SelectItem, Autocomplete, AutocompleteItem
 } from '@heroui/react';
-import { ChevronDown, ChevronUp, MapPin, MoreVertical, Map as MapIcon, X } from '@/components/ui/icons';
+import { MapPin, MoreVertical, Map as MapIcon, X } from '@/components/ui/icons';
+import ExpandButton from './expandbutton';
 import type { Event, EquipmentItem } from '@/app/types';
 import TrackingTextEntry from '@/components/dispatch/trackingtextentry';
 import { useDispatchTerms } from '@/lib/dispatchVocabulary/context';
@@ -120,6 +121,8 @@ export default function EquipmentCard({
 
   return (
     <Card
+      role="group"
+      aria-label={equipment.name}
       className={`dispatch-shell-card ${expanded ? 'dispatch-shell-card--open' : ''} w-full border-0 transition-colors duration-200 ${expanded ? 'rounded-2xl bg-surface-deep shadow-sm' : 'rounded-none bg-transparent shadow-none hover:bg-surface-deep'}`}
       data-testid={`equipment-card-${equipment.name}`}
     >
@@ -140,9 +143,7 @@ export default function EquipmentCard({
         </div>
 
         <div className="absolute top-0 right-0 pt-3 pr-3 flex items-center gap-2">
-          <div className="text-surface-light/70">
-            {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </div>
+          <ExpandButton expanded={expanded} onToggle={() => setExpanded(v => !v)} name={equipment.name} />
 
           {hasVenueMap && (
             <button
@@ -245,6 +246,7 @@ export default function EquipmentCard({
             {/* Location */}
             <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="min-w-0 flex-[1.5]">
               <Autocomplete
+                clearButtonProps={{ 'aria-label': 'Clear' }}
                 aria-label="Location"
                 startContent={(
                   <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center">
@@ -307,6 +309,7 @@ export default function EquipmentCard({
                 className={`mt-3 dispatch-expand-fade ${expanded ? 'dispatch-expand-fade--open pointer-events-auto' : 'pointer-events-none'}`}
                 onClick={e => e.stopPropagation()}
                 aria-hidden={!expanded}
+                inert={!expanded}
               >
               <div className="text-sm font-semibold text-surface-light mb-2">{t('Equipment Details')}</div>
               <div className="text-sm text-surface-light mb-2 space-y-1">

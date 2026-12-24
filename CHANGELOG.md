@@ -14,16 +14,92 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ## [Unreleased]
 
+---
+
+## [1.9.0] - 2026-12-23
+
+Boards keep working with no connection, offline maps, keyboard and screen reader support, and a cleaner board and map.
+
+### Upgrade notes
+
+Do these when you update, and not while an event is running:
+
+- PocketBase: run `node scripts/setup-pocketbase.js` again for the new venue and surge fields
+- Firebase: nothing to do, the rules are the same
+- Opening boards with no connection needs an https address
+
+### Added
+
+- Status in the board's top bar: connection, unsent changes and storage. Click it for what's waiting, what the server refused and why, with Try again, Copy and Discard
+- Boards open and reload with no connection, from a copy kept on the computer for up to 7 days (https addresses only)
+- Offline maps: venue setup can save the streets around a venue, and boards on other computers offer to save them too. Venue map images are saved with the event
+- Signing out asks first while changes are unsent
+- Offline PIN (Profile > Security) unlocks the idle lock on this browser when there's no connection
+- Skip to content link on every page, and each page has its own tab title
+- Maps can be set up from the keyboard: arrow keys move a crosshair and Enter places a location or an area's point. F finishes the area, and so does Enter on its first point
+- Place search tries OpenStreetMap's own search when the usual one doesn't answer
+- Places on the map get an icon from their name: restrooms, water, food, command posts, parking, information, stages, elevators, stairs and gates
+- Show on map can hide locations by kind, like clinics or restrooms
+- Move button on each location, so nothing has to be dragged, and a Finish button when drawing an area
+- Markers on the dispatch map can be reached with Tab
+- Alt+L switches the list on the left of the dispatch board. Tab moves between controls like it does everywhere else
+
+### Changed
+
+- Map pins are rounder with a dot in the middle, the same on every map
+- Map layers switch with plain, larger chevrons
+- The bouncing arrow that points out a location shows only on the dispatch map; elsewhere the corner marks do it
+- Hovering a stack of markers lists ten at a time, and the list scrolls
+- Remove buttons on a call's team chips are clearer
+- An event on legal hold has a blue lock in the venue's event list instead of the words
+- Darker text colours in light mode, and dark text on the blue buttons, so everything is easier to read
+- Pinch zoom works on phones
+- Light mode: fields are white with a thin edge, and one blue is used for text, lines and buttons, easier to tell from green
+- Number fields have plain, sharp up and down arrows (not in Firefox, which draws its own)
+- The stripes on resolved calls are fainter, so the text reads better
+- The status panel says "Status: Connected" in its title and has a bar for storage used. The top bar's status no longer animates
+- The board's top bar shows the event's name beside the clock, plain icons instead of boxed buttons, and an exit icon instead of Venues
+- The connection sign is a set of bars, crossed out when offline. A small number above the word counts the changes still to send; point at it for what it means
+- Zones on the map are a colored edge instead of a tint over everything. A zone fills while you point at it or while a call in it waits for a team
+- Location pins are dark gray, locations that aren't posts at the event are small squares, and clinics are white with a red cross
+- The dark street map is charcoal instead of blue
+- Browser tab names are plain, like "Venue setup"
+- Add Call above the map matches the map type and search beside it
+- When the whole map is one area, it has no fill and a lighter outline
+- Sections that open inside a panel slide open and closed
+- The CrowdCAD name in the logo is drawn from the same bars as the icon
+- Lists no longer fade out at the ends when they scroll
+
 ### Fixed
 
+- Dispatch board: quick changes save in the order they were made. A slow save could land after a newer one and undo it
+- Phone tutorials fit the window at any size, with nothing to scroll around the phone
+- Two tabs open on one event no longer overwrite each other's unsent changes
+- PocketBase: changes made while the database can't be reached are kept and sent later, instead of being lost with an error
+- PocketBase: a board catches up on other dispatchers' changes after an outage
+- Protect in the status panel says so when the browser refuses, instead of doing nothing
+- The board warns when the browser can't keep an unsent change
+- A change to a call someone else deleted is reported instead of dropped
+- Losing the connection no longer turns a dispatcher's screen into a responder's, or turns the idle lock setting off
+- The idle lock no longer starts with no connection unless an offline PIN can unlock it
+- Logs say Unavailable instead of its old name, On Break
+- Editing a venue shows the setup steps already done, and it can be saved from any step.
+- The logo's ™ is no longer cut off
+- When the browser won't protect saved events, the board links to the docs on storage protection
 - Event summary: teams no longer show as busy after they're free, and breaks count
-- PocketBase: surge periods and surge settings are saved. Run `scripts/setup-pocketbase.js` again on an existing install
+- PocketBase: surge periods and surge settings are saved
+- Team, equipment and call rows open from the keyboard, and calls can be edited without a mouse
+- Focus goes back where it was after you close a panel, submit a call or edit a cell
+- Dragging or renaming a location no longer changes the wrong one when some locations aren't on the map
+- Buttons that were only an icon have names for screen readers
+- Home and event summary fit narrow screens
 
 ### Security
 
 - Contact form: what's typed is escaped in the email, long messages are refused and each address can send five a minute
 - CSV exports: text that a spreadsheet would run as a formula is made safe in every export
 - Images load only from this install's own storage bucket
+- Updated `glob` and `minimatch`, used by the Firebase server library, for GHSA-3g3m-2fjr-6pw4, GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4
 
 ---
 

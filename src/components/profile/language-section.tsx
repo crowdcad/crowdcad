@@ -176,7 +176,7 @@ export default function LanguageSection() {
                   <span className="text-sm text-surface-light truncate block">
                     {preset.name}
                     {preset.createdByName ? (
-                      <span className="text-surface-light/50"> — by {preset.createdByName}</span>
+                      <span className="text-surface-faint"> — by {preset.createdByName}</span>
                     ) : null}
                   </span>
                 </div>
@@ -274,7 +274,7 @@ export default function LanguageSection() {
                 onPress={handleCreateFromTemplate}
                 isDisabled={creating || !newPresetName.trim()}
                 radius="lg"
-                className="px-4 bg-accent hover:bg-accent/90 text-surface-light"
+                className="px-4 bg-accent hover:bg-accent/90 text-accent-foreground"
               >
                 Create preset
               </Button>
@@ -314,7 +314,7 @@ export default function LanguageSection() {
                 if (!categoryTerms?.length) return null;
                 return (
                   <div key={category} className="space-y-2">
-                    <p className="text-xs uppercase tracking-wide text-surface-light/50">
+                    <p className="text-xs uppercase tracking-wide text-surface-faint">
                       {DISPATCH_TERM_CATEGORY_LABELS[category]}
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -353,7 +353,7 @@ export default function LanguageSection() {
                         onPress={handleSave}
                         isDisabled={saving}
                         radius="lg"
-                        className="px-4 bg-accent hover:bg-accent/90 text-surface-light"
+                        className="px-4 bg-accent hover:bg-accent/90 text-accent-foreground"
                       >
                         Save changes
                       </Button>
@@ -391,7 +391,7 @@ export default function LanguageSection() {
                           onPress={handleSave}
                           isDisabled={saving || !forkName.trim()}
                           radius="lg"
-                          className="px-4 bg-accent hover:bg-accent/90 text-surface-light"
+                          className="px-4 bg-accent hover:bg-accent/90 text-accent-foreground"
                         >
                           Save as new preset
                         </Button>

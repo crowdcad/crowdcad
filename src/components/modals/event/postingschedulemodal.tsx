@@ -252,7 +252,7 @@ export default function PostingScheduleModal({
                           >
                             {editingTime?.originalTime === time ? (
                               <input
-                                value={editingTime.newTime}
+                                aria-label="Change time (HH:MM)" value={editingTime.newTime}
                                 onChange={e =>
                                   setEditingTime({ originalTime: time, newTime: e.target.value })
                                 }
@@ -267,14 +267,14 @@ export default function PostingScheduleModal({
                                 className="w-full p-1 rounded bg-surface-deep text-surface-light border border-surface-liner outline-none"
                               />
                               ) : (
-                              <span
+                              <button type="button" title="Change this time"
                                 onClick={() =>
                                   setEditingTime({ originalTime: time, newTime: time })
                                 }
                                 className="cursor-pointer hover:text-status-blue"
                               >
                                 {formatTimeLabel(time)}
-                              </span>
+                              </button>
                             )}
                           </th>
                         );
@@ -336,7 +336,7 @@ export default function PostingScheduleModal({
                             >
                               {editingTime?.originalTime === time ? (
                                 <input
-                                  value={editingTime.newTime}
+                                  aria-label="Change time (HH:MM)" value={editingTime.newTime}
                                   onChange={e =>
                                     setEditingTime({ originalTime: time, newTime: e.target.value })
                                   }
@@ -351,14 +351,14 @@ export default function PostingScheduleModal({
                                   className="w-full p-1 rounded bg-surface-deep text-surface-light border border-surface-liner outline-none text-xs"
                                 />
                               ) : (
-                                <span
+                                <button type="button" title="Change this time"
                                   onClick={() =>
                                     setEditingTime({ originalTime: time, newTime: time })
                                   }
                                   className="cursor-pointer hover:text-status-blue text-xs"
                                 >
                                   {formatTimeLabel(time)}
-                                </span>
+                                </button>
                               )}
                             </th>
                           );

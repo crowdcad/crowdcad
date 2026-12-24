@@ -97,7 +97,7 @@ export default function EditProfileForm({
         <Button type="button" onPress={onClose} isDisabled={saving} className="border border-status-red px-4 py-2 text-status-red hover:bg-status-red/10" variant="bordered">
           Cancel
         </Button>
-        <Button type="submit" className="bg-accent px-4 py-2 text-surface-light hover:bg-accent/90" isLoading={saving}>
+        <Button type="submit" className="bg-accent px-4 py-2 text-accent-foreground hover:bg-accent/90" isLoading={saving}>
           Save Changes
         </Button>
       </div>

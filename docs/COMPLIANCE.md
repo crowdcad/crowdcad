@@ -1,6 +1,6 @@
 # Security settings and your risk assessment
 
-CrowdCAD is software your organization runs on its own Firebase project or PocketBase server. It isn't certified under HIPAA or any other law, and using it doesn't make an organization compliant with anything. What it gives you is a set of controls. Your organization decides which ones it needs, in its own risk assessment, and is responsible for how it runs and uses them.
+CrowdCAD is software your organization runs on its own Firebase project or PocketBase server. Compliance with HIPAA and similar laws depends on the organization, not on the software alone, and there is no official HIPAA certification for software ([HHS doesn't endorse private ones](https://www.hhs.gov/hipaa/for-professionals/faq/2003/are-we-required-to-certify-our-organizations-compliance-with-the-standards/index.html)). CrowdCAD is provided as is, with a set of controls that support compliance. Your organization decides which ones it needs, in its own risk assessment, and is responsible for how it runs and uses them.
 
 Most of these settings are off until an admin turns them on, because the right answer depends on how you work. A staffed, secured command post with a team map on the wall needs different settings from laptops carried around a public venue.
 
@@ -14,6 +14,7 @@ Most of these settings are off until an admin turns them on, because the right a
 | [Two-step sign-in](#two-step-sign-in) | Off | Settings > Security; each person in Profile > Security |
 | Security headers and Content Security Policy | Sent; the policy only reports until `CSP_ENFORCE=on` | `.env`, see [SECURITY.md](../SECURITY.md) |
 | No telemetry | Nothing is sent to CrowdCAD or analytics services | [SECURITY.md](../SECURITY.md#no-telemetry) |
+| [Copies on dispatch computers](#what-stays-on-the-computer) | Kept while signed in, up to 7 days | Automatic, on https addresses |
 | Lite mode | No account; data stays in that browser until deleted or exported | `/lite` |
 | [Retention](#retention) | Off: ended events are kept until someone deletes them | Settings > Records |
 | [Legal hold](#legal-hold) | No event held | An event's summary page |
@@ -30,9 +31,33 @@ The log doesn't record who viewed what. For reads, turn on your backend's own lo
 
 With the idle lock on, a signed-in dispatch page covers itself after the minutes you set without any input, and asks for the password (and the two-step code, if the account has one) again. Data keeps updating underneath, so nothing is missed. Reloading the page or opening a new tab doesn't get around it. "Sign out instead" ends the session.
 
+The password needs the server. When there's no connection:
+
+- **With an offline PIN**, the lock comes on as usual and takes the PIN. Each person sets their own, per browser, in Profile > Security, after entering their password. It works only while the server can't be reached, and stops after 5 wrong tries until the next password unlock. It needs an https address.
+- **Without one**, the lock waits until the connection is back, because nobody could unlock the board, and the status in the top bar says so. Someone who cuts the connection can therefore keep an unlocked screen from locking, so set PINs on dispatch computers, or keep them staffed.
+- A screen that is already locked stays locked.
+
+An unlock made with no connection may be missing from the audit log.
+
 A **display board** is a browser an admin has marked, in Settings > Security, as a screen in a staffed, secured area, such as a team map on a command-post wall. The idle lock never covers it. The mark belongs to that browser only, and turning it on or off is recorded in the audit log.
 
 If your organization is subject to HIPAA, note that its automatic-logoff specification (45 CFR 164.312(a)(2)(iii)) is "addressable" and names no time limit. Your risk assessment decides whether you need a lock and how long it waits. If you decide you don't, write down why, for example that dispatch positions are always staffed and in a secured area.
+
+## What stays on the computer
+
+So a board can open and reload with no connection, a dispatch computer keeps, in the browser:
+
+| What | How long |
+|---|---|
+| The app's own files and the board's empty page (no event data) | Until replaced by a newer version |
+| A copy of each event opened on it, patient details included | Until sign-out, the event's end, or 7 days |
+| The venue's map images | Until no event copy is left on the computer |
+| Street maps saved for a venue (public map data) | Until turned off in venue setup, or the browser's data is cleared |
+| Changes not sent yet, and changes the server refused | Until sent or discarded, also across sign-outs |
+
+Event copies are encrypted with a key the browser doesn't hand out. That keeps them out of a file search. **It doesn't protect a stolen or copied disk**, because the key is in the same browser profile, and unsent changes aren't encrypted. Use full-disk encryption and a screen lock on every dispatch computer, and sign out on shared ones.
+
+Copies are only kept on https addresses. The status in the board's top bar shows whether a board is ready to work offline.
 
 ## Two-step sign-in
 
@@ -135,7 +160,7 @@ gcloud firestore backups schedules list --database="(default)" --project=YOUR_PR
 
 ## Deploying for regulated use
 
-CrowdCAD doesn't make a deployment compliant with HIPAA, FERPA, state privacy laws or anything else. If your organization has obligations like these, work through this list with whoever is responsible for them. It covers what CrowdCAD touches, not your whole program.
+Compliance with HIPAA, FERPA and state privacy laws depends on how your organization sets up and runs CrowdCAD. If your organization has obligations like these, work through this list with whoever is responsible for them. It covers what CrowdCAD touches, not your whole program.
 
 **Agreements**
 - Sign a Business Associate Agreement (or your sector's equivalent) with your hosting provider before any patient data goes in. Your organization signs it as a legal entity, so it needs one first, not a volunteer's personal account.

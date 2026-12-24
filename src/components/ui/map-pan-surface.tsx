@@ -39,6 +39,7 @@ export default function MapPanSurface({
   return (
     <div
       ref={containerRef}
+      data-map-viewport
       className={className}
       onWheel={onWheel}
       onMouseDown={onMouseDown}

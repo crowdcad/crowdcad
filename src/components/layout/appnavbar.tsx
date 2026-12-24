@@ -1,4 +1,8 @@
 "use client";
+import { useSignOutCheck } from '@/hooks/useSignOutCheck';
+import { ExitDoor } from '@/components/ui/icons';
+import { answerWait } from '@/lib/offline/connection';
+import { loadSavedEvent } from '@/lib/offline/savedEvents';
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -21,7 +25,7 @@ import {
 } from "@heroui/react";
 
 import HelpButton from '@/components/training/HelpButton';
-import { BrandLogo, navLinkClass, NavbarEndActions, NavbarSlot, LiveClock, LoginModalLazy, MobileMenuAccountItems } from '@/components/layout/navbarshared';
+import { BrandLogo, navLinkClass, NavbarEndActions, NavbarSlot, LiveClock, NavbarEventName, NAVBAR_ICON_BUTTON_CLASS, LoginModalLazy, MobileMenuAccountItems } from '@/components/layout/navbarshared';
 
 export default function AppNavbar() {
   const router = useRouter();
@@ -57,32 +61,45 @@ export default function AppNavbar() {
   // a flash of nothing.
   const [postingScheduleEnabled, setPostingScheduleEnabled] = useState(true);
   const [eventEnded, setEventEnded] = useState(false);
+  const [eventName, setEventName] = useState('');
   const [eventOwnerId, setEventOwnerId] = useState<string | null>(null);
 
+  const uid = user?.uid;
   useEffect(() => {
     let cancelled = false;
+    let answered = false;
+    const show = (data: Event | null) => {
+      setPostingScheduleEnabled(hasPostingSchedule(data));
+      setEventEnded(data ? isEventEnded(data) : false);
+      setEventOwnerId(data?.userId ?? null);
+      setEventName(data?.name ?? '');
+    };
+    // With no connection: the copy the board opens from.
+    const showSaved = async () => {
+      if (!isDispatch || !dispatchEventId || !uid) return;
+      const copy = await loadSavedEvent(decodeURIComponent(dispatchEventId), uid).catch(() => null);
+      if (copy && !cancelled && !answered) show(copy.event);
+    };
+    const waiting = setTimeout(() => void showSaved(), answerWait());
 
     const loadDispatchNavState = async () => {
       if (!isDispatch || !dispatchEventId) {
         setPostingScheduleEnabled(true);
         setEventEnded(false);
         setEventOwnerId(null);
+        setEventName('');
         return;
       }
 
       try {
         const docSnap = await dbService.getDocument<Event>('events', decodeURIComponent(dispatchEventId));
         if (cancelled) return;
-
-        const data = docSnap.exists ? docSnap.data : null;
-
-        setPostingScheduleEnabled(hasPostingSchedule(data));
-        setEventEnded(data ? isEventEnded(data) : false);
-        setEventOwnerId(data?.userId ?? null);
+        answered = true;
+        show(docSnap.exists ? docSnap.data : null);
       } catch {
-        if (!cancelled) {
-          setPostingScheduleEnabled(true);
-        }
+        if (cancelled) return;
+        setPostingScheduleEnabled(true);
+        void showSaved();
       }
     };
 
@@ -90,8 +107,9 @@ export default function AppNavbar() {
 
     return () => {
       cancelled = true;
+      clearTimeout(waiting);
     };
-  }, [isDispatch, dispatchEventId]);
+  }, [isDispatch, dispatchEventId, uid]);
 
   // Only the event's creator or a site admin can end it.
   const canEndEvent = isAdmin || (!!user && !!eventOwnerId && user.uid === eventOwnerId);
@@ -121,12 +139,8 @@ export default function AppNavbar() {
           onClick: () => window.dispatchEvent(new CustomEvent('open-end-event')),
         }]
       : []),
-    {
-      label: "Venues",
-      onClick: () => router.push('/venues/selection'),
-      isActive: pathname === '/venues/selection'
-    },
   ];
+  const leaveBoard = () => router.push('/venues/selection');
 
   const isActive = (href: string) => pathname === href;
   // 56px in all, counting the 1px bottom border off the dispatch screen, so a page sized to 100dvh - 3.5rem
@@ -141,6 +155,7 @@ export default function AppNavbar() {
   // Optional: You can add logic here to check if the user is actually an admin
   // const isAdmin = user?.email === "admin@yourdomain.com"; 
 
+  const { askToSignOut, dialog: signOutDialog } = useSignOutCheck();
   const onLogout = async () => {
     await authService.signOut();
     document.cookie = "ccad_auth=0; Max-Age=0; Path=/; SameSite=Lax";
@@ -171,8 +186,8 @@ export default function AppNavbar() {
         }}
       >
         <div className={`flex w-full items-center justify-between ${containerWidthClass} mx-auto`}>
-          <div className="relative z-[30] min-w-0 flex items-center gap-2 sm:gap-4 md:gap-6">
-            <NavbarBrand>
+          <div className="relative z-[30] min-w-0 flex flex-1 items-center gap-2 sm:gap-4 md:gap-6">
+            <NavbarBrand className="shrink-0 !grow-0 !basis-auto">
               <BrandLogo full={!isDispatch} onClick={() => router.push("/")} />
               {/* LiveClock next to logo when on dispatch page */}
               {isDispatch && (
@@ -181,6 +196,7 @@ export default function AppNavbar() {
                 </div>
               )}
             </NavbarBrand>
+            {isDispatch && <NavbarEventName name={eventName} />}
             {/* Organization selector removed — use Profile > Affiliations instead */}
 
             {/* Desktop nav links */}
@@ -190,18 +206,22 @@ export default function AppNavbar() {
           >
             {isDispatch ? (
               // Dispatch page navigation
-              dispatchItems.map(({ label, onClick, isActive: itemActive }) => (
+              <>{dispatchItems.map(({ label, onClick }) => (
                 <NavbarItem key={label}>
                   <button
                     onClick={onClick}
-                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-sm font-medium transition ${
-                      itemActive ? "text-surface-light" : "text-surface-light hover:text-accent"
-                    }`}
+                    className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-sm font-medium transition text-surface-light hover:text-accent"
                   >
                     {t(label)}
                   </button>
                 </NavbarItem>
-              ))
+              ))}
+                <NavbarItem>
+                  <button type="button" onClick={leaveBoard} aria-label="Exit to venues" title="Exit to venues" className={NAVBAR_ICON_BUTTON_CLASS} data-testid="leave-board">
+                    <ExitDoor className="size-4" />
+                  </button>
+                </NavbarItem>
+              </>
             ) : (
               navItems.map(({ label, href }) => (
                 <NavbarItem key={href} isActive={isActive(href)}>
@@ -227,7 +247,7 @@ export default function AppNavbar() {
               }}
               onProfile={() => router.push("/profile")}
               onSettings={isAdmin ? () => router.push("/settings") : undefined}
-              onLogout={onLogout}
+              onLogout={() => askToSignOut(onLogout)}
               square={!isDispatch}
             />
         </div>
@@ -235,7 +255,7 @@ export default function AppNavbar() {
         {/* MOBILE MENU */}
         <NavbarMenu className="bg-surface-deep border-t border-surface-liner pt-6">
           {isDispatch ? (
-            dispatchItems.map(({ label, onClick}) => (
+            [...dispatchItems, { label: 'Exit to venues', onClick: leaveBoard }].map(({ label, onClick}) => (
               <NavbarMenuItem key={label}>
                 <button
                   onClick={() => {
@@ -271,12 +291,13 @@ export default function AppNavbar() {
               setLoginMode(mode);
               setLoginOpen(true);
             }}
-            onLogout={onLogout}
+            onLogout={() => askToSignOut(onLogout)}
             showSettings={isAdmin}
           />
         </NavbarMenu>
       </Navbar>
 
+      {signOutDialog}
       {loginOpen && (
         <LoginModalLazy
           open={loginOpen}

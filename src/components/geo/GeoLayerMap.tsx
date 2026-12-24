@@ -43,6 +43,8 @@ export interface GeoLayerMapProps {
   className?: string;
   /** Clicks on the map (placing a post, drawing a zone). */
   onMapClick?: (p: LatLng) => void;
+  /** See BasemapView. */
+  placingTask?: string;
   /** Makes posts draggable. */
   onPostMove?: (postIdx: number, p: LatLng) => void;
   onPostClick?: (postIdx: number) => void;
@@ -63,6 +65,10 @@ export interface GeoLayerMapProps {
   showPosts?: boolean;
   /** Fly to a position; change `key` to fly again. */
   focus?: { key: number; lat: number; lng: number } | null;
+  /** Fill zones with their colour, for setup, where their shape is the point. Otherwise only their edges are coloured (ZONE_EDGE). */
+  fillZones?: boolean;
+  /** Zones filled because a call in them is waiting (waitingZoneIds). */
+  litZoneIds?: string[];
   /** Heat cells drawn over the map (a TAK event's location history on the summary). */
   heat?: HeatPoint[] | null;
 }
@@ -71,6 +77,7 @@ export default function GeoLayerMap({
   layer,
   className,
   onMapClick,
+  placingTask,
   onPostMove,
   onPostClick,
   postsClickableWhilePlacing = false,
@@ -83,6 +90,8 @@ export default function GeoLayerMap({
   showPosts = true,
   heat,
   focus,
+  fillZones = false,
+  litZoneIds,
 }: GeoLayerMapProps) {
   const [basemapId] = usePref<string>(PREF.alignBasemap, DEFAULT_BASEMAP_ID);
   const [opacity] = usePref<number>(PREF.imageOpacity, DEFAULT_GEO_IMAGE_OPACITY);
@@ -102,14 +111,14 @@ export default function GeoLayerMap({
 
   const shapes = useMemo<GeoShape[]>(() => {
     const out: GeoShape[] = [];
-    if (area) out.push({ id: 'area', coords: area.polygon, color: '#3eb1fd', closed: true, fillOpacity: 0.04, dashed: true });
+    if (area) out.push({ id: 'area', coords: area.polygon, color: '#3eb1fd', closed: true, fillOpacity: 0, dashed: true, lineOpacity: 0.8 });
     for (const zone of layer.zones ?? []) {
       const coords = zoneLatLngs(zone, layer);
-      if (coords) out.push({ id: zone.id, coords, color: zone.color, closed: true, fillOpacity: 0.2, striped: !!zone.isDispatchZone });
+      if (coords) out.push({ id: zone.id, coords, color: zone.color, closed: true, fillOpacity: 0.2, striped: !!zone.isDispatchZone, edge: !fillZones, lit: litZoneIds?.includes(zone.id) });
     }
     if (draftZone) out.push(...areaDraftShapes('draft', draftZone.coords, draftZone.color, !!draftZone.closed));
     return out;
-  }, [area, layer, draftZone]);
+  }, [area, layer, draftZone, fillZones, litZoneIds]);
 
   // A focus request overrides the fitted view until the layer changes.
   const focusView: BasemapViewRequest | undefined = focus ? { key: 100_000 + focus.key, center: { lat: focus.lat, lon: focus.lng }, zoom: 18 } : undefined;
@@ -136,6 +145,7 @@ export default function GeoLayerMap({
       className={className}
       basemapId={validChoice(basemapId, DEFAULT_BASEMAP_ID)}
       onMapClick={onMapClick ? (p) => onMapClick({ lat: p.lat, lng: p.lon }) : undefined}
+      placingTask={placingTask}
       cursor={cursor}
       image={alignment && layer.mapUrl ? { url: layer.mapUrl, corners: imageCorners(alignment), opacity } : null}
       shapes={shapes}
