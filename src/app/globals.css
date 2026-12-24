@@ -24,8 +24,11 @@
   /* Surface text & border variables used by Tailwind surface.* tokens (light theme) */
   --surface-text: 240 10% 3.9%;
   --surface-text-strong: 240 6% 2.5%;
-  --surface-text-muted: 240 3.8% 46.1%;
+  --surface-text-muted: 240 4% 34%;
   --surface-border: 240 5.9% 80%;
+  --resolved-stripe: 0.3;
+  --resolved-stripe-card: 0.5;
+  --step-arrows: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 20' fill='none' stroke='%23000' stroke-width='1.75' stroke-miterlimit='8'%3E%3Cpath d='M2 7.5 L6 3.5 L10 7.5 M2 12.5 L6 16.5 L10 12.5'/%3E%3C/svg%3E");
   /* Brand palette (marketing pages and the home page's story): the app's surfaces with lighter cards, darker lines
      and muted text, the signal orange and the live blue */
   --brand-surface: 40 10% 98.5%;
@@ -392,7 +395,7 @@ grammarly-card,
 }
 
 #nprogress .bar {
-  background: #3eb1fd;
+  background: rgb(var(--text-accent));
   position: fixed;
   z-index: 99999;
   top: 0;
@@ -407,7 +410,7 @@ grammarly-card,
   right: 0px;
   width: 100px;
   height: 100%;
-  box-shadow: 0 0 10px #3eb1fd, 0 0 5px #3eb1fd;
+  box-shadow: 0 0 10px rgb(var(--text-accent)), 0 0 5px rgb(var(--text-accent));
   opacity: 1.0;
   transform: rotate(3deg) translate(0px, -4px);
 }
@@ -432,12 +435,53 @@ grammarly-card,
   --tw-ring-offset-shadow: 0 0 #0000 !important;
 }
 
-/* Resolved call and clinic rows and cards: diagonal stripes in the color they take on hover, under the content. */
+/* Text fields and selects on the light theme: white with the same line as
+   everything else. HeroUI's own near-white fill all but vanished there. A field given its own fill by a
+   class keeps it: HeroUI then drops bg-default-100, which is what this matches. */
+html:not(.dark) :is([data-slot='input-wrapper'], [data-slot='trigger']).bg-default-100 {
+  background-color: #fff;
+  outline: 1px solid hsl(var(--surface-border));
+  outline-offset: -1px;
+}
+html:not(.dark) :is([data-slot='input-wrapper'], [data-slot='trigger']).bg-default-100:is(:hover, [data-focus='true'], [data-open='true']) {
+  outline-color: hsl(var(--surface-text));
+}
+html:not(.dark) [data-invalid='true'] :is([data-slot='input-wrapper'], [data-slot='trigger']) {
+  outline-color: rgb(var(--text-red));
+}
+
+/* A number field's step arrows: two plain sharp chevrons in the text's muted colour, always there, instead of the
+   browser's grey buttons. Fields that hide their arrows ([appearance:textfield]) keep them hidden. Firefox has no
+   way to style its own. */
+input[type='number']:not([class*='appearance:textfield'])::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 20px;
+  margin: 0 0 0 6px;
+  opacity: 1;
+  cursor: pointer;
+  background: hsl(var(--surface-text-muted));
+  -webkit-mask: var(--step-arrows) center / 12px 20px no-repeat;
+  mask: var(--step-arrows) center / 12px 20px no-repeat;
+}
+input[type='number']:not([class*='appearance:textfield'])::-webkit-inner-spin-button:hover {
+  background: hsl(var(--surface-text-strong));
+}
+
+/* HeroUI fades the ends of its scrolling lists (ScrollShadow, inside Select and Autocomplete too), which covers
+   headings and the first and last rows. The scrollbar is cue enough. */
+:is([data-top-scroll], [data-bottom-scroll], [data-top-bottom-scroll], [data-left-scroll], [data-right-scroll], [data-left-right-scroll]) {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+/* Resolved call and clinic rows and cards: faint diagonal stripes under the content, kept light enough to read over. */
 .tracking-resolved {
-  background-image: repeating-linear-gradient(135deg, hsl(var(--surface-border) / 0.6) 0 6px, transparent 6px 14px);
+  background-image: repeating-linear-gradient(135deg, hsl(var(--surface-border) / var(--resolved-stripe)) 0 7px, transparent 7px 14px);
 }
 .tracking-resolved-card {
-  background-image: repeating-linear-gradient(135deg, hsl(var(--surface-bg-1)) 0 6px, transparent 6px 14px);
+  background-image: repeating-linear-gradient(135deg, hsl(var(--surface-bg-1) / var(--resolved-stripe-card)) 0 7px, transparent 7px 14px);
 }
 
 /* Everything drawn on a map (controls, cards, labels, panels) has square corners in either UI style.
@@ -462,3 +506,8 @@ grammarly-card,
    toast. It takes the theme's muted text instead, and the full text colour on hover. */
 .Toastify__close-button { color: hsl(var(--surface-text-muted)); opacity: 1; }
 .Toastify__close-button:hover, .Toastify__close-button:focus { color: hsl(var(--surface-text)); opacity: 1; }
+
+/* The part of a date or time field you're in: HeroUI only tints it, too faintly to see (WCAG 1.4.11). */
+[role='spinbutton'][data-slot='segment']:focus {
+  outline: 2px solid rgb(var(--text-accent));
+}

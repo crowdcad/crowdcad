@@ -33,7 +33,7 @@ export default function SurgeToggleButton({ active, startedAt, onToggle }: Props
       type="button"
       onClick={onToggle}
       aria-pressed={active}
-      aria-label={active ? t('Disable surge') : t('Start surge')}
+      title={active ? t('Disable surge') : t('Start surge')}
       data-testid="surge-toggle-button"
       className={`self-start shrink-0 h-8 px-4 flex items-center rounded-md border text-sm sm:text-[15px] font-semibold tabular-nums transition-colors ${
         active

@@ -1,5 +1,6 @@
 import { extensions } from '@/extensions';
 import type { Event, TeamLogEntry } from '@/app/types';
+import { shownLogLine } from './logText';
 
 /**
  * The dispatch board's running Log view: every team, supervisor and call log entry plus the notes typed
@@ -60,7 +61,7 @@ export function eventLogRows(event: Pick<Event, 'staff' | 'supervisor' | 'calls'
   const add = (log: TeamLogEntry[] | undefined, kind: EventLogRow['kind'], source: string, keyBase: string) =>
     (log || []).forEach((entry, i) => {
       if (!entry?.message?.trim()) return;
-      rows.push({ key: `${keyBase}:${i}`, t: entry.timestamp, source, kind, text: stripLogTime(entry.message) });
+      rows.push({ key: `${keyBase}:${i}`, t: entry.timestamp, source, kind, text: shownLogLine(stripLogTime(entry.message)) });
     });
   (event.staff || []).forEach((s) => add(s.log, 'team', s.team, `team:${s.id ?? s.team}`));
   (event.supervisor || []).forEach((s) => add(s.log, 'supervisor', s.team, `sup:${s.id ?? s.team}`));

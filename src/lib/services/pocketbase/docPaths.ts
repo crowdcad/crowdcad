@@ -1,3 +1,4 @@
+import { assert } from '@/lib/assert';
 import { sha256Hex } from '@/lib/sha256';
 import { isArrayRemove, isArrayUnion } from '../types';
 
@@ -39,12 +40,15 @@ export function nestedRecordId(col: string, key: string): string {
 export function pbDocRef(col: string, id: string): PbDocRef {
   if (!isNestedCollection(col)) return { collection: col, id };
   const segments = col.split('/');
+  assert(() => id !== '' && segments.every(Boolean), `a document path has no empty parts: ${col}/${id}`);
+  assert(() => segments.length % 2 === 1, `${col} is a collection, not a document`);
   const event = segments[0] === 'events' && segments.length > 1 ? segments[1] : '';
   return { collection: EVENT_DOCS, id: nestedRecordId(col, id), nested: { path: col, kind: segments[segments.length - 1], key: id, event } };
 }
 
 /** A document's EVENT_DOCS record body. */
 export function nestedRecord(ref: PbDocRef, data: Record<string, unknown>): Record<string, unknown> {
+  assert(() => !!ref.nested, 'only nested documents have an EVENT_DOCS record');
   const n = ref.nested!;
   const event = n.event || (typeof data.eventId === 'string' ? data.eventId : '');
   const segments = n.path.split('/');

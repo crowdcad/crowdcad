@@ -439,6 +439,8 @@ async function main() {
       { name: 'mapUrl', type: 'text' },
       { name: 'sharedWith', type: 'json' },
       { name: 'isOrgVenue', type: 'bool' },
+      { name: 'offlineMaps', type: 'bool' },
+      { name: 'setupSteps', type: 'json' },
       { name: 'vehiclesEnabled', type: 'bool' },
       { name: 'vehicles', type: 'json' },
     ],
@@ -457,6 +459,9 @@ async function main() {
   // `isOrgVenue` on `venues` — set for deployments where this collection
   // already existed before the field was added above.
   await ensureField(headers, 'venues', { name: 'isOrgVenue', type: 'bool' });
+  // Same, for offline maps (src/lib/offline/maps.ts).
+  await ensureField(headers, 'venues', { name: 'offlineMaps', type: 'bool' });
+  await ensureField(headers, 'venues', { name: 'setupSteps', type: 'json' });
   // Same, for vehicles (src/lib/vehicles.ts).
   await ensureField(headers, 'venues', { name: 'vehiclesEnabled', type: 'bool' });
   await ensureField(headers, 'venues', { name: 'vehicles', type: 'json' });

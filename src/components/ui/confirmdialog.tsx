@@ -64,7 +64,7 @@ export function useConfirmDialog(): { confirm: (request: ConfirmRequest) => void
       <Button size="sm" variant="flat" onPress={close} isDisabled={busy} data-testid="confirm-dialog-cancel">
         Cancel
       </Button>
-      <Button size="sm" className="bg-status-red text-surface-light" onPress={run} isLoading={busy} data-testid="confirm-dialog-confirm">
+      <Button size="sm" className="bg-status-card-red text-status-on-red" onPress={run} isLoading={busy} data-testid="confirm-dialog-confirm">
         {request?.confirmLabel}
       </Button>
     </>

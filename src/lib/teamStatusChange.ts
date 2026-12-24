@@ -6,6 +6,7 @@
  * Equipment runs and the end of a "Returning Eq" run are the dispatch page's own (they move equipment).
  */
 import type { Call, Event, Staff, Supervisor, TeamLogEntry } from '@/app/types';
+import { assert } from '@/lib/assert';
 import { getClinicName, getEventClinics } from '@/lib/clinics';
 import { hhmmOf } from '@/lib/clock';
 import { EQUIPMENT_RUN_STATUSES, RETURNING_EQ } from '@/lib/equipmentCustody';
@@ -92,6 +93,8 @@ export function teamStatusChange(
   const isSupervisor = !isTeam && (event.supervisor || []).some((s) => s.team === unit);
   if (!isTeam && !isSupervisor) return {};
 
+  assert(() => Number.isFinite(opts.now), 'a status change needs a time');
+  assert(() => newStatus !== '', 'a status change needs a status');
   const now = opts.now;
   const hhmm = hhmmOf(now);
   const activeCall = activeCallOf(event, unit);
@@ -120,6 +123,7 @@ export function teamStatusChange(
   const out: Partial<Pick<Event, 'staff' | 'supervisor' | 'calls'>> = {};
   if (staff) out.staff = staff;
   if (supervisor) out.supervisor = supervisor;
+  assert(() => (staff ?? supervisor)!.some((u) => u.team === unit && u.status === newStatus), `${unit} ends up as ${newStatus}`);
 
   if (activeCall) {
     const statusOf = (name: string) =>

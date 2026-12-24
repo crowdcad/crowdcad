@@ -3,6 +3,8 @@ const { heroui } = require("@heroui/react");
 const { BORDER_RADIUS, HEROUI_RADIUS, FONT_FAMILY, scaledPadding } = require("./src/lib/designTokens");
 const {
   STATUS_COLORS_HEX,
+  TEXT_COLORS,
+  ON_ACCENT,
   STATUS_SOLID,
   STATUS_TINT_OPACITY,
   hexToRgb,
@@ -32,6 +34,13 @@ function statusColorBase() {
     root[`--status-tint-opacity-${key}`] = String(light);
     dark[`--status-tint-opacity-${key}`] = String(darkValue);
   }
+  // Text versions (text-accent, text-status-*): darker in light mode so they stay readable.
+  for (const [key, theme] of Object.entries(TEXT_COLORS)) {
+    root[`--text-${key}`] = rgbTriplet(theme.light);
+    dark[`--text-${key}`] = rgbTriplet(theme.dark);
+  }
+  root['--on-accent'] = rgbTriplet(ON_ACCENT.light);
+  dark['--on-accent'] = rgbTriplet(ON_ACCENT.dark);
   return { ':root': root, '.dark': dark };
 }
 
@@ -45,6 +54,8 @@ for (const key of Object.keys(STATUS_SOLID)) {
   statusCards[`card-hover-${key}`] = `color-mix(in srgb, rgb(var(--status-fill-${key})) 86%, #000)`;
   statusCards[`tint-${key}`] = `rgb(${rgbTriplet(TINT_HEX[key])} / var(--status-tint-opacity-${key}))`;
 }
+
+const textVar = (key) => `rgb(var(--text-${key}) / <alpha-value>)`;
 
 module.exports = {
   darkMode: ["class"],
@@ -83,8 +94,8 @@ module.exports = {
 
         // Accent — primary action & brand highlight colour
         accent: {
-          DEFAULT:    '#3eb1fd',  // buttons, links, active markers
-          foreground: '#ffffff',  // text on accent backgrounds
+          DEFAULT:    textVar('accent'),  // fills, lines and text all take the theme's one accent
+          foreground: 'rgb(var(--on-accent) / <alpha-value>)',  // text on accent backgrounds
         },
 
         // Semantic status colours: see src/lib/colorTokens.js. 'card-*' are the
@@ -123,6 +134,11 @@ module.exports = {
         border: 'hsl(var(--border))',
         input:  'hsl(var(--input))',
         ring:   'hsl(var(--ring))',
+      },
+
+      // Text reads the per-theme versions above; status fills (bg-status-*) keep the bright colours.
+      textColor: {
+        status: { red: textVar('red'), green: textVar('green'), blue: textVar('blue'), orange: textVar('orange'), alarm: textVar('alarm') },
       },
 
       /* ── Border Radius & fonts ───────────────────────────── */
@@ -169,27 +185,26 @@ module.exports = {
       themes: {
         light: {
           colors: {
-            // Derived from the `accent` token above (#3eb1fd) rather than an
-            // arbitrary unrelated blue — mirrors dark mode's rationale below
-            // (HeroUI's flat/light/etc. variants read the numbered shades,
-            // not just DEFAULT, or they silently fall back to HeroUI's own
-            // built-in blue scale).
+            // The light theme's accent (TEXT_COLORS.accent in colorTokens.js). HeroUI's flat/light variants read
+            // the numbered shades, not just DEFAULT, so they are all set.
             primary: {
-              50: "#f5fbfe",
-              100: "#e2f3fe",
-              200: "#bbe4fe",
-              300: "#95d4fe",
-              400: "#65c1fd",
-              500: "#3eb1fd",
-              600: "#3596d7",
-              700: "#2b7cb1",
-              800: "#22618b",
-              900: "#194765",
-              DEFAULT: "#3eb1fd",
-              foreground: "#ffffff",
+              50: "#eaf3fb",
+              100: "#d0e3f6",
+              200: "#a3c8ec",
+              300: "#6fa6dd",
+              400: "#2f7cc4",
+              500: "#0050a0",
+              600: "#004588",
+              700: "#003a72",
+              800: "#002e5b",
+              900: "#002244",
+              DEFAULT: TEXT_COLORS.accent.light,
+              foreground: ON_ACCENT.light,
             },
-            background: "#f4f7fb",
-            foreground: "#111827",
+            // Reads both as text on the page and as a fill under its foreground (HeroUI's own pink-red does neither at 4.5:1).
+            danger: { DEFAULT: "#9c2424", foreground: "#ffffff" },
+            background: "#f0f0ef", // the page (bg-surface-deepest), which short pages don't cover
+            foreground: { DEFAULT: "#111827", 400: "#57575f", 500: "#57575f" },
           },
         },
         dark: {
@@ -216,6 +231,7 @@ module.exports = {
               DEFAULT: "#161618",
               foreground: "#f4f4f5",
             },
+            danger: { DEFAULT: "#e56a6a", foreground: "#111827" },
             background: "#0d0d0e",
             foreground: "#faf9f5",
           },

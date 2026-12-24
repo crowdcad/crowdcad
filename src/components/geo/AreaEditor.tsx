@@ -15,6 +15,7 @@ import BasemapView, { type BasemapViewRequest } from './BasemapView';
 import HelpTip from './HelpTip';
 import PlaceSearch from './PlaceSearch';
 import TutorialTip from '@/components/ui/TutorialTip';
+import FinishAreaButton from '@/components/venue-management/FinishAreaButton';
 
 /**
  * Draws a venue layer's area of interest on the live map (P8, D64): the
@@ -137,6 +138,7 @@ export default function AreaEditor({
           <Button size="sm" variant="flat" isIconOnly aria-label="Redo" isDisabled={!draft.canRedo} onPress={draft.redo} title="Redo (Ctrl+Shift+Z)">
             <Redo2 className="h-4 w-4" />
           </Button>
+          {!closed && points.length >= MIN_AREA_POINTS && <FinishAreaButton onPress={draft.close} />}
           {closed && (
             <Button size="sm" variant="light" onPress={draft.reopen}>
               Reopen area

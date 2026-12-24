@@ -18,7 +18,11 @@ export async function createEventAndOpenDispatch(page: Page, onBasics?: () => Pr
   await page.getByRole('button', { name: /^Review:/ }).click();
   await page.getByRole('button', { name: 'Create Venue' }).click();
   await page.waitForURL('/venues/selection', { timeout: NAV_TIMEOUT });
+  await openEventAt(page, venueName, onBasics);
+}
 
+/** From the venue list: starts an event at a venue and waits for its dispatch page. */
+export async function openEventAt(page: Page, venueName: string, onBasics?: () => Promise<void>) {
   // Select the venue and start a new event
   const venueLink = page.getByRole('region', { name: 'Venue list' }).getByText(venueName, { exact: true });
   await expect(venueLink).toBeVisible();

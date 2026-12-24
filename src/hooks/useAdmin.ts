@@ -4,17 +4,18 @@ import { useAuth } from './useauth';
 import { dbService } from '@/lib/services';
 import type { UserDoc } from '@/lib/userDoc';
 import { roleOf, type Role } from '@/lib/roles';
+import { answerWait, isConnectionError } from '@/lib/offline/connection';
 
 // The last answer for each user, so after a reload the navbar starts from it instead of "not admin" until the
-// subscription answers: admin-only links don't blink out. `loading` still waits for the
-// real answer, and access itself is decided by the database rules, never by this.
+// subscription answers: admin-only links don't blink out. Kept in this browser, so opening the site while the
+// server can't be reached starts from it too. `loading` still waits for the real answer, and access itself is decided by the database rules, never by this.
 const CACHE_KEY = 'ccad-is-admin';
 const lastKnown = new Map<string, boolean>();
 function cachedIsAdmin(uid: string | undefined): boolean {
   if (!uid) return false;
   if (lastKnown.has(uid)) return lastKnown.get(uid)!;
   try {
-    return typeof window !== 'undefined' && window.sessionStorage.getItem(CACHE_KEY) === uid;
+    return typeof window !== 'undefined' && window.localStorage.getItem(CACHE_KEY) === uid;
   } catch {
     return false;
   }
@@ -22,31 +23,39 @@ function cachedIsAdmin(uid: string | undefined): boolean {
 function remember(uid: string, isAdmin: boolean) {
   lastKnown.set(uid, isAdmin);
   try {
-    if (isAdmin) window.sessionStorage.setItem(CACHE_KEY, uid);
-    else if (window.sessionStorage.getItem(CACHE_KEY) === uid) window.sessionStorage.removeItem(CACHE_KEY);
+    if (isAdmin) window.localStorage.setItem(CACHE_KEY, uid);
+    else if (window.localStorage.getItem(CACHE_KEY) === uid) window.localStorage.removeItem(CACHE_KEY);
   } catch {
     // storage unavailable: the in-memory answer still covers page changes
   }
 }
 
-// The last role too (per tab), so role-gated links don't blink on reload either.
+// The last role too, so role-gated links don't blink on reload either.
 const ROLE_CACHE_KEY = 'ccad-role';
 const lastRole = new Map<string, Role>();
 function cachedRole(uid: string | undefined): Role {
   if (!uid) return 'responder';
   if (lastRole.has(uid)) return lastRole.get(uid)!;
   try {
-    const [who, role] = (window.sessionStorage.getItem(ROLE_CACHE_KEY) ?? '').split(':');
+    const [who, role] = (window.localStorage.getItem(ROLE_CACHE_KEY) ?? '').split(':');
     if (who === uid && role) return role as Role;
   } catch {
     // storage unavailable
   }
   return cachedIsAdmin(uid) ? 'admin' : 'responder';
 }
+function hasCachedRole(uid: string): boolean {
+  if (lastRole.has(uid)) return true;
+  try {
+    return (window.localStorage.getItem(ROLE_CACHE_KEY) ?? '').startsWith(`${uid}:`);
+  } catch {
+    return false;
+  }
+}
 function rememberRole(uid: string, role: Role) {
   lastRole.set(uid, role);
   try {
-    window.sessionStorage.setItem(ROLE_CACHE_KEY, `${uid}:${role}`);
+    window.localStorage.setItem(ROLE_CACHE_KEY, `${uid}:${role}`);
   } catch {
     // in-memory answer still covers page changes
   }
@@ -61,6 +70,7 @@ type AdminState = { uid: string | null; isAdmin: boolean; role: Role; loading: b
 // mounts useAdmin() subscribes again.
 let state: AdminState = { uid: null, isAdmin: false, role: 'responder', loading: true };
 let unsubscribe: (() => void) | null = null;
+let waiting: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
 function emit(next: AdminState) {
@@ -70,21 +80,31 @@ function emit(next: AdminState) {
 
 function follow(uid: string | null) {
   if (uid === state.uid && (unsubscribe || !uid)) return;
+  clearTimeout(waiting);
   unsubscribe?.();
   unsubscribe = null;
   if (!uid) return emit({ uid: null, isAdmin: false, role: 'responder', loading: false });
   if (uid !== state.uid) emit({ uid, isAdmin: cachedIsAdmin(uid), role: cachedRole(uid), loading: true });
+  // A lost connection can take a while to show, and the board waits on this: carry on with the last known role.
+  const carryOn = () => {
+    if (state.uid === uid && state.loading) emit({ uid, isAdmin: cachedIsAdmin(uid), role: cachedRole(uid), loading: false });
+  };
+  waiting = setTimeout(() => hasCachedRole(uid) && carryOn(), answerWait());
   unsubscribe = dbService.subscribeToDocument<UserDoc>(
     'users',
     uid,
     (snap) => {
       const isAdmin = Boolean(snap.exists && snap.data?.isAdmin);
       const role = roleOf(snap.data, snap.exists);
+      clearTimeout(waiting);
       remember(uid, isAdmin);
       rememberRole(uid, role);
       emit({ uid, isAdmin, role, loading: false });
     },
-    () => {
+    (error) => {
+      if (state.uid !== uid) return;
+      // Not reaching the server says nothing about the account: keep its last known role. The subscription goes on.
+      if (isConnectionError(error)) return carryOn();
       unsubscribe = null;
       emit({ uid, isAdmin: false, role: 'responder', loading: false });
     },

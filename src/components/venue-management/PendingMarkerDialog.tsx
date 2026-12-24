@@ -33,7 +33,7 @@ export default function PendingMarkerDialog({
       }}
     >
       <p className="mb-2 text-xs font-medium text-surface-light">Name this location:</p>
-      <Input
+      <Input aria-label="Location name"
         ref={markerInputRef}
         value={markerNameInput}
         onValueChange={setMarkerNameInput}
@@ -73,7 +73,7 @@ export default function PendingMarkerDialog({
           size="sm"
           radius="full"
           onPress={onConfirm}
-          className="flex-1 bg-accent hover:bg-accent/90 text-surface-light"
+          className="flex-1 bg-accent hover:bg-accent/90 text-accent-foreground"
         >
           Confirm
         </Button>

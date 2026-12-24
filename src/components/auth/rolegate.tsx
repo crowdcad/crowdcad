@@ -22,7 +22,7 @@ export default function RoleGate({ permission, children }: { permission: Permiss
       <p className="mt-2 text-surface-light/70">
         You&apos;re signed in as a {ROLE_LABELS[role].toLowerCase()}. An admin can change what your role can do in Settings.
       </p>
-      <Link href="/" className="mt-6 inline-flex h-10 items-center bg-accent px-4 font-semibold text-surface-deepest hover:bg-accent/90">
+      <Link href="/" className="mt-6 inline-flex h-10 items-center bg-accent px-4 font-semibold text-accent-foreground hover:bg-accent/90">
         Back to home
       </Link>
     </main>

@@ -24,6 +24,12 @@ export function getNextZoneColor(existingZones: Zone[]): string {
  */
 export const ZONE_STRIPE = { widthPx: 6, lightRatio: 0.6 } as const;
 
+/**
+ * How zones look on maps that show them but don't edit them: a line with a band of the zone's colour along its
+ * inside, so the ground stays clear. The whole zone fills while it's pointed at or a call in it waits for a team.
+ */
+export const ZONE_EDGE = { bandPx: 12, opacity: 0.25 } as const;
+
 function hexRgb(hex: string): [number, number, number] | null {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return null;

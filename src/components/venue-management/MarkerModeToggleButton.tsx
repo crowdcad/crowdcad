@@ -14,7 +14,7 @@ export default function MarkerModeToggleButton({
   className = '',
 }: MarkerModeToggleButtonProps) {
   return (
-    <Button
+    <Button data-placing-toggle={isAddMarkerMode ? "on" : undefined}
       size="md"
       variant={isAddMarkerMode ? 'solid' : 'bordered'}
       color={isAddMarkerMode ? 'primary' : 'default'}
@@ -26,7 +26,7 @@ export default function MarkerModeToggleButton({
           <MapPin className="h-3.5 w-3.5" />
         )
       }
-      className={`${isAddMarkerMode ? 'bg-accent hover:bg-accent/90' : ''} ${className}`}
+      className={`${isAddMarkerMode ? 'bg-accent text-accent-foreground hover:bg-accent/90' : ''} ${className}`}
     >
       {isAddMarkerMode ? 'Click to Place' : 'Add Markers'}
     </Button>

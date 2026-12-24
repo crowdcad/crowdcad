@@ -12,7 +12,7 @@ CrowdCAD takes the security and privacy of our users and contributors seriously.
 Do not open a public issue for security vulnerabilities. Use one of these channels:
 
 - Email: **support@crowdcad.org**
-- GitHub: the repository's **Security Advisories** (recommended for structured tracking).
+- GitHub: [report a vulnerability privately](https://github.com/crowdcad/crowdcad/security/advisories/new) (recommended for structured tracking).
 
 When reporting, include as much detail as possible to help us reproduce and assess the issue. Avoid sending secrets (API keys, passwords, private certificates).
 

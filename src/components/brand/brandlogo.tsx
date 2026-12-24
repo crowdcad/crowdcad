@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ICON, LOCKUP_UPRIGHT_TM } from './marks';
+import { ICON, LOCKUP_TM } from './marks';
 
 type Mark = { viewBox: string; body: React.ReactNode };
 
@@ -18,7 +18,7 @@ export function CrowdcadIcon({ className = 'h-6 w-auto' }: { className?: string 
   return <Svg mark={ICON} className={className} />;
 }
 
-/** The icon with the upright wordmark and its one ™: the navbar off the dispatch screen, like the website's. */
+/** The icon with the slanted wordmark and its one ™: the navbar off the dispatch screen, like the website's. */
 export function CrowdcadLockup({ className = 'h-7 w-auto' }: { className?: string }) {
-  return <Svg mark={LOCKUP_UPRIGHT_TM} className={className} />;
+  return <Svg mark={LOCKUP_TM} className={className} />;
 }

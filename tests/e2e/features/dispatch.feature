@@ -36,9 +36,9 @@ Feature: Dispatch board
     And I open the quick call modal
     And I log a call with location "Offline Gate" and complaint "Dizzy"
     Then the call should appear in the call list
-    And the offline bar should say "No connection"
+    And the board status should say "Offline"
     When the browser goes back online
-    Then the offline bar should go away
+    Then the board status should say "Connected"
     And after a reload the call should still be in the call list
 
   Scenario: A call without a team assigned shows Pending status

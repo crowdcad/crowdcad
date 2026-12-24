@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Button, Checkbox, Input, ScrollShadow, Select, SelectItem, Tooltip } from '@heroui/react';
+import { Button, Checkbox, Input, Select, SelectItem, Tooltip } from '@heroui/react';
 import { CircleHelp, Edit2, Plus, Trash2 } from '@/components/ui/icons';
 import type { Equipment, Vehicle } from '@/app/types';
 import { SMALL_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
@@ -60,12 +60,12 @@ export default function VehicleManagementSection({
 
   return (
     <>
-      <h3 className="mb-2 text-surface-light font-semibold text-xl inline-flex items-center gap-1.5">
+      <h2 className="mb-2 text-surface-light font-semibold text-xl inline-flex items-center gap-1.5">
         Vehicles <span className="text-surface-faint text-sm font-normal">(Optional)</span>
         <Tooltip content="Carts or other vehicles that carry equipment. Events at this venue can turn on a Vehicles tab to track them." placement="top">
           <CircleHelp className="w-3.5 h-3.5 text-surface-faint" />
         </Tooltip>
-      </h3>
+      </h2>
       <Checkbox isSelected={enabled} onValueChange={setEnabled} size="sm" classNames={{ wrapper: 'after:bg-accent' }} className="mb-3">
         <span className="text-sm text-surface-light">Enable Vehicles</span>
       </Checkbox>
@@ -86,12 +86,12 @@ export default function VehicleManagementSection({
               classNames={SMALL_FIELD_CLASSNAMES}
               aria-label="Vehicle name"
             />
-            <Button isIconOnly onPress={add} className="flex-shrink-0 bg-accent hover:bg-accent/90 text-surface-light" aria-label="Add vehicle">
+            <Button isIconOnly onPress={add} className="flex-shrink-0 bg-accent hover:bg-accent/90 text-accent-foreground" aria-label="Add vehicle">
               <Plus className="h-4 w-4" />
             </Button>
           </div>
           {vehicles.length > 0 && (
-            <ScrollShadow className="min-h-0 flex-1 space-y-2 pr-2 scrollbar-hide">
+            <div className="min-h-0 flex-1 space-y-2 pr-2 overflow-y-auto">
               {vehicles.map((vehicle, idx) => (
                 <div key={vehicle.id} data-testid="vehicle-row" className="rounded-sm p-1 bg-default/40">
                   <div className="flex items-center gap-2 px-2 py-1">
@@ -181,7 +181,7 @@ export default function VehicleManagementSection({
                   </div>
                 </div>
               ))}
-            </ScrollShadow>
+            </div>
           )}
         </>
       )}

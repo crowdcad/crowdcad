@@ -54,13 +54,13 @@ export function emit<K extends AppEventName>(name: K, payload: AppEvents[K]): vo
  * fixed for a build, so the number and order of these hook calls never changes.
  */
 export function useDispatchContributions(host: DispatchHost): DispatchContribution[] {
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed list per build (see above)
+  // Fixed list per build (see above)
   return withMember('useDispatch').map((x) => x.useDispatch(host));
 }
 
 /** Every pack's contribution to this render of the summary page (same fixed-list rule as above). */
 export function useSummaryContributions(...args: Parameters<NonNullable<CrowdcadExtension['useSummary']>>): SummaryContribution[] {
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed list per build
+  // Fixed list per build
   return withMember('useSummary').map((x) => x.useSummary(...args));
 }
 
@@ -87,4 +87,9 @@ export function endPatch(event: Event, now: number): Partial<Event> {
 /** Whether any pack wants automatic alerts off right now. */
 export function alertsMuted(event: Event): boolean {
   return extensions.some((x) => x.alertsMuted?.(event));
+}
+
+/** Whether an event is for practice, not a real one (see CrowdcadExtension.isPractice). */
+export function isPracticeEvent(event: Event): boolean {
+  return extensions.some((x) => x.isPractice?.(event));
 }

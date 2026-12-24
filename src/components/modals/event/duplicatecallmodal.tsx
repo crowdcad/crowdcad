@@ -55,7 +55,7 @@ export default function DuplicateCallModal({
               <th className="py-1 pr-2 font-semibold">Chief Complaint</th>
               <th className="py-1 pr-2 font-semibold">Age/Sex</th>
               <th className="py-1 pr-2 font-semibold">Location</th>
-              <th className="py-1" />
+              <th className="relative py-1"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -66,7 +66,7 @@ export default function DuplicateCallModal({
                 <td className="py-1.5 pr-2 whitespace-nowrap">{[call.age, call.gender].filter(Boolean).join(' ') || 'N/A'}</td>
                 <td className="py-1.5 pr-2">{call.location || 'N/A'}</td>
                 <td className="py-1.5 text-right">
-                  <Button size="sm" onPress={() => onSelectOriginal(duplicateCallId, call.id)} className="h-7 min-w-0 bg-status-red px-3 text-surface-light hover:bg-status-red/80">
+                  <Button size="sm" onPress={() => onSelectOriginal(duplicateCallId, call.id)} className="h-7 min-w-0 bg-status-card-red px-3 text-status-on-red hover:opacity-90">
                     Select
                   </Button>
                 </td>

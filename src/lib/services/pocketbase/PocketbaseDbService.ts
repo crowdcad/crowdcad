@@ -1,3 +1,4 @@
+import { ClientResponseError } from 'pocketbase';
 import { pb } from './client';
 import type { IDbService } from '../IDbService';
 import type { DocSnapshot, QueryConstraint, TransactionContext, Unsubscribe } from '../types';
@@ -6,6 +7,8 @@ import { toPbServiceError } from './utils';
 import { isNestedCollection } from './docPaths';
 import * as nested from './nestedDocs';
 import { commitWrites, type TxWrite } from './commitWrites';
+import { subscribeLive } from './live';
+import { isConnectionError } from '@/lib/offline/connection';
 
 function toSnapshot<T>(record: Record<string, unknown>): DocSnapshot<T> {
   return { id: record.id as string, exists: true, data: record as T };
@@ -216,7 +219,13 @@ export class PocketbaseDbService implements IDbService {
    * and the writes can still be lost; that window is one request long.
    */
   runTransaction<T>(fn: (tx: TransactionContext) => Promise<T>): Promise<T> {
-    const run = txQueue.then(() => attemptTransaction(fn));
+    const run = txQueue
+      .then(() => attemptTransaction(fn))
+      // A failed read comes as PocketBase's own error, with a status and no code: callers go by the code to tell
+      // a server they can't reach from one that refused. The transaction's own errors pass as they are.
+      .catch((err: unknown) => {
+        throw err instanceof ClientResponseError ? toPbServiceError(err) : err;
+      });
     txQueue = run.then(noop, noop);
     return run;
   }
@@ -229,70 +238,74 @@ export class PocketbaseDbService implements IDbService {
   ): Unsubscribe {
     if (isNestedCollection(col)) return nested.subscribeNested<T>(col, id, callback, onError);
     let cancelled = false;
-    // Prevents a double-fire when an SSE event races ahead of the initial poll.
-    // Once either the poll or SSE delivers the first snapshot, this is set to
-    // true so the other path becomes a no-op.
-    let initialLoadDone = false;
+    // Set by the first answer, from either the read below or a live event, so the other doesn't fire it twice.
+    let answered = false;
 
-    // Subscribe to SSE immediately so we don't miss any events that arrive
-    // while the initial poll is in-flight.
-    pb.collection(col).subscribe(id, (event: { action: string; record: unknown }) => {
-      if (cancelled) return;
-      // SSE beat the poll — mark initial load done so the poll callback is skipped.
-      initialLoadDone = true;
-      if (event.action === 'delete') {
-        callback({ id, exists: false, data: null });
-      } else {
-        callback(toSnapshot<T>(event.record as unknown as Record<string, unknown>));
-      }
-    }).catch((err: unknown) => onError?.(toPbServiceError(err)));
-
-    // Poll until the document appears (handles the case where the record was
-    // just created and PocketBase's SSE has not emitted the create event yet).
-    const POLL_INTERVAL_MS = 100;
-    // PocketBase (SQLite WAL) can take several seconds to surface a record
-    // that was just written under heavy parallel write load. Give it 30s before
-    // concluding the document truly does not exist.
-    const GIVE_UP_AFTER_MS = 30_000;
-    const deadline = Date.now() + GIVE_UP_AFTER_MS;
-
-    const pollInitial = async () => {
-      while (!cancelled && !initialLoadDone) {
-        try {
-          const record = await pb.collection(col).getOne(id);
-          if (!cancelled && !initialLoadDone) {
-            initialLoadDone = true;
-            callback(toSnapshot<T>(record as unknown as Record<string, unknown>));
-          }
-          return;
-        } catch (err) {
-          const sErr = toPbServiceError(err);
-          // Only bail immediately on permission errors — those are not transient.
-          // Treat not-found, server errors (5xx), and network errors as retryable:
-          // PocketBase/SQLite can take several seconds to surface a just-written
-          // record under heavy parallel load, and may return transient 5xx errors.
-          if (sErr.code === 'permission-denied' || sErr.code === 'unauthenticated') {
-            if (!cancelled) onError?.(sErr);
-            return;
-          }
-          if (Date.now() >= deadline) {
-            // After the deadline, distinguish "confirmed not-found" from "slow server".
-            if (sErr.code === 'not-found') {
-              if (!cancelled && !initialLoadDone) callback({ id, exists: false, data: null });
-            } else {
-              if (!cancelled) onError?.(sErr);
-            }
-            return;
-          }
-          await new Promise<void>((r) => setTimeout(r, POLL_INTERVAL_MS));
+    /** Reads the document now. False when it should be tried again. */
+    const read = async (missingIsFinal: boolean): Promise<boolean> => {
+      try {
+        const record = await pb.collection(col).getOne(id);
+        if (cancelled) return true;
+        answered = true;
+        callback(toSnapshot<T>(record as unknown as Record<string, unknown>));
+        return true;
+      } catch (err) {
+        if (cancelled) return true;
+        const sErr = toPbServiceError(err);
+        if (sErr.code === 'permission-denied' || sErr.code === 'unauthenticated') {
+          onError?.(sErr);
+          return true;
         }
+        if (sErr.code === 'not-found' && missingIsFinal) {
+          answered = true;
+          callback({ id, exists: false, data: null });
+          return true;
+        }
+        lastError = sErr;
+        return false;
       }
     };
-    pollInitial();
+    let lastError: ServiceError | null = null;
+
+    const stop = subscribeLive(
+      () =>
+        pb.collection(col).subscribe(id, (event: { action: string; record: unknown }) => {
+          if (cancelled) return;
+          answered = true;
+          if (event.action === 'delete') callback({ id, exists: false, data: null });
+          else callback(toSnapshot<T>(event.record as unknown as Record<string, unknown>));
+        }),
+      // After an outage: whatever changed meanwhile.
+      () => void (answered && read(true)),
+      onError,
+    );
+
+    // The first read is repeated until it answers. PocketBase (SQLite WAL) can take several seconds to show a
+    // record written under heavy parallel load, so a missing one only counts as missing after 30 seconds. An
+    // unreachable server is reported at once, and asked again for as long as someone is subscribed.
+    const POLL_INTERVAL_MS = 100;
+    const UNREACHABLE_INTERVAL_MS = 2000;
+    const deadline = Date.now() + 30_000;
+    let reported = false;
+    const readUntilAnswered = async () => {
+      while (!cancelled && !answered) {
+        const late = Date.now() >= deadline;
+        lastError = null;
+        if (await read(late)) return;
+        const unreachable = isConnectionError(lastError);
+        if ((unreachable || late) && !reported) {
+          reported = true;
+          onError?.(lastError!);
+        }
+        if (late && !unreachable) return;
+        await new Promise<void>((r) => setTimeout(r, unreachable ? UNREACHABLE_INTERVAL_MS : POLL_INTERVAL_MS));
+      }
+    };
+    void readUntilAnswered();
 
     return () => {
       cancelled = true;
-      pb.collection(col).unsubscribe(id);
+      stop();
     };
   }
 
@@ -318,13 +331,12 @@ export class PocketbaseDbService implements IDbService {
     // Initial load
     refetch();
 
-    // Re-fetch on any change in the collection
-    pb.collection(col).subscribe('*', () => { if (!cancelled) refetch(); })
-      .catch((err: unknown) => onError?.(toPbServiceError(err)));
+    // Re-fetch on any change in the collection, and after an outage
+    const stop = subscribeLive(() => pb.collection(col).subscribe('*', () => { if (!cancelled) refetch(); }), refetch, onError);
 
     return () => {
       cancelled = true;
-      pb.collection(col).unsubscribe('*');
+      stop();
     };
   }
 }

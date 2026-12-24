@@ -76,7 +76,7 @@ export default function AdminVenuesSection({ currentUser }: { currentUser: Servi
       description="Turn a venue on to put it in everyone's venue list."
       action={!loading && venues.length > 0 ? <span className="font-mono text-sm text-surface-faint">{shared} of {venues.length} shared</span> : undefined}
     >
-      <Input
+      <Input aria-label="Search your venues"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Search your venues"

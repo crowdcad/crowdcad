@@ -3,12 +3,13 @@
 import React from 'react';
 import { Button, Checkbox, Popover, PopoverContent, PopoverTrigger } from '@heroui/react';
 import { Layers } from '@/components/ui/icons';
-import { MAP_LAYER_KINDS, MAP_LAYER_LABELS, setLayerShown, type MapLayerKind } from '@/lib/mapLayers';
+import { hiddenPlaces, MAP_LAYER_KINDS, MAP_LAYER_LABELS, setLayerShown, setPlaceShown, type HiddenLayer } from '@/lib/mapLayers';
+import { PLACE_GROUP_LABELS, type PlaceGroup } from '@/lib/placeKind';
 import { useDispatchTerms } from '@/lib/dispatchVocabulary/context';
 
 /**
  * The map's layers button (#136): checkboxes to show or hide zones,
- * locations, teams, supervisors and equipment. It sits on the map beside the
+ * locations (all, or by kind: posts, clinics, restrooms...), teams, supervisors and equipment. It sits on the map beside the
  * zoom buttons and takes their look: a round icon button on an image layer
  * (`zoom`, next to MapZoomControls), or a square MapLibre-style control on a
  * real-map layer (`maplibre`, beside MapLibre's own +/-).
@@ -16,13 +17,19 @@ import { useDispatchTerms } from '@/lib/dispatchVocabulary/context';
 export default function MapLayersMenu({
   hidden,
   onChange,
+  places = [],
   variant = 'zoom',
 }: {
-  hidden: readonly MapLayerKind[];
-  onChange: (hidden: MapLayerKind[]) => void;
+  hidden: readonly HiddenLayer[];
+  onChange: (hidden: HiddenLayer[]) => void;
+  /** The groups of locations on this map; with two or more, each gets its own checkbox. */
+  places?: readonly PlaceGroup[];
   variant?: 'zoom' | 'maplibre';
 }) {
   const { t } = useDispatchTerms();
+  const off = hiddenPlaces(hidden);
+  const placesOff = places.filter((g) => off.has(g)).length;
+  const noneShown = MAP_LAYER_KINDS.every((k) => hidden.includes(k));
   return (
     <Popover placement="bottom-end">
       <PopoverTrigger>
@@ -43,24 +50,41 @@ export default function MapLayersMenu({
         )}
       </PopoverTrigger>
       <PopoverContent className="bg-surface-deepest border border-surface-liner p-3 text-surface-light">
-        <div className="flex min-w-[180px] flex-col gap-2" data-testid="map-layers-menu">
+        <div className="flex max-h-[min(70vh,560px)] min-w-[180px] flex-col gap-2 overflow-y-auto" data-testid="map-layers-menu">
           <p className="text-xs text-surface-faint">Show on map</p>
           {MAP_LAYER_KINDS.map((kind) => (
-            <Checkbox
-              key={kind}
-              size="sm"
-              isSelected={!hidden.includes(kind)}
-              onValueChange={(shown) => onChange(setLayerShown(hidden, kind, shown))}
-              data-testid={`map-layer-${kind}`}
-            >
-              {t(MAP_LAYER_LABELS[kind])}
-            </Checkbox>
+            <React.Fragment key={kind}>
+              <Checkbox
+                size="sm"
+                isSelected={!hidden.includes(kind)}
+                isIndeterminate={kind === 'posts' && placesOff > 0 && placesOff < places.length}
+                onValueChange={(shown) => onChange(setLayerShown(hidden, kind, shown))}
+                data-testid={`map-layer-${kind}`}
+              >
+                {t(MAP_LAYER_LABELS[kind])}
+              </Checkbox>
+              {kind === 'posts' && places.length > 1 && (
+                <div role="group" aria-label={t(MAP_LAYER_LABELS.posts)} className="flex flex-col gap-1.5 pl-6">
+                  {places.map((group) => (
+                    <Checkbox
+                      key={group}
+                      size="sm"
+                      isSelected={!off.has(group)}
+                      onValueChange={(shown) => onChange(setPlaceShown(hidden, group, shown, places))}
+                      data-testid={`map-place-${group}`}
+                    >
+                      {PLACE_GROUP_LABELS[group]}
+                    </Checkbox>
+                  ))}
+                </div>
+              )}
+            </React.Fragment>
           ))}
           <div className="flex justify-between gap-2 pt-1">
             <Button size="sm" variant="light" onPress={() => onChange([])} isDisabled={!hidden.length}>
               Show all
             </Button>
-            <Button size="sm" variant="light" onPress={() => onChange([...MAP_LAYER_KINDS])} isDisabled={hidden.length === MAP_LAYER_KINDS.length}>
+            <Button size="sm" variant="light" onPress={() => onChange([...MAP_LAYER_KINDS])} isDisabled={noneShown}>
               Hide all
             </Button>
           </div>

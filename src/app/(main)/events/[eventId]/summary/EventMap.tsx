@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { EventPostNames, HiddenPlaces } from '@/components/geo/mapSymbol';
+import { hiddenPlaces, placeLayer, setLayerShown, setPlaceShown, type HiddenLayer } from '@/lib/mapLayers';
+import { PLACE_GROUP_LABELS, placeGroupsIn, type PlaceGroup } from '@/lib/placeKind';
 import dynamic from 'next/dynamic';
 import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger } from '@heroui/react';
 import { Layers, Map as MapIcon, Users } from '@/components/ui/icons';
@@ -13,6 +16,7 @@ import { isGeoLayer } from '@/lib/geo/layers';
 import { basemapChoices, DEFAULT_BASEMAP_ID, validChoice } from '@/lib/geo/basemaps';
 import { PREF, usePref } from '@/lib/geo/prefs';
 import { callDisplayNumbers, callSpots, callsOfTeam, unplacedCallCount } from '@/lib/callMap';
+import { postName } from '@/lib/standardPosts';
 import MapZoomControls from '@/components/ui/map-zoom-controls';
 import { VenueMapWithPosts, type MapOverlay } from '@/components/modals/event/venuemapmodal';
 
@@ -21,7 +25,7 @@ const GeoVenueMap = dynamic(() => import('@/components/dispatch/GeoVenueMap'), {
 
 const NO_TIMERS: Record<string, number> = {};
 const CALLS = 'calls';
-const LOCATIONS = 'locations';
+const LOCATIONS = 'posts';
 const ALL_TEAMS = '__all__';
 
 /** What's behind an image map (a real map has a basemap instead). */
@@ -43,6 +47,7 @@ const IMAGE_BACKDROPS: { id: string; label: string; style: CSSProperties }[] = [
  */
 export default function EventMap({ event, extraLayers = [], className }: { event: Event; extraLayers?: SummaryMapLayer[]; className?: string }) {
   const layers = useMemo(() => getEventVenueLayers(event), [event]);
+  const postNames = useMemo(() => new Set((event.eventPosts ?? []).map(postName)), [event.eventPosts]);
   const [team, setTeam] = useState<string | null>(null);
   const teams = useMemo(() => [...new Set([...(event.staff ?? []), ...(event.supervisor ?? [])].map((u) => u.team).filter(Boolean))], [event.staff, event.supervisor]);
   const calls = useMemo(() => (team ? callsOfTeam(event.calls, team) : event.calls), [event.calls, team]);
@@ -71,9 +76,12 @@ export default function EventMap({ event, extraLayers = [], className }: { event
   const zoom = useZoomPan({ minScale: 0.5, maxScale: 3 });
 
   // Extension layers are listed even when the team filter leaves them empty, so the menu doesn't jump.
-  const options = [
+  const places = placeGroupsIn(layers.flatMap((l) => l.posts || []), postNames);
+  const placesOff = hiddenPlaces([...hidden] as HiddenLayer[]);
+  const options: { id: string; label: string; place?: PlaceGroup }[] = [
     ...(event.calls.length ? [{ id: CALLS, label: 'Calls' }] : []),
     { id: LOCATIONS, label: 'Locations' },
+    ...(places.length > 1 ? places.map((g) => ({ id: placeLayer(g) as string, label: PLACE_GROUP_LABELS[g], place: g })) : []),
     ...extraLayers.map(({ id, label }) => ({ id, label })),
   ];
   const shownLayers = packLayers.filter((l) => !hidden.has(l.id));
@@ -92,7 +100,7 @@ export default function EventMap({ event, extraLayers = [], className }: { event
   const backdrops = geo ? basemapChoices() : IMAGE_BACKDROPS;
   const backdrop = geo ? validChoice(basemapId, DEFAULT_BASEMAP_ID) : imageBackdrop;
   const imageStyle = IMAGE_BACKDROPS.find((b) => b.id === imageBackdrop)?.style ?? MAP_CHECKER_BG;
-  const shownIds = options.filter((o) => !hidden.has(o.id)).map((o) => o.id);
+  const shownIds = options.filter((o) => (o.place ? !placesOff.has(o.place) : !hidden.has(o.id))).map((o) => o.id);
 
   return (
     <div className={className} data-testid="summary-event-map">
@@ -162,11 +170,17 @@ export default function EventMap({ event, extraLayers = [], className }: { event
               selectedKeys={new Set(shownIds)}
               onSelectionChange={(keys) => {
                 const shown = keys === 'all' ? new Set(options.map((o) => o.id)) : new Set(Array.from(keys as Set<string>));
-                setHidden(new Set(options.filter((o) => !shown.has(o.id)).map((o) => o.id)));
+                const changed = options.find((o) => shown.has(o.id) !== shownIds.includes(o.id));
+                if (!changed) return;
+                const now = [...hidden] as HiddenLayer[];
+                const on = shown.has(changed.id);
+                if (changed.place) setHidden(new Set(setPlaceShown(now, changed.place, on, places)));
+                else if (changed.id === LOCATIONS) setHidden(new Set(setLayerShown(now, LOCATIONS, on)));
+                else setHidden(on ? new Set(now.filter((id) => id !== changed.id)) : new Set([...now, changed.id]));
               }}
             >
               {options.map((o) => (
-                <DropdownItem key={o.id} data-testid={`summary-map-layer-${o.id}`}>
+                <DropdownItem key={o.id} className={o.place ? 'pl-6' : ''} data-testid={`summary-map-layer-${o.id}`}>
                   {o.label}
                 </DropdownItem>
               ))}
@@ -211,6 +225,8 @@ export default function EventMap({ event, extraLayers = [], className }: { event
         </div>
       </div>
       <div className="space-y-2 px-4 pb-4">
+        <EventPostNames.Provider value={postNames}>
+        <HiddenPlaces.Provider value={placesOff}>
         {geo ? (
           <div className="relative h-[60vh] min-h-[320px] overflow-hidden border border-surface-liner">
             <GeoVenueMap
@@ -258,6 +274,8 @@ export default function EventMap({ event, extraLayers = [], className }: { event
             <MapZoomControls onZoomIn={() => zoom.zoomIn(0.25)} onZoomOut={() => zoom.zoomOut(0.25)} onReset={zoom.resetZoom} />
           </div>
         )}
+        </HiddenPlaces.Provider>
+        </EventPostNames.Provider>
         {shownLayers.map((l) => (l.legend ? <React.Fragment key={l.id}>{l.legend}</React.Fragment> : null))}
         {showCalls && unplaced > 0 && (
           <p className="text-sm text-surface-faint" data-testid="summary-calls-unplaced">

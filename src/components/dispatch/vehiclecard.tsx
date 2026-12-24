@@ -34,7 +34,7 @@ export default function VehicleCard({ vehicle, event, equipmentOn, equipmentName
   };
 
   return (
-    <Card className="dispatch-shell-card w-full border-0 rounded-none bg-transparent shadow-none hover:bg-surface-deep" data-testid={`vehicle-card-${vehicle.name}`}>
+    <Card role="group" aria-label={vehicle.name} className="dispatch-shell-card w-full border-0 rounded-none bg-transparent shadow-none hover:bg-surface-deep" data-testid={`vehicle-card-${vehicle.name}`}>
       <div className="relative flex items-center justify-between gap-3 px-4 pt-3 pb-2">
         <div className="flex items-center gap-1.5 font-semibold text-[15px] sm:text-base text-surface-light min-w-0">
           <Truck className="w-4 h-4 shrink-0" />
@@ -65,6 +65,7 @@ export default function VehicleCard({ vehicle, event, equipmentOn, equipmentName
       <div className="flex items-center gap-3 px-4 pb-3">
         <div className="min-w-0 flex-[1.5]">
           <Autocomplete
+            clearButtonProps={{ 'aria-label': 'Clear' }}
             aria-label="Location"
             startContent={(
               <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center">

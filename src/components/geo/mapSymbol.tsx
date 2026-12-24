@@ -2,11 +2,12 @@ import React, { createContext, useContext } from 'react';
 import { MAP_INK } from '@/lib/colorTokens';
 import { getStatusColor } from '@/lib/statusColors';
 import type { EquipmentIconType } from '@/lib/equipmentIcon';
+import type { PlaceGroup, PlaceKind } from '@/lib/placeKind';
 
 /**
  * Map symbols: one sharp-cornered SVG per thing on the venue map. The frame's
  * shape says what it is (decagon: a unit; square: equipment; diamond: a call;
- * a pin over its spot: a post; a square-topped flag: a clinic), its fill says its status,
+ * a pin over its spot: a post; a gray square: a place known by its name, like a restroom; a small square: any other location; a square-topped flag: a clinic), its fill says its status,
  * and the glyph inside says its type. A 1px white edge over a 1px dark one
  * keeps it readable on any basemap.
  *
@@ -75,7 +76,7 @@ const PIN = 'M0 0 L-7.46 -11.03 A9 9 0 1 1 7.46 -11.03 Z';
 /** The middle of the pin's head, where its dot or glyph goes. */
 const PIN_HEAD = -16.07;
 
-export type MapSymbolKind = 'unit' | 'supervisor' | 'equipment' | 'call' | 'post' | 'clinic';
+export type MapSymbolKind = 'unit' | 'supervisor' | 'equipment' | 'call' | 'post' | 'place' | 'spot' | 'clinic';
 
 const FRAMES: Record<MapSymbolKind, string> = {
   unit: decagon(14),
@@ -83,6 +84,9 @@ const FRAMES: Record<MapSymbolKind, string> = {
   equipment: 'M-10 -10 H10 V10 H-10 Z',
   call: 'M0 -15 L15 0 L0 15 L-15 0 Z',
   post: PIN,
+  place: 'M-10 -10 H10 V10 H-10 Z',
+  // A location no team is posted at: a small square, so a venue full of them stays readable.
+  spot: 'M-4 -4 H4 V4 H-4 Z',
   // Clinics keep the square-topped flag so a treatment site reads apart from a post's pin.
   clinic: 'M-11 -28 H11 V-11 L0 0 L-11 -11 Z',
 };
@@ -93,6 +97,8 @@ const BOUNDS: Record<MapSymbolKind, [number, number, number, number]> = {
   equipment: [-10, -10, 10, 10],
   call: [-15, -15, 15, 15],
   post: [-9, -25.1, 9, 0],
+  place: [-10, -10, 10, 10],
+  spot: [-4, -4, 4, 4],
   clinic: [-11, -28, 11, 0],
 };
 
@@ -116,7 +122,7 @@ const keyedFill = (d: string, fill = '#fff') => (
   </>
 );
 
-type GlyphName = EquipmentIconType | 'cross' | 'chevrons' | 'dot' | 'check';
+export type GlyphName = EquipmentIconType | PlaceKind | 'cross' | 'chevrons' | 'dot' | 'check';
 
 /** Glyphs on a 14px grid centered on 0,0, drawn in `c`. Straight runs, flat ends, square dots. */
 function Glyph({ name, c }: { name: GlyphName; c: string }) {
@@ -162,6 +168,37 @@ function Glyph({ name, c }: { name: GlyphName; c: string }) {
           <path d="M-1 -1.5h2v2h2v2h-2v2h-2v-2h-2v-2h2z" fill={c} />
         </>
       );
+    case 'restroom':
+      return <path d="M-4.5 -5.4 h2.4 v2.4 h-2.4 z M-5.4 -2.1 h4.2 v3.9 h-0.9 v3.6 h-2.4 v-3.6 h-0.9 z M2.1 -5.4 h2.4 v2.4 h-2.4 z M2.1 -2.1 h2.4 l1.5 4.5 h-1.5 v3 h-2.4 v-3 h-1.5 z" fill={c} />;
+    case 'water':
+      return <path d="M0 -6.6 L4.4 0.6 V3.2 L2.2 5.8 H-2.2 L-4.4 3.2 V0.6 Z" fill={c} />;
+    case 'food':
+      return line('M-5 -6 V-2.2 H-1 V-6 M-3 -6 V6 M3 6 V-6 L5 -3.4 V1.2 H3', 1.6, c);
+    case 'command':
+      return line('M-4 6.6 V-5.6 H5 L2.6 -2.4 L5 0.8 H-4', 1.6, c);
+    case 'parking':
+      return line('M-2.8 6 V-5 H3 V0.8 H-2.8', 2, c);
+    case 'info':
+      return <path d="M-1.4 -6 H1.4 V-3.2 H-1.4 Z M-1.4 -1.4 H1.4 V6 H-1.4 Z" fill={c} />;
+    case 'stage':
+      return (
+        <>
+          {line('M-6 -5 H6 M-4.6 -5 V2 M4.6 -5 V2', 1.6, c)}
+          <rect x={-6.4} y={1.8} width={12.8} height={3.8} fill={c} />
+        </>
+      );
+    case 'elevator':
+      // A car with an arrow each way.
+      return (
+        <>
+          {line('M-5.4 -6.2 H5.4 V6.2 H-5.4 Z', 1.5, c)}
+          <path d="M0 -4.4 L2.9 -1 H-2.9 Z M0 4.4 L2.9 1 H-2.9 Z" fill={c} />
+        </>
+      );
+    case 'stairs':
+      return line('M-6.6 5.4 H-3 V1.8 H0.6 V-1.8 H4.2 V-5.4 H6.8', 1.8, c);
+    case 'gate':
+      return line('M-5.6 6.2 V-5.4 H5.6 V6.2 M0 6.2 V-0.8 M-2.8 2 L0 -0.8 L2.8 2', 1.6, c);
     case 'dot':
       return <circle r={4} fill={c} />;
     case 'check':
@@ -244,11 +281,17 @@ const ARROW = 'M-2.8 -17 H2.8 V-8 H8 L0 0 L-8 -8 H-2.8 Z';
 /** On inside the dispatch page's map, where a found point also gets a bouncing arrow. Everywhere else it gets only the brackets. */
 export const LocateArrow = createContext(false);
 
+/** The names of the event's posts, on an event's map: its other locations are drawn small. Null elsewhere. */
+export const EventPostNames = createContext<ReadonlySet<string> | null>(null);
+
+/** The groups of locations this viewer has hidden with the map's layers menu. */
+export const HiddenPlaces = createContext<ReadonlySet<PlaceGroup> | null>(null);
+
 export interface MapSymbolProps {
   kind: MapSymbolKind;
   /** Frame fill (unitInk, equipmentInk, MAP_INK.*). */
   fill: string;
-  /** Equipment: which glyph. Posts: 'dot' (default), 'briefcase' for a medical post. */
+  /** Equipment: which glyph. Posts: 'dot' (default), 'briefcase' for a medical post. Places: their kind. */
   glyph?: GlyphName;
   /** Calls: the call number shown inside. */
   number?: number;
@@ -293,7 +336,7 @@ export function MapSymbol({
   const arrow = useContext(LocateArrow);
   // Every symbol is fully opaque so it reads over any map; a closed call is a solid dark fill, a stale one a dashed frame.
   const frameFill = resolved ? INK : fill;
-  const gc = resolved ? '#ffffff' : kind === 'post' || kind === 'clinic' ? '#ffffff' : glyphOn(fill);
+  const gc = resolved ? '#ffffff' : kind === 'clinic' ? MAP_INK.clinicCross : kind === 'post' ? '#ffffff' : glyphOn(fill);
   const animate = !motionReduced();
   const [bx0, by0, bx1, by1] = BOUNDS[kind];
 
@@ -318,7 +361,7 @@ export function MapSymbol({
     content = <Glyph name="cross" c={gc} />;
   } else if (kind === 'supervisor') {
     content = <Glyph name="chevrons" c={gc} />;
-  } else if (kind === 'equipment') {
+  } else if (kind === 'equipment' || kind === 'place') {
     content = (
       <g transform="scale(0.86)">
         <Glyph name={glyph ?? 'briefcase'} c={gc} />
@@ -330,6 +373,9 @@ export function MapSymbol({
         <Glyph name="cross" c={gc} />
       </g>
     );
+  } else if (kind === 'spot') {
+    // Nothing to see: room to press it.
+    content = <rect x={-12} y={-12} width={24} height={24} fill="transparent" />;
   } else {
     content = (
       <g transform={`translate(0 ${PIN_HEAD}) scale(0.82)`}>

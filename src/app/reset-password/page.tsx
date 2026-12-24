@@ -120,7 +120,7 @@ function ResetPasswordForm() {
               type="submit"
               size="lg"
               radius="lg"
-              className="bg-accent hover:bg-accent/90 text-surface-light"
+              className="bg-accent hover:bg-accent/90 text-accent-foreground"
               isLoading={saving}
               isDisabled={saving}
             >

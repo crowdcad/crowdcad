@@ -3,7 +3,6 @@
 import React from 'react';
 import { MapSymbol } from '@/components/geo/mapSymbol';
 import { postSymbol } from '@/components/geo/postIcon';
-import { MAP_INK } from '@/lib/colorTokens';
 import { MARKER_ENLARGE, MarkerCard, MarkerCardTitle } from '@/components/modals/event/venuemapmodal';
 
 // The location pin on venue setup's image map (Locations step), which can be
@@ -47,7 +46,7 @@ export default function VenueMapMarker({
   onClick,
 }: VenueMapMarkerProps) {
   const grown = !!(isPending || isHover || isDragging || isSelected);
-  const { kind, glyph } = postSymbol({ name: name ?? '', x, y, isClinic }, isClinic);
+  const { kind, glyph, fill } = postSymbol({ name: name ?? '', x, y, isClinic }, isClinic);
 
   return (
     <div style={{ left: `${x}%`, top: `${y}%`, zIndex: grown ? 30 : 10 }} className="absolute">
@@ -66,7 +65,7 @@ export default function VenueMapMarker({
             style={{ backgroundColor: 'hsl(var(--map-marker) / 0.6)' }}
           />
         )}
-        <MapSymbol kind={kind} fill={MAP_INK.place} glyph={glyph} searched={isSelected && !isPending} title={name} />
+        <MapSymbol kind={kind} fill={fill} glyph={glyph} searched={isSelected && !isPending} title={name} />
         {showTooltip && (isHover || isSelected) && !isPending && !isDragging && name && (
           <MarkerCard grown={grown}>
             <MarkerCardTitle>{name}</MarkerCardTitle>

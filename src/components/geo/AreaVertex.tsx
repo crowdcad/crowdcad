@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
+import { isPlaceKey } from '@/lib/geo/crosshair';
 import { MIN_POINTS } from '@/lib/polygonDraft';
 import type { GeoPin, GeoShape } from './BasemapView';
 
@@ -54,12 +55,23 @@ export default function AreaVertex({
     const stop = (e: Event) => {
       e.stopPropagation();
       if (e.type !== 'click') return;
+      act();
+    };
+    const act = () => {
       if (closeRef.current) closeRef.current();
       else selectRef.current?.();
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isPlaceKey(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      act();
+    };
+    el.addEventListener('keydown', onKeyDown);
     el.addEventListener('click', stop);
     el.addEventListener('dblclick', stop);
     return () => {
+      el.removeEventListener('keydown', onKeyDown);
       el.removeEventListener('click', stop);
       el.removeEventListener('dblclick', stop);
     };
@@ -72,6 +84,7 @@ export default function AreaVertex({
       <span
         ref={ref}
         role={onSelect ? 'button' : undefined}
+        tabIndex={interactive && onSelect ? 0 : undefined}
         aria-label={onSelect ? (selected ? 'Selected point (press Delete to remove)' : 'Select point') : undefined}
         aria-pressed={onSelect ? selected : undefined}
         title={onSelect ? (selected ? 'Press Delete to remove this point' : 'Click to select this point') : undefined}
@@ -91,10 +104,12 @@ export default function AreaVertex({
     <span
       ref={ref}
       role={closable || onSelect ? 'button' : undefined}
+      tabIndex={interactive && (closable || onSelect) ? 0 : undefined}
       aria-label={closable ? 'Complete the area' : selected ? 'Selected first point (press Delete to remove)' : 'First point'}
       title={closable ? 'Click to complete the area' : onSelect ? (selected ? 'Press Delete to remove this point' : 'Click to select this point') : undefined}
       // The live map lets clicks through its markers while placing (basemap.module.css), except this target.
       data-placing-target={closable ? '' : undefined}
+      data-finish-area={closable ? '' : undefined}
       className={`${interactive ? 'pointer-events-auto' : 'pointer-events-none'} block h-5 w-5 rounded-circle transition-transform ${closable || (onSelect && !placing) ? 'cursor-pointer hover:scale-125' : 'cursor-default'}`}
       style={{
         border: `3px solid ${color}`,

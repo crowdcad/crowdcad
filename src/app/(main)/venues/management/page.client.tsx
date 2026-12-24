@@ -37,6 +37,9 @@ import LayerControlBar from '@/components/venue-management/LayerControlBar';
 import MarkerModeToggleButton from '@/components/venue-management/MarkerModeToggleButton';
 import AreaModeToggleButton from '@/components/venue-management/AreaModeToggleButton';
 import PendingMarkerDialog from '@/components/venue-management/PendingMarkerDialog';
+import FinishAreaButton from '@/components/venue-management/FinishAreaButton';
+import PlaceOnMapButton, { focusPlaceOnMap } from '@/components/venue-management/PlaceOnMapButton';
+import { ImageCrosshair } from '@/components/geo/Crosshair';
 import PendingZoneDialog from '@/components/venue-management/PendingZoneDialog';
 import VenueMapZones from '@/components/venue-management/VenueMapZones';
 import MarkerPlacementInstruction from '@/components/venue-management/MarkerPlacementInstruction';
@@ -47,13 +50,13 @@ import MapZoomControls from '@/components/ui/map-zoom-controls';
 import MapPanSurface from '@/components/ui/map-pan-surface';
 import { VenueMapWithPosts } from '@/components/modals/event/venuemapmodal';
 import { geoEquipmentPins } from '@/components/dispatch/geoPins';
+import { venueStepsDone } from '@/lib/venueSetup';
 import { WizardShell, StepProgress, ReviewColumns, NavButton, type WizardStep, type ReviewColumn } from '@/components/wizard';
 import {
   Button,
   Checkbox,
   Input,
   Card,
-  ScrollShadow,
   Tooltip,
 } from '@heroui/react';
 import {
@@ -65,6 +68,7 @@ import {
   CircleHelp,
   HousePlus,
 } from '@/components/ui/icons';
+import OfflineMapsRow from '@/components/venue-management/OfflineMapsRow';
 import LayerStepButton from '@/components/ui/layer-step-button';
 import { SMALL_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -107,6 +111,7 @@ export default function VenueManagementPageClient() {
     name: string;
     equipment: EquipmentWithLocation[];
     layers: Layer[];
+    offlineMaps: boolean;
     vehiclesEnabled: boolean;
     vehicles: Vehicle[];
     defaultHospitals: DefaultHospital[];
@@ -118,6 +123,7 @@ export default function VenueManagementPageClient() {
     name: '',
     equipment: [],
     layers: [{ id: randomId(), name: 'Floor 1', posts: [], mapUrl: undefined }],
+    offlineMaps: false,
     vehiclesEnabled: false,
     vehicles: [],
     defaultHospitals: [],
@@ -224,7 +230,7 @@ export default function VenueManagementPageClient() {
     // past its initial fit the same way that one does.
     minScale: 0.5,
     maxScale: 5,
-    disablePan: () => isAddMarkerMode || isAddAreaMode || draggingIdx !== null,
+    disablePan: () => isAddMarkerMode || isAddAreaMode || !!movingPost || draggingIdx !== null,
   });
 
   // Separate pan/zoom state for the read-only map panel shown on the
@@ -268,6 +274,10 @@ export default function VenueManagementPageClient() {
   const hasMapImage = venueData.layers.some((l) => !!l.mapUrl) || !!mapFile;
   const STEP_ORDER: string[] = ['basics', 'map', ...(hasMapImage ? ['align'] : []), 'locations', 'equipment', 'vehicles', ...PACK_STEPS.map((s) => s.id), 'review'];
   const [currentStepId, setCurrentStepId] = useState<string>('basics');
+  // Steps done so far: by earlier saves of this venue, and looked at in this visit. Saved with the venue.
+  const [stepsDone, setStepsDone] = useState<string[]>([]);
+  const visitedSteps = useRef(new Set<string>());
+  useEffect(() => { visitedSteps.current.add(currentStepId); }, [currentStepId]);
   // Where the address picked in Venue Configuration is, so the Map steps open there (not saved).
   const [addressPlace, setAddressPlace] = useState<PlaceResult | null>(null);
 
@@ -368,6 +378,7 @@ export default function VenueManagementPageClient() {
               name: venue.name,
               equipment: venue.equipment || [],
               layers,
+              offlineMaps: !!venue.offlineMaps,
               vehiclesEnabled: !!venue.vehiclesEnabled,
               vehicles: venue.vehicles || [],
               defaultHospitals: venue.defaultHospitals || [],
@@ -381,6 +392,7 @@ export default function VenueManagementPageClient() {
                 PACK_VENUE_FIELDS.filter((f) => (venue as unknown as Record<string, unknown>)[f] !== undefined).map((f) => [f, (venue as unknown as Record<string, unknown>)[f]])
               ),
             });
+            setStepsDone(venueStepsDone({ ...venue, layers }));
             setCurrentLayer(0);
           }
         } catch (error) {
@@ -585,8 +597,10 @@ export default function VenueManagementPageClient() {
     const rect = img.getBoundingClientRect();
     if (!isPointWithinRect(evt.clientX, evt.clientY, rect)) return;
 
-    const { x, y } = pixelToPercent(evt.clientX, evt.clientY, rect);
+    addAreaPoint(pixelToPercent(evt.clientX, evt.clientY, rect));
+  };
 
+  const addAreaPoint = ({ x, y }: { x: number; y: number }) => {
     if (!pendingZone) {
       // Assigned now, not at closing, so the in-progress dots can render in
       // this zone's actual color instead of a placeholder.
@@ -705,13 +719,66 @@ export default function VenueManagementPageClient() {
     setEditingZone(null);
   };
 
+  // Moving a location that's already in the list, or putting one added by name on the map (its Move button), without
+  // dragging: the next click or the crosshair's Enter is its new spot.
+  const [movingPost, setMovingPost] = useState<{ layerIdx: number; postIdx: number; name: string } | null>(null);
+  // Another step or map layer ends it: the spot would be on the wrong map.
+  useEffect(() => setMovingPost(null), [currentStepId]);
+  useEffect(() => setMovingPost((m) => (m && m.layerIdx !== currentLayer ? null : m)), [currentLayer]);
+  const layerHasMap = (layerIdx: number) => {
+    const layer = layersForMapDisplay[layerIdx];
+    return !!layer && (!!layer.mapUrl || isGeoLayer(layer));
+  };
+  const startMovingPost = (layerIdx: number, postIdx: number, name: string) => {
+    if (movingPost?.layerIdx === layerIdx && movingPost.postIdx === postIdx) return setMovingPost(null);
+    if (pendingMarker) cancelMarkerName();
+    cancelZoneDrawing();
+    setIsAddMarkerMode(false);
+    setIsAddAreaMode(false);
+    setCurrentLayer(layerIdx);
+    setMovingPost({ layerIdx, postIdx, name });
+  };
+  const placingTask = movingPost ? `move:${movingPost.layerIdx}:${movingPost.postIdx}` : isAddAreaMode ? 'area' : 'marker';
+  const finishMovingPost = (place: (post: Exclude<Post, string>) => Post) => {
+    if (!movingPost) return;
+    const { layerIdx, postIdx, name } = movingPost;
+    setVenueData((prev) => {
+      const post = prev.layers[layerIdx]?.posts[postIdx];
+      if (post === undefined) return prev;
+      const moved = place(typeof post === 'string' ? { name: post, x: null, y: null } : post);
+      return {
+        ...prev,
+        layers: prev.layers.map((layer, i) => (i === layerIdx ? { ...layer, posts: layer.posts.map((p, j) => (j === postIdx ? moved : p)) } : layer)),
+      };
+    });
+    setMovingPost(null);
+    focusPlaceOnMap(name);
+  };
+
+  // Escape stops placing (cancelling an area being drawn or a name being typed comes first, on their own Escape).
+  const idlePlacing = (isAddMarkerMode || isAddAreaMode || !!movingPost) && !pendingMarker && !pendingZone;
+  useEffect(() => {
+    if (!idlePlacing) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const toggle = document.querySelector<HTMLElement>('[data-placing-toggle]');
+      setIsAddMarkerMode(false);
+      setIsAddAreaMode(false);
+      setMovingPost(null);
+      if (movingPost) focusPlaceOnMap(movingPost.name);
+      else toggle?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [idlePlacing, movingPost]);
+
   // Handle map click for marker placement
   const handleImageClick = (evt: React.MouseEvent<HTMLDivElement>) => {
     if (isAddAreaMode) {
       handleAreaImageClick(evt);
       return;
     }
-    if (!isAddMarkerMode || isPanning) return;
+    if ((!isAddMarkerMode && !movingPost) || isPanning) return;
 
     const img = imgRef.current;
     if (!img) return;
@@ -722,8 +789,14 @@ export default function VenueManagementPageClient() {
       return;
     }
 
-    const { x, y } = pixelToPercent(evt.clientX, evt.clientY, rect);
+    placeOnImage(pixelToPercent(evt.clientX, evt.clientY, rect));
+  };
 
+  /** A spot on the image picked by a click or the crosshair. */
+  const placeOnImage = ({ x, y }: { x: number; y: number }) => {
+    if (isAddAreaMode) return addAreaPoint({ x, y });
+    if (movingPost) return finishMovingPost((post) => ({ ...post, x, y }));
+    if (pendingMarker) return;
     // Create temporary marker
     const newPost: Post = {
       name: '',
@@ -799,6 +872,7 @@ export default function VenueManagementPageClient() {
   };
 
   const removePost = (layerIdx: number, postIdx: number) => {
+    setMovingPost(null); // the places after it shift
     setVenueData((prev) => {
       const newLayers = [...prev.layers];
       newLayers[layerIdx] = {
@@ -908,8 +982,12 @@ export default function VenueManagementPageClient() {
       isClinic?: boolean;
     };
 
+    // `idx` stays the post's place in the layer: locations added by name have no marker but still count.
     return venueData.layers[currentLayer].posts
-      .filter((post): post is CoordinatedPost =>
+      .map((post, idx) => ({ post, idx }))
+      .filter((item): item is { post: CoordinatedPost; idx: number } => {
+        const { post } = item;
+        return (
         typeof post === 'object' &&
         post !== null &&
         'name' in post &&
@@ -917,8 +995,9 @@ export default function VenueManagementPageClient() {
         typeof post.y === 'number' &&
         post.x !== null &&
         post.y !== null
-      )
-      .map((post, idx) => {
+        );
+      })
+      .map(({ post, idx }) => {
         const isHover = hoverId === idx;
         const isPending = pendingMarker?.layerIdx === currentLayer && pendingMarker?.postIdx === idx;
 
@@ -1001,11 +1080,13 @@ export default function VenueManagementPageClient() {
       const dataToSave: Record<string, unknown> = {
         name: venueData.name.trim(),
         equipment: equipmentToSave,
+        offlineMaps: venueData.offlineMaps,
         vehiclesEnabled: venueData.vehiclesEnabled,
         vehicles: venueData.vehicles.map((v) => stripUndefined(v)),
         defaultHospitals: venueData.defaultHospitals.map((h) => stripUndefined(h)),
         ...cleanVenueDetails(venueData.details),
         ...venueData.packFields,
+        setupSteps: [...new Set([...stepsDone, ...visitedSteps.current])],
         layers: updatedLayers,
         posts: allPosts.map(item => item.post),
         userId,
@@ -1195,7 +1276,7 @@ export default function VenueManagementPageClient() {
           {venueData.name.trim() || 'Venue Map'}
         </label>
         {/* A map drawn on the live map needs no layer name (CUSTOM_AREA_LAYER_NAME). */}
-        {!currentArea && <Input
+        {!currentArea && <Input aria-label="Layer name"
           value={venueData.layers[currentLayer].name}
           onValueChange={updateLayerName}
           variant="flat"
@@ -1214,6 +1295,7 @@ export default function VenueManagementPageClient() {
             onToggle={() => {
               if (!isAddMarkerMode) cancelZoneDrawing();
               setIsAddAreaMode(false);
+              setMovingPost(null);
               setIsAddMarkerMode(!isAddMarkerMode);
             }}
           />
@@ -1226,6 +1308,7 @@ export default function VenueManagementPageClient() {
               } else {
                 cancelZoneDrawing();
               }
+              setMovingPost(null);
               setIsAddAreaMode(!isAddAreaMode);
             }}
           />
@@ -1273,7 +1356,7 @@ export default function VenueManagementPageClient() {
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           style={{
-            cursor: isAddMarkerMode || isAddAreaMode ? 'crosshair' : isPanning ? 'grabbing' : 'grab',
+            cursor: isAddMarkerMode || isAddAreaMode || movingPost ? 'crosshair' : isPanning ? 'grabbing' : 'grab',
             height: '100%',
           }}
         >
@@ -1372,10 +1455,18 @@ export default function VenueManagementPageClient() {
             )}
             <div className="absolute inset-0 pointer-events-none">
               {/* While placing a marker or a zone's points, the markers let clicks through to the map. */}
-              <div className={`relative w-full h-full ${isAddMarkerMode || isAddAreaMode ? 'pointer-events-none [&_*]:!pointer-events-none' : 'pointer-events-auto'}`}>
+              <div className={`relative w-full h-full ${isAddMarkerMode || isAddAreaMode || movingPost ? 'pointer-events-none [&_*]:!pointer-events-none' : 'pointer-events-auto'}`}>
                 {renderMarkers()}
               </div>
             </div>
+            <ImageCrosshair
+              active={(isAddMarkerMode || isAddAreaMode || !!movingPost) && !pendingMarker && !(pendingZone && !pendingZone.isDrawing)}
+              task={placingTask}
+              onPlace={placeOnImage}
+              onPan={(dx, dy) => setPosition((at) => ({ x: at.x + dx, y: at.y + dy }))}
+              scale={scale}
+              label="Venue map"
+            />
           </div>
         </MapPanSurface>
 
@@ -1422,6 +1513,7 @@ export default function VenueManagementPageClient() {
 
         {/* Instructions overlay - Top Left */}
         {isAddMarkerMode && !pendingMarker && <MarkerPlacementInstruction />}
+        {movingPost && <MarkerPlacementInstruction message={`Click where ${movingPost.name} should be. Esc cancels.`} />}
         {isAddAreaMode && !pendingZone && (
           <MarkerPlacementInstruction message="Click on the map to place the area's first point." />
         )}
@@ -1429,7 +1521,9 @@ export default function VenueManagementPageClient() {
           <MarkerPlacementInstruction message={`${pendingZone.points.length} point${pendingZone.points.length === 1 ? '' : 's'} placed. Add at least ${MIN_AREA_POINTS - pendingZone.points.length} more, then click the open circle to complete the area. Ctrl+Z undoes; click a point and press Delete to remove it.`} />
         )}
         {isAddAreaMode && pendingZone?.isDrawing && pendingZone.points.length >= MIN_AREA_POINTS && (
-          <MarkerPlacementInstruction message={`${pendingZone.points.length} points placed. Click the open circle at the first point to complete the area. Ctrl+Z undoes; click a point and press Delete to remove it.`} />
+          <MarkerPlacementInstruction message={`${pendingZone.points.length} points placed. Click the open circle at the first point to complete the area. Ctrl+Z undoes; click a point and press Delete to remove it.`}>
+            <FinishAreaButton onPress={completePendingZone} />
+          </MarkerPlacementInstruction>
         )}
       </div>
   );
@@ -1515,6 +1609,7 @@ export default function VenueManagementPageClient() {
       }
       return;
     }
+    if (movingPost) return finishMovingPost((post) => postAt(post, p, currentDisplayLayer));
     if (!isAddMarkerMode || pendingMarker) return;
     const newPost = postAt({ name: '', x: null, y: null }, p, currentDisplayLayer);
     setVenueData((prev) => {
@@ -1549,6 +1644,7 @@ export default function VenueManagementPageClient() {
           onToggle={() => {
             if (!isAddMarkerMode) cancelZoneDrawing();
             setIsAddAreaMode(false);
+            setMovingPost(null);
             setIsAddMarkerMode(!isAddMarkerMode);
           }}
         />
@@ -1561,11 +1657,15 @@ export default function VenueManagementPageClient() {
             } else {
               cancelZoneDrawing();
             }
+            setMovingPost(null);
             setIsAddAreaMode(!isAddAreaMode);
           }}
         />
-        <span className="text-xs text-surface-faint">
-          {isAddMarkerMode
+        {geoDrawing && geoDrawing.coords!.length >= MIN_AREA_POINTS && <FinishAreaButton onPress={completePendingZone} />}
+        <span className="text-xs text-surface-faint" role="status">
+          {movingPost
+            ? `Click where ${movingPost.name} should be. Esc cancels.`
+            : isAddMarkerMode
             ? 'Click anywhere on the map to place a location. Drag a location to move it.'
             : isAddAreaMode
               ? geoDrawing
@@ -1582,8 +1682,11 @@ export default function VenueManagementPageClient() {
         <GeoLayerMap
           className="absolute inset-0"
           layer={currentDisplayLayer}
-          onMapClick={isAddMarkerMode || isAddAreaMode ? handleGeoMapClick : undefined}
-          cursor={isAddMarkerMode || isAddAreaMode ? 'crosshair' : 'grab'}
+          fillZones
+          // Off while a name is asked for; back on, it takes focus again for the next one.
+          onMapClick={(isAddMarkerMode || isAddAreaMode || movingPost) && !pendingMarker && !(pendingZone && !pendingZone.isDrawing) ? handleGeoMapClick : undefined}
+          placingTask={placingTask}
+          cursor={isAddMarkerMode || isAddAreaMode || movingPost ? 'crosshair' : 'grab'}
           onPostMove={moveGeoPost}
           selectedPostName={postFocus.name}
           draftZone={
@@ -1730,14 +1833,14 @@ export default function VenueManagementPageClient() {
 
   const locationsStep = (
     <div className="flex flex-col h-full">
-      <h3 className="mb-2 flex-shrink-0 text-surface-light font-semibold text-xl inline-flex items-center gap-1.5">
+      <h2 className="mb-2 flex-shrink-0 text-surface-light font-semibold text-xl inline-flex items-center gap-1.5">
         Locations
         <Tooltip content="Places teams can be assigned to and dispatched between during an event (e.g., Main Entrance, First Aid Tent). Pin them on the map, or add by name below. Mark the ones teams are usually posted at as standard posts: a new event here starts with them selected." placement="top">
           <CircleHelp className="w-3.5 h-3.5 text-surface-faint" />
         </Tooltip>
-      </h3>
+      </h2>
       <div className="flex gap-2 flex-shrink-0">
-        <Input
+        <Input aria-label="Location name"
           placeholder="e.g., Main Entrance"
           value={locationInput}
           onValueChange={(v) => {
@@ -1759,7 +1862,7 @@ export default function VenueManagementPageClient() {
           isIconOnly
           onPress={addTextLocation}
           aria-label="Add location"
-          className="flex-shrink-0 bg-accent hover:bg-accent/90 text-surface-light"
+          className="flex-shrink-0 bg-accent hover:bg-accent/90 text-accent-foreground"
         >
           <Plus className="h-4 w-4" />
         </Button>
@@ -1781,7 +1884,7 @@ export default function VenueManagementPageClient() {
         )}
       </div>
       {allPosts.length > 0 && (
-        <ScrollShadow className="mt-3 space-y-2 pr-2 flex-1 min-h-0 scrollbar-hide">
+        <div className="mt-3 space-y-2 pr-2 flex-1 min-h-0 overflow-y-auto">
           {allPosts.map((item, idx) => {
             const post = item.post;
             const label = typeof post === 'string' ? post : post.name;
@@ -1819,8 +1922,16 @@ export default function VenueManagementPageClient() {
                     >
                       {isStandardPost(post) ? 'Post' : 'Location'}
                     </button>
+                    {layerHasMap(item.layerIdx) && (
+                      <PlaceOnMapButton
+                        name={label}
+                        onMap={hasCoordinates || (typeof post === 'object' && typeof post.lat === 'number')}
+                        isActive={movingPost?.layerIdx === item.layerIdx && movingPost.postIdx === item.postIdx}
+                        onPress={() => startMovingPost(item.layerIdx, item.postIdx, label)}
+                      />
+                    )}
                     {typeof post !== 'string' && (
-                      <Button
+                      <Button aria-label={`Rename ${typeof post === 'string' ? post : post.name}`}
                         isIconOnly
                         size="sm"
                         radius="full"
@@ -1831,7 +1942,7 @@ export default function VenueManagementPageClient() {
                         <Edit2 className="h-3.5 w-3.5" />
                       </Button>
                     )}
-                    <Button
+                    <Button aria-label={`Delete ${typeof post === 'string' ? post : post.name}`}
                       isIconOnly
                       size="sm"
                       radius="full"
@@ -1847,13 +1958,13 @@ export default function VenueManagementPageClient() {
               </div>
             );
           })}
-        </ScrollShadow>
+        </div>
       )}
 
       {allZones.length > 0 && (
         <>
-          <h4 className="mt-4 mb-2 flex-shrink-0 text-surface-light font-medium text-sm">Areas</h4>
-          <ScrollShadow className="space-y-2 pr-2 max-h-48 scrollbar-hide">
+          <h3 className="mt-4 mb-2 flex-shrink-0 text-surface-light font-medium text-sm">Areas</h3>
+          <div className="space-y-2 pr-2 max-h-48 overflow-y-auto">
             {allZones.map((item) => (
               <div
                 key={item.zone.id}
@@ -1879,7 +1990,7 @@ export default function VenueManagementPageClient() {
                     )}
                   </div>
                   <div className="flex items-center gap-1">
-                    <Button
+                    <Button aria-label={`Rename ${item.zone.name}`}
                       isIconOnly
                       size="sm"
                       radius="full"
@@ -1889,7 +2000,7 @@ export default function VenueManagementPageClient() {
                     >
                       <Edit2 className="h-3.5 w-3.5" />
                     </Button>
-                    <Button
+                    <Button aria-label={`Delete ${item.zone.name}`}
                       isIconOnly
                       size="sm"
                       radius="full"
@@ -1904,7 +2015,7 @@ export default function VenueManagementPageClient() {
                 </div>
               </div>
             ))}
-          </ScrollShadow>
+          </div>
         </>
       )}
     </div>
@@ -1995,7 +2106,13 @@ export default function VenueManagementPageClient() {
   ];
   const reviewStep = (
     <div className="h-full overflow-y-auto space-y-4">
-      <h3 className="text-surface-light font-semibold text-xl mb-1">Review</h3>
+      <h2 className="text-surface-light font-semibold text-xl mb-1">Review</h2>
+      <OfflineMapsRow
+        enabled={venueData.offlineMaps}
+        onChange={(offlineMaps) => setVenueData((prev) => ({ ...prev, offlineMaps }))}
+        layers={layersForMapDisplay}
+        name={venueData.name.trim()}
+      />
       <ReviewColumns columns={reviewColumns} onEdit={setCurrentStepId} />
     </div>
   );
@@ -2019,6 +2136,7 @@ export default function VenueManagementPageClient() {
     ...(hasMapImage ? [{
       id: 'align',
       label: 'Map alignment',
+      showsTitle: true,
       component: userId ? (
         <MapAlignmentStep
           uid={userId}
@@ -2042,11 +2160,11 @@ export default function VenueManagementPageClient() {
       ) : null,
       isComplete: hasName,
     }] : []),
-    { id: 'locations', label: 'Locations', component: locationsStep, isComplete: hasName },
-    { id: 'equipment', label: 'Equipment', component: equipmentStep, isComplete: hasName },
-    { id: 'vehicles', label: 'Vehicles', component: vehiclesStep, isComplete: hasName },
+    { id: 'locations', label: 'Locations', showsTitle: true, component: locationsStep, isComplete: hasName },
+    { id: 'equipment', label: 'Equipment', showsTitle: true, component: equipmentStep, isComplete: hasName },
+    { id: 'vehicles', label: 'Vehicles', showsTitle: true, component: vehiclesStep, isComplete: hasName },
     ...packStepEntries,
-    { id: 'review', label: 'Review', component: reviewStep, isComplete: hasName },
+    { id: 'review', label: 'Review', showsTitle: true, component: reviewStep, isComplete: hasName },
   ];
 
   const stepIdx = STEP_ORDER.indexOf(currentStepId);
@@ -2070,11 +2188,18 @@ export default function VenueManagementPageClient() {
   );
 
   // Bottom-right slot: Continue on every step but the last, where it
-  // becomes the save actions instead.
+  // becomes the save actions instead. A venue being edited can be saved from any step.
   const rightFooterButtons = !isLastStep ? (
-    <NavButton kind="next" onPress={goNext} isDisabled={currentStepId === 'basics' && !hasName}>
-      Continue
-    </NavButton>
+    <div className="flex gap-2">
+      {venueId && (
+        <Button onPress={() => handleSubmit()} isLoading={isUploading} isDisabled={!hasName} variant="bordered" size="md" className="px-6">
+          Update Venue
+        </Button>
+      )}
+      <NavButton kind="next" onPress={goNext} isDisabled={currentStepId === 'basics' && !hasName}>
+        Continue
+      </NavButton>
+    </div>
   ) : (
     <div className="flex gap-2">
       <Button
@@ -2092,7 +2217,7 @@ export default function VenueManagementPageClient() {
         isLoading={isUploading}
         isDisabled={!hasName}
         size="md"
-        className="px-6 bg-accent hover:bg-accent/90 text-surface-light"
+        className="px-6 bg-accent hover:bg-accent/90 text-accent-foreground"
       >
         {isUploading ? (venueId ? 'Updating...' : 'Creating...') : (venueId ? 'Update Venue' : 'Create Venue')}
       </Button>
@@ -2133,8 +2258,9 @@ export default function VenueManagementPageClient() {
 
   return (
     <main className="relative bg-surface-deepest text-surface-light h-[calc(100dvh-3.5rem)] flex flex-col overflow-hidden">
+      <h1 className="sr-only">Venue setup</h1>
       {/* Hidden file input */}
-      <input
+      <input aria-label="Map image"
         ref={fileInputRef}
         type="file"
         accept="image/*"
@@ -2151,7 +2277,7 @@ export default function VenueManagementPageClient() {
 
       <div className="relative z-10 max-w-[1360px] mx-auto h-full overflow-hidden flex flex-col w-full">
         <div className="px-6 pt-4 flex-shrink-0">
-          <StepProgress steps={steps} currentStepId={currentStepId} onStepChange={setCurrentStepId} />
+          <StepProgress steps={steps} currentStepId={currentStepId} onStepChange={setCurrentStepId} done={stepsDone} />
         </div>
         <div className="flex-1 min-h-0 overflow-hidden">
           <div className="flex h-full overflow-hidden">

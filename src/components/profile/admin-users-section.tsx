@@ -146,7 +146,7 @@ export default function AdminUsersSection({ currentUser }: { currentUser: Servic
       }
     >
 
-        <Input
+        <Input aria-label="Search by name or email"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by name or email"
@@ -170,7 +170,7 @@ export default function AdminUsersSection({ currentUser }: { currentUser: Servic
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {row.id === currentUser.uid ? (
-                    <span className="text-xs text-surface-light/50">(you)</span>
+                    <span className="text-xs text-surface-faint">(you)</span>
                   ) : (
                     <Button
                       isIconOnly
@@ -228,7 +228,7 @@ export default function AdminUsersSection({ currentUser }: { currentUser: Servic
                 <Button
                   onPress={() => changeRole(adminTarget.row, adminTarget.role)}
                   color={adminTarget.row.isAdmin ? 'danger' : 'default'}
-                  className={adminTarget.row.isAdmin ? 'flex-1' : 'flex-1 bg-accent'}
+                  className={adminTarget.row.isAdmin ? 'flex-1' : 'flex-1 bg-accent text-accent-foreground'}
                 >
                   {adminTarget.row.isAdmin ? 'Remove Admin' : 'Make Admin'}
                 </Button>

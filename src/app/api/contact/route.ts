@@ -69,8 +69,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Message is too long" }, { status: 400 });
     }
 
-    // Very basic email format check
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    // Very basic email format check. Dots only separate the domain's parts, so matching stays linear.
+    if (!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email)) {
       return NextResponse.json({ error: "Invalid email" }, { status: 400 });
     }
 

@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Call, Event } from '@/app/types';
+import { logToText } from '@/lib/logText';
 
 type EditableCallField = keyof Call | 'ageSex';
 
 type PendingValues = Record<string, Partial<Record<EditableCallField, string>>>;
-
-interface LogEntry {
-  timestamp: number;
-  message: string;
-}
 
 type FormatAgeSex = (age?: string | number, gender?: string) => string;
 
@@ -38,10 +34,7 @@ export function useCallTrackingState(event: Event | undefined, formatAgeSex: For
       const next = { ...prev };
       for (const call of event.calls) {
         if (logFocusedRef.current !== call.id) {
-          const text = call.log && call.log.length > 0
-            ? call.log.map((entry: LogEntry) => entry.message).join('\n')
-            : '';
-          next[call.id] = text;
+          next[call.id] = logToText(call.log);
         }
       }
       return next;

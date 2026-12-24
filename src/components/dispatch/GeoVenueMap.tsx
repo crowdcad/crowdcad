@@ -5,7 +5,7 @@ import type { Call, Clinic, Equipment, Layer, Staff, Supervisor, Vehicle } from 
 import GeoLayerMap from '@/components/geo/GeoLayerMap';
 import type { GeoPin, HeatPoint } from '@/components/geo/BasemapView';
 import { AT_ANCHOR, CallMarker, PostMarker, SLOTS, layoutMarkers, type MapOverlay } from '@/components/modals/event/venuemapmodal';
-import { callDisplayNumbers, callSpots, isOpenCall } from '@/lib/callMap';
+import { callDisplayNumbers, callSpots, isOpenCall, waitingZoneIds } from '@/lib/callMap';
 import { AT_PIN, asGeoPins, geoPlacement, placedPosts } from './geoPins';
 
 /**
@@ -81,7 +81,8 @@ export default function GeoVenueMap({
   const placed = placedPosts(layer);
 
   const pins: GeoPin[] = [];
-  for (const [name, { post, at }] of showPostPins ? placed : []) {
+  // Clinics last, so they lie on top of the other locations.
+  for (const [name, { post, at }] of showPostPins ? [...placed].sort(([, a], [, b]) => Number(!!a.post.isClinic) - Number(!!b.post.isClinic)) : []) {
     pins.push({
       key: `post:${name}`,
       lat: at.lat,
@@ -122,7 +123,7 @@ export default function GeoVenueMap({
 
   return (
     // The basemap controls live in the Map tab's top bar (venuemaptab.tsx).
-    <GeoLayerMap className={className} layer={layer} showPosts={false} showControls={false} extraPins={pins} focus={focus} heat={heat} onMapClick={onMapClick} cursor={onMapClick ? 'crosshair' : 'grab'}>
+    <GeoLayerMap className={className} layer={layer} showPosts={false} showControls={false} litZoneIds={waitingZoneIds(calls, layer)} extraPins={pins} focus={focus} heat={heat} onMapClick={onMapClick} cursor={onMapClick ? 'crosshair' : 'grab'}>
       {overlay?.geoMarkers?.({ layer, layerIndex })}
       {overlay?.chrome}
     </GeoLayerMap>

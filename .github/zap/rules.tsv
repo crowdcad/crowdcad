@@ -1,0 +1,16 @@
+# OWASP ZAP rules that fail the scan (.github/workflows/dast.yml): the attacks that would be a real hole.
+# Everything else ZAP reports is a warning, listed in the report.
+6	FAIL	(Path Traversal)
+7	FAIL	(Remote File Inclusion)
+20019	FAIL	(External Redirect)
+40003	FAIL	(CRLF Injection)
+40009	FAIL	(Server Side Include)
+40012	FAIL	(Cross Site Scripting (Reflected))
+40014	FAIL	(Cross Site Scripting (Persistent))
+40018	FAIL	(SQL Injection)
+40026	FAIL	(Cross Site Scripting (DOM Based))
+90019	FAIL	(Server Side Code Injection)
+90020	FAIL	(Remote OS Command Injection)
+90021	FAIL	(XPath Injection)
+90023	FAIL	(XML External Entity Attack)
+90035	FAIL	(Server Side Template Injection)

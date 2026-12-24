@@ -247,7 +247,7 @@ export default function QuickCallModal({
           <Button
             type="submit"
             data-testid="quick-call-submit"
-            className="px-4 py-2 bg-accent hover:bg-accent/90 text-surface-light"
+            className="px-4 py-2 bg-accent hover:bg-accent/90 text-accent-foreground"
             isDisabled={submitting}
           >
             {t("Submit")}
@@ -257,9 +257,11 @@ export default function QuickCallModal({
     >
               <div className="flex gap-2">
                 <Autocomplete
+                  clearButtonProps={{ 'aria-label': 'Clear' }}
                   className="flex-1"
                   autoFocus={firstEmptyField === "location"}
                   label={t("Location")}
+                  aria-label={t("Location")}
                   labelPlacement="inside"
                   variant="flat"
                   size="lg"

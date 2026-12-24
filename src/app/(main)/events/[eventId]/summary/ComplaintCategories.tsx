@@ -172,7 +172,7 @@ export function AttendanceCell({ eventId, event, onChange, className }: { eventI
         {formatPerThousand(perThousand)}
       </div>
       <div className="mt-1.5 text-xs text-surface-faint">Calls per 1,000 attendees</div>
-      <label className="mt-2 flex items-center gap-2 text-xs print:hidden">
+      <label className="mt-2 flex flex-wrap items-center gap-2 text-xs print:hidden">
         <span className="text-surface-faint">Attendance</span>
         <input
           inputMode="numeric"

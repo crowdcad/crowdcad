@@ -48,12 +48,20 @@ export interface SheetProps {
 export default function Sheet({ isOpen, onClose, title, actions, children, footer, width = 'md', isDismissable = true, testId, bodyClassName = '', wrap }: SheetProps) {
   const id = useId();
   const titleId = `${id}-title`;
-  const ref = useRef<HTMLElement | null>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
   const [mounted, setMounted] = useState(false);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const dismissRef = useRef(isDismissable);
   dismissRef.current = isDismissable;
+
+  // What had focus as the sheet opened, read before an autoFocus field inside takes it: focus goes back there.
+  const opener = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  if (isOpen !== wasOpen.current) {
+    wasOpen.current = isOpen;
+    if (isOpen && typeof document !== 'undefined') opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
 
   useEffect(() => setMounted(true), []);
 
@@ -61,7 +69,7 @@ export default function Sheet({ isOpen, onClose, title, actions, children, foote
     if (!isOpen) return;
     stack.push(id);
     const node = ref.current;
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const before = opener.current;
     // Focus what the sheet asks for (autoFocus), else the sheet itself, once it is on screen.
     const t = window.setTimeout(() => {
       const el = ref.current;
@@ -81,7 +89,9 @@ export default function Sheet({ isOpen, onClose, title, actions, children, foote
       window.removeEventListener('keydown', onKey);
       const i = stack.lastIndexOf(id);
       if (i >= 0) stack.splice(i, 1);
-      if (before?.isConnected && node?.contains(document.activeElement)) before.focus({ preventScroll: true });
+      // On the page itself: its button was disabled as it submitted, which drops focus.
+      const now = document.activeElement;
+      if (before?.isConnected && (!now || now === document.body || node?.contains(now))) before.focus({ preventScroll: true });
     };
   }, [isOpen, id]);
 
@@ -105,7 +115,7 @@ export default function Sheet({ isOpen, onClose, title, actions, children, foote
   return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <motion.aside
+        <motion.div
           key="sheet"
           ref={ref}
           role="dialog"
@@ -121,7 +131,7 @@ export default function Sheet({ isOpen, onClose, title, actions, children, foote
           <OverlayKindContext.Provider value="sheet">
             <SheetContext.Provider value={{ titleId, close, testId }}>{wrap ? wrap(inner) : inner}</SheetContext.Provider>
           </OverlayKindContext.Provider>
-        </motion.aside>
+        </motion.div>
       )}
     </AnimatePresence>,
     document.body,

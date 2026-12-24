@@ -17,8 +17,10 @@ import {
 import { db } from '@/app/firebase';
 import type { IDbService } from '../IDbService';
 import type { DocSnapshot, QueryConstraint, TransactionContext, Unsubscribe } from '../types';
-import { isArrayUnion, isArrayRemove } from '../types';
+import { isArrayUnion, isArrayRemove, ServiceError } from '../types';
 import { toFirebaseServiceError as toServiceError } from './utils';
+
+const notReached = () => new ServiceError('unavailable', "The server can't be reached. Trying again.");
 
 /** Translate FieldValue sentinels to Firebase SDK values. Recurses into plain objects. */
 function resolveFieldValues(data: Record<string, unknown>): Record<string, unknown> {
@@ -146,6 +148,8 @@ export class FirebaseDbService implements IDbService {
     return onSnapshot(
       doc(db, col, id),
       (snap) => {
+        // With no connection Firestore answers "missing" from its empty cache: that isn't the server's answer.
+        if (!snap.exists() && snap.metadata.fromCache) return onError?.(notReached());
         callback({ id: snap.id, exists: snap.exists(), data: snap.exists() ? (snap.data() as T) : null });
       },
       (err) => onError?.(toServiceError(err)),
@@ -165,6 +169,7 @@ export class FirebaseDbService implements IDbService {
     return onSnapshot(
       q,
       (snap) => {
+        if (snap.empty && snap.metadata.fromCache) return onError?.(notReached());
         callback(snap.docs.map((d) => ({ id: d.id, exists: true, data: d.data() as T })));
       },
       (err) => onError?.(toServiceError(err)),

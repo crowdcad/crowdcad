@@ -49,3 +49,15 @@ Feature: Dispatch board — advanced (venue with locations and equipment)
     When I mark equipment "Wheelchair 1" returned
     Then the equipment "Wheelchair 1" should show status "Available"
     And the equipment "Wheelchair 1" should show no custody line
+
+  @slow
+  Scenario: Two quick changes stay in order when the first is slow to save
+    When I switch to the "Equipment" section
+    And the next save is held up
+    And I change equipment "Wheelchair 1" status to "In Use"
+    And I change equipment "Wheelchair 1" status to "In Clinic"
+    And the held save and the one after it have gone through
+    Then the equipment "Wheelchair 1" should show status "In Clinic"
+    When I reload the board
+    And I switch to the "Equipment" section
+    Then the equipment "Wheelchair 1" should show status "In Clinic"

@@ -99,6 +99,10 @@ const inputClassNames = {
 
 The previous and next chevrons beside a map layer's name are `LayerStepButton` (`src/components/ui/layer-step-button.tsx`): the icon is the button, with no box around it.
 
+## Right chevrons, never right arrows
+
+Anything that points forward uses `ChevronRight` from `@/components/ui/icons`: Continue, links like "Try it", "a to b" pairs (a device and its team), menu rows that open more. Never `ArrowRight` or a typed "→". In a plain string where an icon can't go, such as a toast, use "›".
+
 ## Dropdown chevrons and modal close buttons: no press animation
 
 HeroUI's press feedback (ripple, press scale, hover and press background) is off for two buttons everywhere in the app. A dropdown's chevron only flips when it opens, and a modal's X closes it with no animation. Both settings live in `src/lib/heroStatic.ts`, and lint (`no-restricted-syntax` in `eslint.config.mjs`) fails a component that leaves them out:
@@ -135,6 +139,14 @@ The same choice looks and works the same on every page:
 
 - Use semantic HTML (buttons, labels, fieldsets) and add `aria-*` attributes where needed.
 - Manage focus in dialogs and support keyboard interaction in interactive widgets.
+- We aim for WCAG 2.2 AA. An icon-only button needs an `aria-label`, and one with visible text shouldn't have a different one.
+- Text on `bg-accent` is `text-accent-foreground`, on a solid status colour `text-status-on-*`. Faint text is `text-surface-faint`, not a lower opacity.
+- `accent` follows the theme for text, lines and fills, so don't write its hex. Light mode's fields are white with the same line as everything else (`globals.css`): give a field HeroUI's default background and it gets both.
+- A section that opens inside a panel uses `Collapse` or `Disclosure` from `ui/collapse.tsx`, so it slides and respects reduced motion.
+- Something you can click has to be a real button. If a whole card opens on click, give it an `ExpandButton` too.
+- Colour is never the only sign of something: add a word, letter or icon.
+- Anything placed by clicking a map also needs the keyboard. On an image, put `ImageCrosshair` (`src/components/geo/Crosshair.tsx`) inside the element that wraps it. `BasemapView` has its own crosshair whenever `onMapClick` is set. Pass `task` or `placingTask` so starting the next thing puts focus back on the map.
+- Anything you can drag needs a button that does the same, like a location's Move button.
 
 ## Adding a component
 

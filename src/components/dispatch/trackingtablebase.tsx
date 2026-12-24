@@ -50,17 +50,19 @@ export const INLINE_CELL_INPUT_CLASS = `${INLINE_CELL_BOX} border-0 outline-none
  * An editable text cell before it is clicked. Clicking the box itself starts editing and leaves the row
  * as it is; the cell's padding around it still opens and closes the row like the rest of the row.
  */
-export function InlineCellBox({ value, onEdit }: { value: string | null | undefined; onEdit: () => void }) {
+export function InlineCellBox({ value, label, onEdit }: { value: string | null | undefined; /** The column, for screen readers. */ label: string; onEdit: () => void }) {
   return (
-    <div
-      className={`${INLINE_CELL_BOX} flex cursor-text items-center`}
+    <button
+      type="button"
+      className={`${INLINE_CELL_BOX} flex cursor-text items-center text-left`}
       onClick={(e) => {
         e.stopPropagation();
         onEdit();
       }}
     >
+      <span className="sr-only">{label}: </span>
       {value ? <span className="truncate">{value}</span> : <span className="text-surface-faint">{INLINE_CELL_PLACEHOLDER}</span>}
-    </div>
+    </button>
   );
 }
 
@@ -133,7 +135,7 @@ export default function TrackingTableBase({
               <th className={`${TH} text-left whitespace-nowrap`}>{t('Location')}</th>
               {showStatusColumn && <th className={`${TH} text-left whitespace-nowrap`}>{t('Status')}</th>}
               <th className={`${TH} text-left whitespace-nowrap`}>{t('Team')}</th>
-              <th className={`${TH} text-right`}></th>
+              <th className={`relative ${TH} text-right`}><span className="sr-only">{t('Actions')}</span></th>
             </tr>
           </thead>
 

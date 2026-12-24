@@ -8,8 +8,8 @@
 
 [![CI](https://github.com/crowdcad/crowdcad/actions/workflows/ci.yml/badge.svg)](https://github.com/crowdcad/crowdcad/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE.md)
-[![Version](https://img.shields.io/badge/version-1.8.1-green.svg)](CHANGELOG.md)
-[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/7detyFE7GM)
+[![Version](https://img.shields.io/badge/version-1.9.0-green.svg)](CHANGELOG.md)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18639/badge)](https://www.bestpractices.dev/projects/18639)
 [![DOI](https://zenodo.org/badge/1169795235.svg)](https://doi.org/10.5281/zenodo.18864888)
 
 <br clear="left"/>
@@ -85,6 +85,8 @@ git push origin main
 Then follow the "Updating to a new release" section of your backend's setup guide.
 
 #### Testing
+
+Unit tests run with `npm test` and need no setup.
 
 The E2E suite uses Playwright BDD. The Firebase suite runs against the Firebase Emulator Suite, and the test runner starts the emulators and a production build automatically.
 

@@ -86,7 +86,7 @@ export default function RosterImportModal({ isOpen, onClose, roster, onImported 
               Choose CSV file
             </Button>
             <span className="truncate text-sm text-surface-light/70">{fileName || 'No file selected'}</span>
-            <input
+            <input aria-label="CSV file"
               ref={fileInput}
               type="file"
               accept=".csv,text/csv"
@@ -141,7 +141,7 @@ export default function RosterImportModal({ isOpen, onClose, roster, onImported 
           </Button>
           <Button
             radius="lg"
-            className="bg-accent px-4 py-2 text-surface-light hover:bg-accent/90"
+            className="bg-accent px-4 py-2 text-accent-foreground hover:bg-accent/90"
             isDisabled={!plan || !(plan.added.length + plan.updated.length)}
             isLoading={busy}
             onPress={() => void run()}

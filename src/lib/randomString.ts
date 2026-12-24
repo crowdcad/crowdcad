@@ -1,7 +1,11 @@
+import { assert } from '@/lib/assert';
+
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 
 /** A random string from `alphabet` (no look-alike characters by default), uniformly distributed. */
 export function randomString(length: number, alphabet = ALPHABET): string {
+  assert(() => Number.isInteger(length) && length >= 0, 'a random string needs a whole length');
+  assert(() => alphabet.length > 0 && alphabet.length <= 256, 'an alphabet has 1 to 256 characters');
   const bytes = new Uint8Array(length);
   globalThis.crypto.getRandomValues(bytes);
   // Rejection sampling keeps the distribution uniform.

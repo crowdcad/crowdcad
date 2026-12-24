@@ -48,7 +48,7 @@ export default function SettingsPage() {
       <main className="mx-auto max-w-xl px-6 py-16 text-surface-light" data-testid="settings-admins-only">
         <h1 className="text-2xl font-semibold">Settings are for admins</h1>
         <p className="mt-2 text-surface-light/70">Your own account and preferences are in your profile.</p>
-        <Link href="/profile" className="mt-6 inline-flex h-10 items-center bg-accent px-4 font-semibold text-surface-deepest hover:bg-accent/90">
+        <Link href="/profile" className="mt-6 inline-flex h-10 items-center bg-accent px-4 font-semibold text-accent-foreground hover:bg-accent/90">
           Go to Profile
         </Link>
       </main>

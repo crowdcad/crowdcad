@@ -75,6 +75,8 @@ export default defineConfig({
       command: `next build && next start -p ${PORT}`,
       env: {
         NEXT_PUBLIC_BACKEND: 'firebase',
+        // Runtime checks (src/lib/assert.ts) stay on in this production build.
+        NEXT_PUBLIC_ASSERTIONS: 'on',
         NEXT_PUBLIC_USE_FIREBASE_EMULATOR: 'true',
         NEXT_PUBLIC_USE_FIRESTORE_EMULATOR: 'true',
         NEXT_PUBLIC_FIREBASE_API_KEY: 'fake-api-key',

@@ -89,7 +89,6 @@ export default function AvailabilitySurgeStrip({ event }: Props) {
   const { t } = useDispatchTerms();
   const summary = useMemo(() => getTeamAvailabilitySummary(event), [event]);
   const surgeLimitPercent = useMemo(() => getSurgeLimitPercent(event), [event]);
-  const percentColor = surgeColor(summary.percentOnCalls, surgeLimitPercent);
   const snap = useDevicePixelSnap();
   const barWidth = snap(4);
   const barGap = snap(3);
@@ -107,8 +106,8 @@ export default function AvailabilitySurgeStrip({ event }: Props) {
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        <span className="text-sm font-bold tabular-nums" style={{ color: percentColor }}>
-          {summary.percentOnCalls}%
+        <span className="text-sm font-bold tabular-nums text-surface-light">
+          {summary.percentOnCalls}%<span className="sr-only"> {t('On Calls')}</span>
         </span>
         <div className="flex items-center" style={{ gap: barGap, height: barHeight }} aria-hidden="true">
           {Array.from({ length: BAR_COUNT }, (_, i) => {

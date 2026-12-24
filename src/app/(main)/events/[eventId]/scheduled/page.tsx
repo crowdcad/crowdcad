@@ -96,7 +96,7 @@ export default function ScheduledEventPage() {
         {error && <p className="mb-4 text-sm text-status-red">{error}</p>}
         <div className="flex flex-wrap gap-2">
           {canManage && (
-            <Button radius="lg" className="bg-accent text-surface-light" startContent={<Play className="h-4 w-4" />} isLoading={launching} onPress={launch} data-testid="scheduled-launch">
+            <Button radius="lg" className="bg-accent text-accent-foreground" startContent={<Play className="h-4 w-4" />} isLoading={launching} onPress={launch} data-testid="scheduled-launch">
               Launch event
             </Button>
           )}

@@ -69,7 +69,7 @@ export default function AdminCertificationsSection() {
               </Chip>
             ))}
             {certifications.length === 0 && (
-              <p className="text-sm text-surface-light/50">No certifications configured.</p>
+              <p className="text-sm text-surface-faint">No certifications configured.</p>
             )}
           </div>
         )}

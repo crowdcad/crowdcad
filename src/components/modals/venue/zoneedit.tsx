@@ -104,7 +104,7 @@ export default function ZoneEditModal({
               </Button>
               <Button
                 onPress={handleSubmit}
-                className="flex-1 bg-accent hover:bg-accent/90 text-surface-light"
+                className="flex-1 bg-accent hover:bg-accent/90 text-accent-foreground"
                 isDisabled={!name.trim()}
               >
                 Save

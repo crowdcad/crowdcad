@@ -13,6 +13,10 @@
  * read the same record and the same defaults, so these match them.
  */
 import { auditLog, dbService, type Unsubscribe } from '@/lib/services';
+import { answerWait, isConnectionError } from '@/lib/offline/connection';
+import { readLastKnown, writeLastKnown } from '@/lib/offline/lastKnown';
+
+const LAST_PERMISSIONS_KEY = 'ccad-role-permissions';
 
 export type Role = 'admin' | 'supervisor' | 'dispatcher' | 'responder';
 /** The roles an admin can tune in Settings > Roles (admins can always do everything). */
@@ -88,26 +92,37 @@ export function roleCan(role: Role, permissions: RolePermissions, permission: Pe
 /** Live permissions; the defaults while the record is missing or unreadable. */
 export function subscribeRolePermissions(onChange: (permissions: RolePermissions) => void): Unsubscribe {
   let live = false;
+  const answer = (snap: { exists: boolean; data: unknown }) => {
+    const raw = snap.exists ? snap.data : null;
+    writeLastKnown(LAST_PERMISSIONS_KEY, raw);
+    clearTimeout(waiting);
+    onChange(parseRolePermissions(raw));
+  };
+  // While the server can't be reached: what this browser last read.
+  const lastKnown = () => onChange(parseRolePermissions(readLastKnown(LAST_PERMISSIONS_KEY)));
+  const fail = (error: unknown) => (isConnectionError(error) ? lastKnown() : onChange(parseRolePermissions(null)));
+  const waiting = setTimeout(lastKnown, answerWait());
   // A one-off read first: on PocketBase a subscription takes 30 s to say a record is missing, and pages wait on this.
-  dbService
-    .getDocument(SETTINGS_COLLECTION, ROLE_PERMISSIONS_ID)
-    .then((snap) => {
-      if (!live) onChange(parseRolePermissions(snap.exists ? snap.data : null));
-    })
-    .catch(() => {
-      if (!live) onChange(parseRolePermissions(null));
-    });
+  dbService.getDocument(SETTINGS_COLLECTION, ROLE_PERMISSIONS_ID).then(
+    (snap) => {
+      if (!live) answer(snap);
+    },
+    (error) => {
+      if (!live) fail(error);
+    },
+  );
   const unsubscribe = dbService.subscribeToDocument(
     SETTINGS_COLLECTION,
     ROLE_PERMISSIONS_ID,
     (snap) => {
       live = true;
-      onChange(parseRolePermissions(snap.exists ? snap.data : null));
+      answer(snap);
     },
-    () => onChange(parseRolePermissions(null)),
+    fail,
   );
   return () => {
     live = true;
+    clearTimeout(waiting);
     unsubscribe();
   };
 }

@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import { Post, Staff, Supervisor, Equipment, Layer, Call, Clinic, Vehicle } from '@/app/types';
 import { isClinicPost } from '@/lib/clinics';
+import { placeGroupOf } from '@/lib/placeKind';
 import { getEquipmentIconType } from '@/lib/equipmentIcon';
 import VenueMapZones from '@/components/venue-management/VenueMapZones';
 import type { UnitTracking } from '@/lib/unitTracking';
@@ -10,7 +11,7 @@ import { fromLocalMeters, latLonToPercent } from '@/lib/geo/affine';
 import { layerAlignment } from '@/lib/geo/layers';
 import { describeCustody } from '@/lib/equipmentCustody';
 import { postSymbol } from '@/components/geo/postIcon';
-import { callDisplayNumbers, callSpots, isOpenCall } from '@/lib/callMap';
+import { callDisplayNumbers, callSpots, isOpenCall, waitingZoneIds } from '@/lib/callMap';
 import { MAP_INK } from '@/lib/colorTokens';
 import {
   AnchorDot,
@@ -20,6 +21,8 @@ import {
   equipmentInk,
   fanPoints,
   ringPoints,
+  EventPostNames,
+  HiddenPlaces,
   symbolTop,
   unitInk,
   type MapSymbolKind,
@@ -130,6 +133,10 @@ function useMarkerState() {
 }
 
 interface MarkerBoxProps {
+  /** What the marker is, for its keyboard and screen reader button. */
+  label: string;
+  /** Whether what a press opens is open; leave out where a press does something else. */
+  isOpen?: boolean;
   at: MarkerAt;
   scale: number;
   offset?: Offset;
@@ -147,9 +154,10 @@ interface MarkerBoxProps {
  * A marker's box: a SYMBOL_BOX square centered on its anchor (plus `offset`),
  * counter-scaled against the map's zoom so it stays one size on screen. It
  * grows about its center, the spot it marks. Only the symbol's painted shapes
- * take the pointer, not the empty box around them.
+ * take the pointer, not the empty box around them. An invisible button covers the symbol for the keyboard: focus
+ * shows the marker's card as hovering does, Escape puts it away, and Enter presses the marker.
  */
-function MarkerBox({ at, scale, offset = AT_ANCHOR, grow, z, boxRef, onHover, onClick, testId, attrs, children }: MarkerBoxProps) {
+function MarkerBox({ label, isOpen, at, scale, offset = AT_ANCHOR, grow, z, boxRef, onHover, onClick, testId, attrs, children }: MarkerBoxProps) {
   return (
     <div
       ref={boxRef}
@@ -184,6 +192,18 @@ function MarkerBox({ at, scale, offset = AT_ANCHOR, grow, z, boxRef, onHover, on
           : undefined
       }
     >
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={isOpen}
+        className="pointer-events-none absolute inset-3 rounded-circle bg-transparent outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+        onFocus={(e) => e.currentTarget.matches(':focus-visible') && onHover?.(true)}
+        onBlur={() => onHover?.(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onHover?.(false);
+        }}
+        // Its click carries on to the box, and never reaches a live map as a click on some spot (BasemapView).
+      />
       {children}
     </div>
   );
@@ -277,8 +297,10 @@ interface PostMarkerProps {
 /** A venue location: a flag whose tip is the spot, so it grows upward on hover and the spot never moves. */
 export function PostMarker({ post, at, scale, isSelected, onAddCall, onSelect }: PostMarkerProps) {
   const m = useMarkerState();
-  if (!isPostObject(post)) return null;
-  const { kind, glyph } = postSymbol(post, isClinicPost(post));
+  const postNames = React.useContext(EventPostNames);
+  const hiddenPlaces = React.useContext(HiddenPlaces);
+  if (!isPostObject(post) || hiddenPlaces?.has(placeGroupOf({ name: post.name, isClinic: isClinicPost(post) }, postNames))) return null;
+  const { kind, glyph, fill } = postSymbol(post, isClinicPost(post), postNames);
 
   return (
     <MarkerBox
@@ -286,12 +308,14 @@ export function PostMarker({ post, at, scale, isSelected, onAddCall, onSelect }:
       at={at}
       scale={scale}
       grow={m.hovered || m.expanded}
-      z={isSelected || m.expanded || m.hovered ? 999 : 12}
+      z={isSelected || m.expanded || m.hovered ? 999 : kind === 'clinic' ? 13 : 12}
       onHover={m.setHovered}
       onClick={onAddCall ? () => m.setExpanded((v) => !v) : onSelect ? () => onSelect(post.name) : undefined}
+      label={`${post.name}, ${kind === 'clinic' ? 'clinic' : 'location'}`}
+      isOpen={onAddCall ? m.expanded : undefined}
       testId={`post-marker-${post.name}`}
     >
-      <MapSymbol kind={kind} fill={MAP_INK.place} glyph={glyph} searched={isSelected} title={post.name} />
+      <MapSymbol kind={kind} fill={fill} glyph={glyph} searched={isSelected} title={post.name} />
       {m.expanded && onAddCall && (
         <AboveSymbol kind={kind} searched={isSelected} grown>
           <button
@@ -311,7 +335,7 @@ export function PostMarker({ post, at, scale, isSelected, onAddCall, onSelect }:
         <MarkerCard>
           <MarkerCardTitle>{post.name}</MarkerCardTitle>
           {/* What kind of place it is: the flag and the briefcase pin aren't obvious at a glance. */}
-          {kind === 'clinic' ? 'Clinic' : glyph === 'briefcase' ? 'Treatment location' : 'Post'}
+          {kind === 'clinic' ? 'Clinic' : glyph === 'briefcase' ? 'Treatment location' : kind === 'post' ? 'Post' : 'Location'}
         </MarkerCard>
       )}
     </MarkerBox>
@@ -366,9 +390,13 @@ export function CallMarker({ calls, at, scale, offset, numbers, onOpenCall }: Ca
       attrs={{
         'data-count': calls.length,
         'data-open': open,
-        role: 'button',
-        'aria-label': stacked ? `${calls.length} calls: ${calls.map(label).join(', ')}` : `${label(calls[0]!)}, ${calls[0]!.location}`,
       }}
+      label={
+        stacked
+          ? `${calls.length} calls: ${calls.map((c) => `${label(c)}, ${c.status}`).join('; ')}`
+          : `${label(calls[0]!)}, ${calls[0]!.location || 'no location'}, ${calls[0]!.status}`
+      }
+      isOpen={m.expanded}
     >
       <MapSymbol
         kind="call"
@@ -462,6 +490,7 @@ export function EquipmentMarker({ equipment, at, scale, offset, isSelected, stal
       z={isSelected || m.hovered ? 999 : 15}
       onHover={m.setHovered}
       onClick={onOpen ? () => onOpen(equipment.name) : undefined}
+      label={`${equipment.name}, equipment, ${equipment.status}, ${equipment.assignedTeam || equipment.location || 'no location'}`}
       testId={`equipment-marker-${equipment.name}`}
     >
       <MapSymbol kind="equipment" fill={equipmentInk(equipment.status)} glyph={getEquipmentIconType(equipment.name)} stale={stale} searched={isSelected} title={equipment.name} />
@@ -504,6 +533,13 @@ function CarriedItem({ item, offset, searched, onOpen }: { item: Equipment; offs
         onOpen?.(item.name);
       }}
     >
+      <button
+        type="button"
+        aria-label={`${item.name}, equipment, ${item.status}`}
+        className="pointer-events-none absolute inset-3 rounded-circle bg-transparent outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+        onFocus={(e) => e.currentTarget.matches(':focus-visible') && setHovered(true)}
+        onBlur={() => setHovered(false)}
+      />
       <MapSymbol kind="equipment" fill={equipmentInk(item.status)} glyph={getEquipmentIconType(item.name)} searched={searched} title={item.name} />
       {hovered && (
         <MarkerCard>
@@ -513,6 +549,12 @@ function CarriedItem({ item, offset, searched, onOpen }: { item: Equipment; offs
     </div>
   );
 }
+
+/** A unit's marker card in one line. */
+const unitLabel = (unit: Staff | Supervisor, carrying: Equipment[], vehicle: Vehicle | undefined, showPosts: boolean) =>
+  [unit.team, unit.status || 'Unknown', showPosts && (unit.location || 'Unassigned'), vehicle?.name, carrying.length > 0 && `has ${carrying.map((e) => e.name).join(', ')}`]
+    .filter(Boolean)
+    .join(', ');
 
 interface UnitMarkerProps {
   at: MarkerAt;
@@ -578,6 +620,8 @@ export function TeamMarker({
       z={isSelected || m.expanded || m.hovered || hasSearchedItem ? 999 : 25}
       onHover={m.setHovered}
       onClick={onAddCall || carrying.length ? () => m.setExpanded((v) => !v) : undefined}
+      label={unitLabel(team, carrying, vehicle, showPosts)}
+      isOpen={onAddCall || carrying.length ? m.expanded : undefined}
       testId={`team-marker-${team.team}`}
     >
       <MapSymbol
@@ -658,6 +702,8 @@ export function SupervisorMarker({
       z={isSelected || m.expanded || m.hovered || hasSearchedItem ? 999 : 25}
       onHover={m.setHovered}
       onClick={carrying.length ? () => m.setExpanded((v) => !v) : undefined}
+      label={unitLabel(supervisor, carrying, vehicle, showPosts)}
+      isOpen={carrying.length ? m.expanded : undefined}
       testId={`supervisor-marker-${supervisor.team}`}
     >
       <MapSymbol
@@ -716,7 +762,7 @@ function StackMarker({ at, scale, offset = AT_ANCHOR, symbol, members, z }: { at
     <div ref={wrapRef} className="pointer-events-none absolute inset-0" style={{ zIndex: spread || hovered ? 999 : z }}>
       {spread ? (
         <>
-          <MarkerBox at={at} scale={scale} offset={offset} z={0} onClick={() => setOpen(false)} testId={`${testKind}-stack-open`}>
+          <MarkerBox at={at} scale={scale} offset={offset} z={0} onClick={() => setOpen(false)} label={`Close the ${members.length} here`} testId={`${testKind}-stack-open`}>
             <LeaderLines points={ring} />
             <AnchorDot />
           </MarkerBox>
@@ -733,6 +779,8 @@ function StackMarker({ at, scale, offset = AT_ANCHOR, symbol, members, z }: { at
           z={0}
           onHover={setHovered}
           onClick={() => setOpen(true)}
+          label={`${members.length} here: ${members.map((mb) => `${mb.name}, ${t(mb.status)}`).join('; ')}`}
+          isOpen={false}
           testId={`${testKind}-stack`}
           attrs={{ 'data-count': members.length }}
         >
@@ -1347,7 +1395,7 @@ export function VenueMapWithPosts({
             pointerEvents: 'none',
           }}
         >
-          <VenueMapZones zones={layers[currentLayer]?.zones || []} opacity={0.2} />
+          <VenueMapZones zones={shownLayer?.zones || []} edges litZoneIds={shownLayer ? waitingZoneIds(calls, shownLayer) : []} />
         </div>
         {shouldRenderMarkers && (
           <>

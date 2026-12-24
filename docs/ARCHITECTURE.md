@@ -59,6 +59,8 @@ A concise map of CrowdCAD's architecture and where the key pieces live.
 
 - `npm install`, then `npm run dev`.
 - `npm run lint` and `npm run type-check`.
+- `npm test` runs the unit tests and `npm run test:coverage` adds a coverage report.
+- `src/lib/assert.ts` holds the runtime assertions: on in development, unit tests and E2E builds (`NEXT_PUBLIC_ASSERTIONS=on`), off in production.
 - `npm run test:e2e` runs the Firebase suite against the Emulator Suite. `npm run test:e2e:pocketbase` runs the PocketBase suite.
 
 ## Where to look for examples

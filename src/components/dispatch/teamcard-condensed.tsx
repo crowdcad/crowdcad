@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Card, CardHeader, CardBody } from '@heroui/react';
-import { ChevronDown, ChevronUp } from '@/components/ui/icons';
+import ExpandButton from './expandbutton';
 import DispatchMotionCell from './motioncell';
 import { useDispatchTerms } from '@/lib/dispatchVocabulary/context';
 import { useMMSS } from '@/hooks/useMMSS';
@@ -33,6 +33,8 @@ export default function TeamCardCondensed(props: TeamCardProps) {
 
   return (
     <Card
+      role="group"
+      aria-label={staff.team}
       className={`dispatch-shell-card ${expanded ? 'dispatch-shell-card--open' : ''} w-full border-0 transition-colors duration-200 ${expanded ? 'rounded-lg bg-surface-deep shadow-sm' : 'rounded-none bg-transparent shadow-none hover:bg-surface-deep'}`}
       data-testid={`team-card-condensed-${staff.team}`}
     >
@@ -56,9 +58,7 @@ export default function TeamCardCondensed(props: TeamCardProps) {
           </span>
         </div>
 
-        <div className="text-surface-light/70">
-          {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-        </div>
+        <ExpandButton expanded={expanded} onToggle={() => setExpanded(v => !v)} name={staff.team} />
         <TeamExtensionActions staff={staff} event={event} />
         <TeamActionsMenu {...props} />
       </CardHeader>

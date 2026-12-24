@@ -32,7 +32,7 @@ type SharedTeamListProps = {
 };
 
 function EmptyListText({ children }: { children: React.ReactNode }) {
-  return <div className="text-center text-surface-light/50 py-8">{children}</div>;
+  return <div className="text-center text-surface-faint py-8">{children}</div>;
 }
 
 export type TeamListProps = SharedTeamListProps & {

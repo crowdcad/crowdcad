@@ -382,6 +382,7 @@ function EditableTeamLocation({
 
   return (
     <Autocomplete
+      clearButtonProps={{ 'aria-label': 'Clear' }}
       aria-label="Location"
       startContent={(
         <LocateIcon staff={staff} canLocateOnMap={canLocateOnMap} onViewOnMap={onViewOnMap}>

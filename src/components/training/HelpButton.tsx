@@ -155,7 +155,7 @@ export default function HelpButton({ className = '' }: { className?: string }) {
               inputWrapper: 'group-data-[focus-visible=true]:ring-0 group-data-[focus-visible=true]:ring-offset-0',
             }}
           />
-          {!query.trim() && results.length > 0 && <p className="px-1 text-[11px] uppercase tracking-wide text-surface-light/50">Common</p>}
+          {!query.trim() && results.length > 0 && <p className="px-1 text-[11px] uppercase tracking-wide text-surface-faint">Common</p>}
           {query.trim() && results.length === 0 && <p className="px-1 text-sm text-surface-light/70">Nothing matches. Try other words.</p>}
           <ul className="flex flex-col" data-testid="help-results">
             {results.map((r) => {

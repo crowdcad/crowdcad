@@ -85,10 +85,16 @@ Run these before opening a PR:
 ```bash
 npm run lint
 npm run type-check
+npm test                    # unit tests (Vitest)
+npm run test:coverage       # the same, with a coverage report in coverage/
 npm run test:e2e            # Firebase E2E (Playwright BDD)
 npm run test:e2e:pocketbase # PocketBase E2E
 ```
 
+- Major new functionality must come with automated tests: unit tests next to the code (`*.test.ts`) for logic, end-to-end tests for flows.
+- Lint fails on any warning. Fix it, or disable the rule on that line with a comment saying why.
+- State what must always be true in shared logic with `assert` from `src/lib/assert.ts`. It runs in development and tests and does nothing in production. Check user input with ordinary validation.
+- Pull requests to `main` are scanned with CodeQL and OWASP ZAP. A finding that fails the scan must be fixed before merging.
 - Add or update `.feature` files and step definitions under `tests/e2e/` for new features.
 - If the change touches a dispatcher-facing flow, check its training module still works (`npx vitest run src/training`, and `tests/e2e/features/training.feature`) and update or add steps for new features. See [`docs/TRAINING.md`](docs/TRAINING.md).
 - Follow the conventions in `docs/COMPONENTS.md` ("Tips"): no components declared inside other components, shared `*parts.tsx` modules for variants and pure helpers in `src/lib/`.

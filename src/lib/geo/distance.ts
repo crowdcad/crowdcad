@@ -1,3 +1,4 @@
+import { assert } from '@/lib/assert';
 import type { LatLon } from './types';
 
 /** Mean Earth radius (IUGG), meters. */
@@ -5,6 +6,7 @@ const R = 6_371_008.8;
 
 /** Great-circle distance in meters. */
 export function distanceM(a: LatLon, b: LatLon): number {
+  assert(() => [a.lat, a.lon, b.lat, b.lon].every(Number.isFinite), 'a distance needs two real places');
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);
   const dLon = toRad(b.lon - a.lon);

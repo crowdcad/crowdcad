@@ -162,6 +162,7 @@ export default function CallTrackingCard({
         {/* Row 1: Location */}
         <div className="flex gap-2">
           <Autocomplete
+            clearButtonProps={{ 'aria-label': 'Clear' }}
             label="Location"
             labelPlacement="inside"
             inputValue={locationInput}

@@ -81,6 +81,7 @@ export default function ChiefComplaintField({
   };
   return (
     <Autocomplete
+      clearButtonProps={{ 'aria-label': 'Clear' }}
       autoFocus={autoFocus}
       label={label}
       labelPlacement="inside"

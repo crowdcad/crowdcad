@@ -5,6 +5,8 @@
  * the calendar. An entry's id is its event's.
  */
 import type { Event } from '@/app/types';
+import { assert } from '@/lib/assert';
+import { isPracticeEvent } from '@/extensions';
 import { dbService } from '@/lib/services';
 import { eventCalendarDay, todayCalendarDay } from '@/lib/eventDate';
 import { getScheduleBounds, isEventEnded, isEventScheduled } from '@/lib/eventStatus';
@@ -35,10 +37,10 @@ export function calendarStatusOf(event: Event, now: number = Date.now()): Calend
   return isEventEnded(event, now) ? 'ended' : 'active';
 }
 
-/** An event's entry, or null when it has no day. */
+/** An event's entry, or null when it has no day or is for practice. */
 export function calendarEntryOf(event: Event, now: number = Date.now()): CalendarEntry | null {
   const day = eventCalendarDay(event.date);
-  if (!day || !event.id) return null;
+  if (!day || !event.id || isPracticeEvent(event)) return null;
   const { start, end } = getScheduleBounds(event);
   return {
     id: event.id,
@@ -77,8 +79,8 @@ export async function listCalendar(): Promise<CalendarEntry[]> {
 
 /** Writes an entry (admins only); quiet on failure, since the event itself is already saved. */
 export async function writeCalendarEntry(entry: CalendarEntry, now: number = Date.now()): Promise<void> {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id, ...data } = entry;
+  assert(() => id !== '', 'a calendar entry needs an id');
   try {
     await dbService.setDocument(CALENDAR_COLLECTION, id, { ...data, updatedAt: now });
   } catch (err) {

@@ -7,6 +7,8 @@ import { authService, dbService, ServiceError, type ServiceUser } from '@/lib/se
 import { Eye, EyeOff } from '@/components/ui/icons';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import TwoStepCard from './two-step-card';
+import OfflinePinRow from './offline-pin-row';
+import { useSignOutCheck } from '@/hooks/useSignOutCheck';
 
 export default function SecuritySection({ user }: { user: ServiceUser }) {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -122,6 +124,7 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
     setPasswordError(null);
   };
 
+  const { askToSignOut, dialog: signOutDialog } = useSignOutCheck();
   const handleSignOut = async () => {
     try {
       await authService.signOut();
@@ -183,14 +186,14 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-2">Current Password</label>
-                  <Input
+                  <Input aria-label="Current password"
                     type={showCurrentPassword ? 'text' : 'password'}
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     placeholder="Enter current password"
                     classNames={FIELD_CLASSNAMES}
                     endContent={
-                      <button
+                      <button aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
                         type="button"
                         onClick={() => setShowCurrentPassword(!showCurrentPassword)}
                         className="text-surface-light/70 hover:text-surface-light"
@@ -202,14 +205,14 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-2">New Password</label>
-                  <Input
+                  <Input aria-label="New password"
                     type={showNewPassword ? 'text' : 'password'}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Enter new password"
                     classNames={FIELD_CLASSNAMES}
                     endContent={
-                      <button
+                      <button aria-label={showNewPassword ? "Hide new password" : "Show new password"}
                         type="button"
                         onClick={() => setShowNewPassword(!showNewPassword)}
                         className="text-surface-light/70 hover:text-surface-light"
@@ -221,14 +224,14 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-2">Confirm New Password</label>
-                  <Input
+                  <Input aria-label="Confirm new password"
                     type={showConfirmPassword ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Confirm new password"
                     classNames={FIELD_CLASSNAMES}
                     endContent={
-                      <button
+                      <button aria-label={showConfirmPassword ? "Hide confirmed password" : "Show confirmed password"}
                         type="button"
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                         className="text-surface-light/70 hover:text-surface-light"
@@ -251,9 +254,10 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
             </div>
           )}
           <TwoStepCard />
+          <OfflinePinRow uid={user.uid} />
       </SettingsBlock>
 
-      <SettingsBlock title="Data &amp; Account" action={<TextAction onClick={() => void handleSignOut()}>Sign Out</TextAction>}>
+      <SettingsBlock title="Data &amp; Account" action={<TextAction onClick={() => askToSignOut(handleSignOut)}>Sign Out</TextAction>}>
           <SettingRow label="Your data" hint={`${dispatchLogs.length} dispatch log entries`}>
             <TextAction onClick={() => void handleExportData()}>Export Data</TextAction>
           </SettingRow>
@@ -262,6 +266,7 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
           </SettingRow>
       </SettingsBlock>
 
+      {signOutDialog}
       {message && (
         <div className="fixed bottom-4 right-4 z-50 p-4 bg-accent/90 border border-accent/20 rounded shadow-lg">
           <p className="text-surface-light">{message}</p>
@@ -277,7 +282,7 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
                 This action cannot be undone. All your data will be permanently deleted.
               </p>
               <p className="text-sm text-surface-faint mb-4">Enter your password to confirm:</p>
-              <Input
+              <Input aria-label="Your password"
                 type="password"
                 value={deletePassword}
                 onChange={(e) => setDeletePassword(e.target.value)}

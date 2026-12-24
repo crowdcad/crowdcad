@@ -21,7 +21,7 @@ export default function CodeSnippet({ code, label }: { code: string; label?: str
     <div className="my-3">
       <Card isBlurred className="border border-default-200 bg-surface-deep/40">
         <CardBody className="p-4 relative">
-          <Button
+          <Button aria-label={copied ? "Copied" : "Copy"}
             isIconOnly
             size="sm"
             radius="full"

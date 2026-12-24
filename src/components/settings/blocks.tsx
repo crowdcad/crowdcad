@@ -1,7 +1,8 @@
 'use client';
 
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { Pencil, Trash2 } from '@/components/ui/icons';
+import { Tooltip } from '@heroui/react';
+import { CircleHelp, Pencil, Trash2 } from '@/components/ui/icons';
 
 /**
  * The building blocks of Settings and Profile: a block is a heading on a thin line with its actions at the
@@ -33,12 +34,26 @@ export function SettingsBlock({
   );
 }
 
-/** One setting: its label and hint on the left, its control on the right, a thin line under it. */
-export function SettingRow({ label, hint, children, testId }: { label: ReactNode; hint?: ReactNode; children?: ReactNode; testId?: string }) {
+/** A "?" after a label that shows a short explanation on hover, focus or tap. */
+export function HelpTip({ content, label }: { content: ReactNode; label: string }) {
+  return (
+    <Tooltip content={<span className="block max-w-xs">{content}</span>} placement="top">
+      <span tabIndex={0} role="img" aria-label={`About ${label}`} className="inline-flex cursor-help text-surface-faint outline-none hover:text-surface-light focus-visible:ring-2 focus-visible:ring-accent">
+        <CircleHelp className="h-3.5 w-3.5" />
+      </span>
+    </Tooltip>
+  );
+}
+
+/** One setting: its label and hint (or a "?" tip) on the left, its control on the right, a thin line under it. */
+export function SettingRow({ label, hint, tip, children, testId }: { label: ReactNode; hint?: ReactNode; tip?: ReactNode; children?: ReactNode; testId?: string }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-surface-liner/60 py-3" data-testid={testId}>
       <div className="min-w-0">
-        <div className="font-medium text-surface-light">{label}</div>
+        <div className="flex items-center gap-1.5 font-medium text-surface-light">
+          {label}
+          {tip && <HelpTip content={tip} label={typeof label === 'string' ? label : 'this setting'} />}
+        </div>
         {hint && <div className="text-sm text-surface-faint">{hint}</div>}
       </div>
       {children}

@@ -94,6 +94,7 @@ export default function VenueDetailsFields({
         {value.leads.map((lead, i) => (
           <div key={i} className="flex flex-wrap items-center gap-x-2 border-b border-surface-liner/60 py-1" data-testid="venue-lead">
             <Autocomplete
+              clearButtonProps={{ 'aria-label': 'Clear' }}
               aria-label="Lead name"
               placeholder="Name"
               allowsCustomValue

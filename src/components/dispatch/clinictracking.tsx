@@ -10,7 +10,7 @@ import {
   DropdownItem
 } from '@heroui/react';
 import { HousePlus, MoreVertical, RotateCw } from '@/components/ui/icons';
-import type { Event, Call, CallLogEntry, Clinic } from '@/app/types';
+import type { Event, Call, Clinic } from '@/app/types';
 import DispatchMotionCell from './motioncell';
 import StatusLabel, { getMenuLabel } from './statuslabel';
 import TrackingTableBase, { INLINE_CELL_INPUT_CLASS, INLINE_CELL_PLACEHOLDER, InlineCellBox, TrackingEmpty, isRowToggleClick } from './trackingtablebase';
@@ -21,7 +21,7 @@ import { isClinicCallResolved } from '@/lib/clinics';
 import { sortActiveCalls, sortResolvedCalls } from '@/lib/callSort';
 import CallIndicatorIcons from './callindicatoricons';
 import { dropdownMotionProps } from './trackingcardparts';
-import { textToLog } from '@/lib/logText';
+import { logToText, textToLog } from '@/lib/logText';
 import { hhmmOf } from '@/lib/clock';
 
 type EditableCallField = keyof Call | 'ageSex';
@@ -82,6 +82,13 @@ export default function ClinicTrackingTable({
   formatAgeSex,
 }: ClinicTrackingTableProps) {
   const { t } = useDispatchTerms();
+  // Enter saves an edited cell: once its button is back, focus returns to it instead of dropping to the page.
+  const returnToCell = React.useRef<HTMLElement | null>(null);
+  React.useEffect(() => {
+    if (editingCell) return;
+    returnToCell.current?.querySelector('button')?.focus();
+    returnToCell.current = null;
+  }, [editingCell]);
   // Persistent local state for notes/log text per call — never goes null to prevent flicker
   const [notesTexts, setNotesTexts] = React.useState<Record<string, string>>({});
   const notesFocusedRef = React.useRef<string | null>(null);
@@ -195,10 +202,7 @@ export default function ClinicTrackingTable({
       const next = { ...prev };
       for (const call of event.calls) {
         if (logFocusedRef.current !== call.id) {
-          const text = call.log && call.log.length > 0
-            ? call.log.map((entry: CallLogEntry) => entry.message).join('\n')
-            : '';
-          next[call.id] = text;
+          next[call.id] = logToText(call.log);
         }
       }
       return next;
@@ -213,7 +217,6 @@ export default function ClinicTrackingTable({
       <button
         onClick={() => setShowResolvedClinicCalls(prev => !prev)}
         className="text-surface-faint text-base hover:text-surface-light"
-        aria-label="Toggle resolved clinic calls"
         data-testid="clinic-resolved-toggle"
       >
         {showResolvedClinicCalls ? t('Hide Resolved Clinic Calls') : t('Show Resolved Clinic Calls')}
@@ -267,7 +270,10 @@ export default function ClinicTrackingTable({
                 >
                   <td className="p-0">
                     <DispatchMotionCell isOpen={isClinicCallVisible(call)} animate={isResolvedClinicCall} delayMs={motionDelayMs} className="px-3 py-2.5">
-                      {callDisplayNumberMap.get(call.id)}
+                      <button type="button" className="min-h-6 min-w-6 text-left" aria-expanded={openClinicCallId === call.id} onClick={() => setOpenClinicCallId(openClinicCallId === call.id ? null : call.id)}>
+                        <span className="sr-only">{t('Call')} </span>
+                        {callDisplayNumberMap.get(call.id)}
+                      </button>
                     </DispatchMotionCell>
                   </td>
 
@@ -276,6 +282,7 @@ export default function ClinicTrackingTable({
                     <DispatchMotionCell isOpen={isClinicCallVisible(call)} animate={isResolvedClinicCall} delayMs={motionDelayMs} className="px-3 py-2.5 truncate">
                       {editingCell?.callId === call.id && editingCell.field === 'chiefComplaint' ? (
                         <input
+                          aria-label={t('Chief Complaint')}
                           type="text"
                           value={editValue}
                           autoFocus
@@ -283,7 +290,7 @@ export default function ClinicTrackingTable({
                           onBlur={() => handleCellBlur(call.id, 'chiefComplaint')}
                           onKeyDown={e => {
                             if (e.key === 'Enter') {
-                              (e.target as HTMLInputElement).blur();
+                              returnToCell.current = (e.target as HTMLInputElement).closest('td'); (e.target as HTMLInputElement).blur();
                             } else if (e.key === 'Tab' && !e.shiftKey) {
                               e.preventDefault();
                               handleCellBlur(call.id, 'chiefComplaint').then(() => {
@@ -296,7 +303,7 @@ export default function ClinicTrackingTable({
                           className={INLINE_CELL_INPUT_CLASS}
                         />
                       ) : (
-                        <InlineCellBox onEdit={() => handleCellClick(call.id, 'chiefComplaint', call.chiefComplaint)} value={call.chiefComplaint} />
+                        <InlineCellBox label={t('Chief Complaint')} onEdit={() => handleCellClick(call.id, 'chiefComplaint', call.chiefComplaint)} value={call.chiefComplaint} />
                       )}
                     </DispatchMotionCell>
                   </td>
@@ -306,6 +313,7 @@ export default function ClinicTrackingTable({
                     <DispatchMotionCell isOpen={isClinicCallVisible(call)} animate={isResolvedClinicCall} delayMs={motionDelayMs} className="px-3 py-2.5">
                       {editingCell?.callId === call.id && editingCell.field === 'ageSex' ? (
                         <input
+                          aria-label={t('A/S')}
                           type="text"
                           value={editValue}
                           autoFocus
@@ -313,7 +321,7 @@ export default function ClinicTrackingTable({
                           onBlur={() => handleAgeSexBlur(call.id)}
                           onKeyDown={e => {
                             if (e.key === 'Enter') {
-                              (e.target as HTMLInputElement).blur();
+                              returnToCell.current = (e.target as HTMLInputElement).closest('td'); (e.target as HTMLInputElement).blur();
                             } else if (e.key === 'Tab' && !e.shiftKey) {
                               e.preventDefault();
                               handleAgeSexBlur(call.id).then(() => {
@@ -327,6 +335,7 @@ export default function ClinicTrackingTable({
                         />
                       ) : (
                         <InlineCellBox
+                          label={t('A/S')}
                           onEdit={() => {
                             setEditingCell({ callId: call.id, field: 'ageSex' });
                             setEditValue(formatAgeSex(call.age, call.gender));
@@ -344,6 +353,7 @@ export default function ClinicTrackingTable({
                     <DispatchMotionCell isOpen={isClinicCallVisible(call)} animate={isResolvedClinicCall} delayMs={motionDelayMs} className="px-3 py-2.5 truncate">
                       {editingCell?.callId === call.id && editingCell.field === 'location' ? (
                         <input
+                          aria-label={t('Location')}
                           type="text"
                           value={editValue}
                           autoFocus
@@ -356,13 +366,13 @@ export default function ClinicTrackingTable({
                           }}
                           onBlur={() => handleCellBlur(call.id, 'location')}
                           onKeyDown={e => {
-                            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                            if (e.key === 'Enter') returnToCell.current = (e.target as HTMLInputElement).closest('td'); (e.target as HTMLInputElement).blur();
                           }}
                           placeholder={INLINE_CELL_PLACEHOLDER}
                           className={INLINE_CELL_INPUT_CLASS}
                         />
                       ) : (
-                        <InlineCellBox onEdit={() => handleCellClick(call.id, 'location', call.location)} value={call.location} />
+                        <InlineCellBox label={t('Location')} onEdit={() => handleCellClick(call.id, 'location', call.location)} value={call.location} />
                       )}
                     </DispatchMotionCell>
                   </td>
@@ -562,12 +572,7 @@ export default function ClinicTrackingTable({
                               <TrackingTextEntry
                                 mode="log"
                                 filled
-                                value={logTexts[call.id] ?? (() => {
-                                  if (call.log && call.log.length > 0) {
-                                    return call.log.map((entry: CallLogEntry) => entry.message).join('\n');
-                                  }
-                                  return '';
-                                })()}
+                                value={logTexts[call.id] ?? logToText(call.log)}
                                 onChange={(e) => {
                                   setLogTexts(prev => ({ ...prev, [call.id]: e.target.value }));
                                 }}

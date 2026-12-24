@@ -26,9 +26,19 @@ export function navLinkClass(active: boolean) {
   }`;
 }
 
-/** The icon buttons on the navbar's right (Help, profile): the pill token, so square in condensed, round in classic. */
+/** The navbar's icon buttons (Help, profile, exit): just the icon, in a box as tall as the other items to press. */
 export const NAVBAR_ICON_BUTTON_CLASS =
-  'h-8 w-8 min-w-8 !rounded-full border border-surface-liner bg-surface-base text-surface-light hover:bg-surface-deeper';
+  'inline-flex h-8 w-8 min-w-8 shrink-0 items-center justify-center rounded-none border-0 bg-transparent text-surface-light transition-colors hover:text-accent data-[hover=true]:bg-transparent';
+
+/** The event's name beside the clock. The first thing to shorten when the bar fills up, and left out on phones. */
+export function NavbarEventName({ name }: { name: string }) {
+  if (!name) return null;
+  return (
+    <span className="hidden min-w-0 truncate text-sm font-semibold text-surface-light sm:block" title={name} data-testid="navbar-event-name">
+      {name}
+    </span>
+  );
+}
 
 /**
  * HH:mm:ss wall clock shown next to the logo on dispatch pages. A box as tall as the navbar's buttons
@@ -119,7 +129,8 @@ export function MobileMenuAccountItems({
       ) : (
         <>
           <NavbarMenuItem>
-            <Link href="/profile" className={`${menuItemClass} text-surface-light hover:text-accent`} onClick={closeMenu}>
+            <Link href="/profile" className={`${menuItemClass} inline-flex items-center gap-2 text-surface-light hover:text-accent`} onClick={closeMenu}>
+              <UserRound className="size-4" aria-hidden />
               Profile
             </Link>
           </NavbarMenuItem>
@@ -211,12 +222,12 @@ export function NavbarEndActions({
   /** Admins: a Settings item under Profile. */
   onSettings?: () => void;
   onLogout: () => void;
-  /** Off the dispatch screen, the website's look: a plain Log in and a square profile button. */
+  /** Off the dispatch screen, the website's look: a plain Log in. */
   square?: boolean;
 }) {
   return (
-    <NavbarContent justify="end" className="gap-1 sm:gap-2 md:gap-2">
-      {slot}
+    <NavbarContent justify="end" className="shrink-0 !grow-0 !basis-auto gap-1 sm:gap-2 md:gap-2">
+      {slot && <NavbarItem className="empty:hidden">{slot}</NavbarItem>}
       {help && <NavbarItem>{help}</NavbarItem>}
 
       {!ready ? (
@@ -240,13 +251,11 @@ export function NavbarEndActions({
           </NavbarItem>
         </>
       ) : (
-        <NavbarItem className="hidden lg:flex">
+        <NavbarItem className="hidden sm:flex">
           <Dropdown placement="bottom-end">
             <DropdownTrigger>
-              <button aria-label="Open profile menu" className="relative rounded-full cursor-pointer">
-                <span className={`flex h-8 w-8 items-center justify-center ${square ? '' : 'rounded-full '}border border-surface-liner bg-surface-base text-surface-light`}>
-                  <UserRound className="size-4" />
-                </span>
+              <button aria-label="Open profile menu" className={NAVBAR_ICON_BUTTON_CLASS}>
+                <UserRound className="size-4" />
               </button>
             </DropdownTrigger>
             <DropdownMenu aria-label="Profile menu" className="min-w-40 flex flex-col space-y-1 origin-top-right transform-gpu transition-all duration-150">

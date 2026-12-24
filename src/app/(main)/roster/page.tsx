@@ -198,7 +198,7 @@ export default function RosterPage() {
                   <th className="hidden w-32 px-3 py-2 font-semibold lg:table-cell">Region</th>
                   <th className="px-3 py-2 font-semibold">Contact</th>
                   {isAdmin && <th className="hidden px-3 py-2 font-semibold 2xl:table-cell">Notes</th>}
-                  {isAdmin && <th className="w-20 px-3 py-2" />}
+                  {isAdmin && <th className="relative w-20 px-3 py-2"><span className="sr-only">Actions</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -281,6 +281,7 @@ export default function RosterPage() {
             <div className="grid grid-cols-2 gap-3">
               {/* Typed freely, or picked from the licenses in Settings. */}
               <Autocomplete
+                clearButtonProps={{ 'aria-label': 'Clear' }}
                 label="Licensure"
                 allowsCustomValue
                 inputValue={editing.fields.licensure ?? ''}

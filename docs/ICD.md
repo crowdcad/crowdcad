@@ -97,6 +97,8 @@ Reusable venue templates: layout, posts and equipment, independent of any specif
 | `mapUrl` | text | URL/path to the venue's base map image. | Yes | `"/files/maps/stadium.png"` |
 | `sharedWith` | json (`string[]`) | Email addresses of other users granted access to this venue. | Yes | `["helper@example.org"]` |
 | `isOrgVenue` | bool | If true, visible to every user on this instance (set by an admin) in addition to the owner and sharedWith list. | Yes (defaults false) | `false` |
+| `setupSteps` | json (`string[]`) | Venue setup steps done by the last save, so editing shows them ticked. | Yes | `["basics", "map"]` |
+| `offlineMaps` | bool | Dispatch computers offer to keep this venue's street maps for offline use. | Yes (defaults false) | `true` |
 | `vehiclesEnabled` | bool | Vehicles are set up for this venue (events at it can turn on a Vehicles tab). | Yes (defaults false) | `true` |
 | `vehicles` | json (`Vehicle[]`) | The venue's vehicles. See §3.7. | Yes | `[{"id":"v1","name":"Cart 1","location":"Gate A"}]` |
 

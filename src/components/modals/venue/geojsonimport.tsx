@@ -174,7 +174,7 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
                 aria-label="Layer name"
               />
 
-              <input
+              <input aria-label="Map image"
                 ref={imageInputRef}
                 type="file"
                 accept="image/*"
@@ -182,7 +182,7 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
                 data-testid="geojson-import-image-input"
                 onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
               />
-              <input
+              <input aria-label="Points file"
                 ref={pointsInputRef}
                 type="file"
                 accept=".geojson,.json,application/geo+json,application/json"
@@ -190,7 +190,7 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
                 data-testid="geojson-import-points-input"
                 onChange={(e) => handlePointsFile(e.target.files?.[0] ?? null)}
               />
-              <input
+              <input aria-label="Zones file"
                 ref={zonesInputRef}
                 type="file"
                 accept=".geojson,.json,application/geo+json,application/json"
@@ -208,7 +208,7 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
                     <div className="flex items-center gap-2 rounded-xl border border-default bg-surface-deep p-2">
                       <Upload className="ml-2 h-5 w-5 flex-shrink-0 text-accent" />
                       <span className="truncate text-sm text-surface-light">{imageFile.name}</span>
-                      <Button
+                      <Button aria-label="Remove the map image"
                         size="sm"
                         variant="light"
                         color="danger"
@@ -238,7 +238,7 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
                     <div className="flex items-center gap-2 rounded-xl border border-default bg-surface-deep p-2">
                       <MapPin className="ml-2 h-5 w-5 flex-shrink-0 text-accent" />
                       <span className="truncate text-sm text-surface-light">{pointsFile.name}</span>
-                      <Button
+                      <Button aria-label="Remove the points file"
                         size="sm"
                         variant="light"
                         color="danger"
@@ -268,7 +268,7 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
                     <div className="flex items-center gap-2 rounded-xl border border-default bg-surface-deep p-2">
                       <Shapes className="ml-2 h-5 w-5 flex-shrink-0 text-accent" />
                       <span className="truncate text-sm text-surface-light">{zonesFile.name}</span>
-                      <Button
+                      <Button aria-label="Remove the zones file"
                         size="sm"
                         variant="light"
                         color="danger"
@@ -291,7 +291,7 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
                 </div>
               </div>
 
-              <p className="text-xs text-surface-light/50">
+              <p className="text-xs text-surface-faint">
                 A single combined GeoJSON file (mixed point + polygon features) also works, uploaded as
                 either Points or Areas. See <code>docs/examples/venue-map-import.geojson</code> for the
                 expected attribute fields per geometry type.
@@ -360,7 +360,7 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
                       </div>
                     </div>
                   )}
-                  <p className="text-xs text-surface-light/50">
+                  <p className="text-xs text-surface-faint">
                     Check that markers and areas line up with their real locations before importing. If
                     they look off, the GeoJSON&apos;s bbox likely doesn&apos;t match this image&apos;s extent.
                   </p>
@@ -374,7 +374,7 @@ export default function GeoJsonImportModal({ isOpen, onClose, onSubmit }: Props)
               </Button>
               <Button
                 onPress={handleSubmit}
-                className="flex-1 bg-accent hover:bg-accent/90 text-surface-light"
+                className="flex-1 bg-accent hover:bg-accent/90 text-accent-foreground"
                 isDisabled={!canSubmit}
               >
                 Import Layer

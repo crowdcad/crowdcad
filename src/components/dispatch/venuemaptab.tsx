@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Autocomplete, AutocompleteItem, Button } from '@heroui/react';
 import { Plus, Search } from '@/components/ui/icons';
-import { LocateArrow } from '@/components/geo/mapSymbol';
+import { EventPostNames, HiddenPlaces, LocateArrow } from '@/components/geo/mapSymbol';
 import LayerStepButton from '@/components/ui/layer-step-button';
 import { describePoint } from '@/lib/geo/describePoint';
 import type { Layer, Staff, Supervisor, Equipment, Call, Clinic, Vehicle } from '@/app/types';
@@ -20,7 +20,8 @@ import { latLonToPercent } from '@/lib/geo/affine';
 import type { UnitPosition } from '@/lib/unitTracking';
 import { equipmentHolderUnit } from '@/lib/equipmentPlacement';
 import { PREF, usePref } from '@/lib/geo/prefs';
-import { cleanHidden, setLayerShown, type MapLayerKind } from '@/lib/mapLayers';
+import { cleanHidden, hiddenPlaces, setLayerShown, setPlaceShown, type HiddenLayer, type MapLayerKind } from '@/lib/mapLayers';
+import { placeGroupOf, placeGroupsIn } from '@/lib/placeKind';
 import MapLayersMenu from './maplayersmenu';
 import { withCallPins } from '@/lib/callMap';
 import { throughVehicle } from '@/lib/vehicles';
@@ -70,6 +71,8 @@ interface VenueMapTabProps {
   onAddCallAtPoint?: (point: { lat: number; lng: number }, label: string) => void;
   /** Show posts in team and supervisor cards. Off when the event has no posting schedule. */
   showPosts?: boolean;
+  /** The event's posts: its other locations are drawn small. Left out, every location gets a pin. */
+  postNames?: ReadonlySet<string>;
   focusTeamRequest?: TeamFocusRequest | null;
   focusSupervisorRequest?: SupervisorFocusRequest | null;
   focusEquipmentRequest?: EquipmentFocusRequest | null;
@@ -123,6 +126,7 @@ export default function VenueMapTab({
   onAddCall,
   onAddCallAtPoint,
   showPosts = true,
+  postNames,
   focusTeamRequest,
   focusSupervisorRequest,
   focusEquipmentRequest,
@@ -180,8 +184,10 @@ export default function VenueMapTab({
   const currentLayerData = layers[safeCurrentLayer];
 
   // What this viewer has hidden with the Layers menu (#136), kept in this browser.
-  const [storedHidden, setStoredHidden] = usePref<MapLayerKind[]>(PREF.dispatchMapHidden, []);
+  const [storedHidden, setStoredHidden] = usePref<HiddenLayer[]>(PREF.dispatchMapHidden, []);
   const hidden = cleanHidden(storedHidden);
+  const placesOff = hiddenPlaces(hidden);
+  const places = placeGroupsIn(layers.flatMap((l) => l.posts || []), postNames ?? null);
   const isHidden = (kind: MapLayerKind) => hidden.includes(kind);
   /** "View on map" for something whose layer is hidden turns that layer back on. */
   const reveal = (kind: MapLayerKind) => {
@@ -332,6 +338,9 @@ export default function VenueMapTab({
     if (!key) return;
     const item = searchItems.find((i) => i.key === key);
     if (!item) return;
+    const post = layers[item.layerIdx]?.posts.find((p) => typeof p !== 'string' && p.name === item.postName);
+    const group = placeGroupOf(typeof post === 'object' ? post : { name: item.postName }, postNames ?? null);
+    if (placesOff.has(group)) setStoredHidden(setPlaceShown(hidden, group, true, places));
     focusLocation(item.postName);
     setSelectedPostName(item.postName);
     resetZoom();
@@ -339,6 +348,8 @@ export default function VenueMapTab({
   };
 
   return (
+    <EventPostNames.Provider value={postNames ?? null}>
+    <HiddenPlaces.Provider value={placesOff}>
     <LocateArrow.Provider value={true}>
     <div className="flex h-full flex-col gap-2" data-testid="venue-map-tab">
       <div className="flex shrink-0 items-center gap-2">
@@ -373,8 +384,9 @@ export default function VenueMapTab({
             radius="full"
             variant={pickingCall ? 'solid' : 'flat'}
             color={pickingCall ? 'primary' : 'default'}
-            className="shrink-0"
-            startContent={<Plus className="h-4 w-4" />}
+            // At rest, the same box as the map type and the search beside it.
+            className={`shrink-0 ${pickingCall ? '' : 'border border-surface-liner bg-surface-deep text-surface-light'}`}
+            startContent={<Plus className="h-4 w-4 text-surface-faint" />}
             onPress={() => {
               // On a map with coordinates, pick the spot first; otherwise straight to the form.
               if (onAddCallAtPoint && currentLayerData && isGeoLayer(currentLayerData)) setPickingCall((on) => !on);
@@ -390,6 +402,7 @@ export default function VenueMapTab({
 
         <div className="w-full max-w-xs">
           <Autocomplete
+            clearButtonProps={{ 'aria-label': 'Clear' }}
             aria-label="Search locations"
             placeholder="Find a location..."
             size="sm"
@@ -467,7 +480,7 @@ export default function VenueMapTab({
             <div className="md:hidden">
               <GeoLayerMapControls layer={currentLayerData} variant="map" />
             </div>
-            <MapLayersMenu hidden={hidden} onChange={setStoredHidden} variant="maplibre" />
+            <MapLayersMenu hidden={hidden} onChange={setStoredHidden} places={places} variant="maplibre" />
           </div>
         </div>
       ) : (
@@ -508,11 +521,13 @@ export default function VenueMapTab({
           overlay={overlay}
         />
         <MapZoomControls onZoomIn={() => zoomIn(0.25)} onZoomOut={() => zoomOut(0.25)} onReset={resetZoom}>
-          <MapLayersMenu hidden={hidden} onChange={setStoredHidden} />
+          <MapLayersMenu hidden={hidden} onChange={setStoredHidden} places={places} />
         </MapZoomControls>
       </div>
       )}
     </div>
     </LocateArrow.Provider>
+    </HiddenPlaces.Provider>
+    </EventPostNames.Provider>
   );
 }

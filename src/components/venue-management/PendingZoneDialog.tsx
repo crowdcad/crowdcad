@@ -113,7 +113,7 @@ export default function PendingZoneDialog({
           size="sm"
           radius="full"
           onPress={confirm}
-          className="flex-1 bg-accent hover:bg-accent/90 text-surface-light"
+          className="flex-1 bg-accent hover:bg-accent/90 text-accent-foreground"
         >
           Confirm
         </Button>

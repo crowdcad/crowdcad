@@ -39,6 +39,7 @@ import {
   Copy as LCopy,
   CornerDownLeft as LCornerDownLeft,
   Crosshair as LCrosshair,
+  Move as LMove,
   Download as LDownload,
   Edit as LEdit,
   Edit2 as LEdit2,
@@ -60,8 +61,6 @@ import {
   LogOut as LLogOut,
   Mail as LMail,
   Map as LMap,
-  MapPin as LMapPin,
-  MapPinned as LMapPinned,
   Maximize2 as LMaximize2,
   Megaphone as LMegaphone,
   Menu as LMenu,
@@ -109,7 +108,7 @@ import {
   ZoomIn as LZoomIn,
   ZoomOut as LZoomOut,
 } from 'lucide-react';
-import { withCompact } from './compact';
+import { sameInBoth, withCompact } from './compact';
 
 export { Github } from './compact';
 export type { LucideIcon, LucideProps } from 'lucide-react';
@@ -297,6 +296,10 @@ export const CornerDownLeft = withCompact(LCornerDownLeft, (
     <path d="M10 10 L5 15 L10 20"/>
   </>
 ));
+export const Move = withCompact(LMove, (
+  <path d="M12 2V22M2 12H22M9 5L12 2L15 5M9 19L12 22L15 19M5 9L2 12L5 15M19 9L22 12L19 15" />
+));
+
 export const Crosshair = withCompact(LCrosshair, (
   <>
     <circle cx="12" cy="12" r="10"/>
@@ -443,17 +446,31 @@ export const Map = withCompact(LMap, (
     <path d="M8 3 V18 M16 6 V21"/>
   </>
 ));
-export const MapPin = withCompact(LMapPin, (
+// The board's connection: bars, or bars crossed out.
+export const SignalBars = sameInBoth('SignalBars', (
+  <path d="M2 15 H7 V21 H2 Z M9.5 9 H14.5 V21 H9.5 Z M17 3 H22 V21 H17 Z" fill="currentColor" stroke="none"/>
+));
+export const SignalOff = sameInBoth('SignalOff', (
   <>
-    {/* A half dodecagon over the point: the condensed look's straight lines, still a map pin. */}
-    <path d="M5 10 L5.94 6.5 L8.5 3.94 L12 3 L15.5 3.94 L18.06 6.5 L19 10 L12 21 Z"/>
-    <rect x="10.5" y="8.5" width="3" height="3" fill="currentColor" stroke="none"/>
+    <path d="M2 15 H7 V21 H2 Z M9.5 13 H14.5 V21 H9.5 Z M17 3 H22 V21 H17 Z" fill="currentColor" stroke="none"/>
+    <path d="M2 2 L11 11 M11 2 L2 11"/>
   </>
 ));
-export const MapPinned = withCompact(LMapPinned, (
+// Leaving the board: an arrow out of a doorway.
+export const ExitDoor = sameInBoth('ExitDoor', (
+  <path d="M13 3 H3 V21 H13 M9 12 H21 M16 7 L21 12 L16 17"/>
+));
+// Map pins look the same in both styles: a round head on straight sides meeting in a sharp point, a dot in the middle.
+export const MapPin = sameInBoth('MapPin', (
   <>
-    <path d="M7 7 L7.67 4.5 L9.5 2.67 L12 2 L14.5 2.67 L16.33 4.5 L17 7 L12 15 Z"/>
-    <rect x="11" y="6" width="2" height="2" fill="currentColor" stroke="none"/>
+    <path d="M12 22 L6.2 13.42 A7 7 0 1 1 17.8 13.42 Z"/>
+    <circle cx="12" cy="9.5" r="2.6" fill="currentColor" stroke="none"/>
+  </>
+));
+export const MapPinned = sameInBoth('MapPinned', (
+  <>
+    <path d="M12 16 L7.86 9.8 A5 5 0 1 1 16.14 9.8 Z"/>
+    <circle cx="12" cy="7" r="1.8" fill="currentColor" stroke="none"/>
     <path d="M8 17 H4 L2 22 H22 L20 17 H16"/>
   </>
 ));

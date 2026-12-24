@@ -94,9 +94,19 @@ try {
   await allowed('creates its own event', api(stranger.token, 'POST', '/api/collections/events/records', { name: 'Mine', userId: stranger.id }), true);
   await allowed("can't create one for someone else", api(stranger.token, 'POST', '/api/collections/events/records', { name: 'X', userId: owner.id }), false);
   await allowed('shared user dispatches', api(shared.token, 'PATCH', `/api/collections/events/records/${e1}`, { calls: [] }), true);
-  for (const [field, value] of [['userId', shared.id], ['ended', true], ['legalHold', true], ['sharedWith', ['me@x.org']]])
+  for (const [field, value] of [['userId', shared.id], ['ended', true], ['legalHold', true], ['sharedWith', ['me@x.org']], ['simulation', { seed: 1 }]])
     await allowed(`shared user can't change ${field}`, api(shared.token, 'PATCH', `/api/collections/events/records/${e1}`, { [field]: value }), false);
   await allowed("stranger can't update", api(stranger.token, 'PATCH', `/api/collections/events/records/${e1}`, { calls: [] }), false);
+  // The board saves an event and its nested documents in one batch (src/lib/services/pocketbase/commitWrites.ts).
+  const boardSave = (docId) => ({
+    requests: [
+      { method: 'PUT', url: '/api/collections/event_docs/records', body: { id: docId, path: `events/${e1}/field`, kind: 'field', key: 'state', event: e1, data: { acks: {} } } },
+      { method: 'PATCH', url: `/api/collections/events/records/${e1}`, body: { calls: [] } },
+    ],
+  });
+  await allowed('shared user saves the board in one batch', api(shared.token, 'POST', '/api/batch', boardSave('batchdoc0000001')), true);
+  await allowed('and again, over the same documents', api(shared.token, 'POST', '/api/batch', boardSave('batchdoc0000001')), true);
+  await allowed("stranger can't", api(stranger.token, 'POST', '/api/batch', boardSave('batchdoc0000002')), false);
   await allowed("owner can't delete a held event", api(owner.token, 'DELETE', `/api/collections/events/records/${eHeld}`), false);
   await allowed("admin can't delete a held event", api(admin.token, 'DELETE', `/api/collections/events/records/${eHeld}`), false);
   await allowed("shared user can't delete", api(shared.token, 'DELETE', `/api/collections/events/records/${e1}`), false);

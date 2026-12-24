@@ -79,8 +79,12 @@ export interface DispatchHost {
   isOwner: boolean;
   venueLayers: Layer[];
   t: (key: string) => string;
-  /** The board's write path (transactional; the functional form reads the latest event). */
-  updateEvent: (update: Partial<Event> | ((current: Event) => Partial<Event>), options?: { bypassEndedCheck?: boolean }) => Promise<void>;
+  /**
+   * The board's write path (transactional; the functional form reads the latest event). `undoable: false` can't be
+   * undone with Ctrl+Z, nor can anything before it; `background` is a write the dispatcher didn't make, which leaves
+   * their own last change undoable.
+   */
+  updateEvent: (update: Partial<Event> | ((current: Event) => Partial<Event>), options?: { bypassEndedCheck?: boolean; undoable?: boolean; background?: boolean }) => Promise<void>;
   /** Replaces the local copy at once (optimistic updates). */
   setLocalEvent: (update: (prev: Event | undefined) => Event | undefined) => void;
   /** Opens a right-panel tab by id (a pack's own or a built-in one). */
@@ -265,6 +269,13 @@ export interface CrowdcadExtension {
   eventRecord?: (eventId: string, event: Event) => Promise<Record<string, unknown> | null>;
   /** Lets a pack keep its local copy of an incoming snapshot while its own writes are still saving (stops echoes stepping back). */
   freshen?: (prev: Event | undefined, incoming: Event) => Event;
+  /**
+   * True for an event that isn't a real one (e.g. made for practice): it is tagged "Practice" wherever it is listed
+   * and left out of the calendar, the roster's counts and statistics.
+   */
+  isPractice?: (event: Event) => boolean;
+  /** Actions on a venue's page beside "Start now", for someone who may start events there. */
+  venueActions?: { id: string; label: string; href: (venueId: string) => string }[];
   /** Automatic alerts (e.g. surge) stay off while this returns true. */
   alertsMuted?: (event: Event) => boolean;
   /** Ending an event: the pack's part of the same write (e.g. closing something still open on it). */

@@ -1,14 +1,16 @@
 {
   "name": "dispatch-app",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "next lint --max-warnings 0",
     "type-check": "tsc --noEmit",
+    "test": "vitest run",
     "test:unit": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:rules": "firebase emulators:exec --only firestore --project demo-crowdcad \"node tests/rules/run.mjs\"",
     "test:integration": "firebase emulators:exec --only firestore --project demo-crowdcad \"vitest run integration\"",
     "test:pocketbase": "node scripts/scratch-pocketbase.mjs \"node tests/rules/pocketbase/access.mjs && vitest run integration\"",
@@ -36,6 +38,7 @@
     "next-nprogress-bar": "^2.4.7",
     "nodemailer": "^10.6.1",
     "papaparse": "^5.7.1",
+    "pdf-lib": "^1.17.1",
     "pocketbase": "^0.29.0",
     "polygon-clipping": "^0.15.7",
     "react": "^19.3.1",
@@ -59,6 +62,7 @@
     "@types/papaparse": "^5.5.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^3.2.7",
     "autoprefixer": "^10.7.0",
     "concurrently": "^10.0.7",
     "cross-env": "^10.1.0",
@@ -83,6 +87,7 @@
     "@grpc/grpc-js": "^1.13.6",
     "@internationalized/date": "^3.12.4",
     "picomatch@4": "^4.0.4",
-    "postcss": "$postcss"
+    "postcss": "$postcss",
+    "rimraf@5": "^6.1.2"
   }
 }

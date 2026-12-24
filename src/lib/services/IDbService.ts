@@ -45,6 +45,9 @@ export interface IDbService {
   runTransaction<T>(fn: (tx: TransactionContext) => Promise<T>): Promise<T>;
 
   // ── Real-time subscriptions ────────────────────────────────
+  // When the server can't be reached, `onError` gets a connection error (src/lib/offline/connection.ts) and the
+  // subscription carries on: `callback` gets the data once it can. Any other error ends it. A document or query is
+  // never reported missing or empty just because the server didn't answer.
   subscribeToDocument<T>(
     collection: string,
     id: string,

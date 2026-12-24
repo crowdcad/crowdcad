@@ -52,7 +52,8 @@ export default function SectionedPage({
       >
         <nav aria-label={`${title} sections`} className="hidden lg:block lg:border-r lg:border-surface-liner">
           <div className="sticky top-14 flex flex-col py-8 pr-8">
-            <h1 className="mb-5 text-3xl font-semibold">{title}</h1>
+            {/* the page's heading is the h1 beside this bar */}
+            <p className="mb-5 text-3xl font-semibold" aria-hidden>{title}</p>
             {sections.map((s) => (
               <a
                 key={s.id}
@@ -68,7 +69,7 @@ export default function SectionedPage({
           </div>
         </nav>
         <div className="min-w-0 py-8 lg:pl-10">
-          <h1 className="mb-8 text-3xl font-bold lg:hidden">{title}</h1>
+          <h1 className="mb-8 text-3xl font-bold lg:sr-only">{title}</h1>
           <div className="space-y-12">{children}</div>
         </div>
       </main>

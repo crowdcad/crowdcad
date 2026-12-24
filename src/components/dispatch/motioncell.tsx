@@ -60,6 +60,7 @@ export default function DispatchMotionCell({
         ['--dispatch-expand-delay' as unknown as string]: `${open ? delayMs : 0}ms`,
       }}
       aria-hidden={!open}
+      inert={!open}
       onTransitionEnd={(e) => {
         if (e.propertyName === 'grid-template-rows' && open) setSettled(true);
       }}

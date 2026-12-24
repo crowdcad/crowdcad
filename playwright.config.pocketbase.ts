@@ -59,6 +59,8 @@ export default defineConfig({
       command: `next build && next start -p ${PORT}`,
       env: {
         NEXT_PUBLIC_BACKEND: 'pocketbase',
+        // Runtime checks (src/lib/assert.ts) stay on in this production build.
+        NEXT_PUBLIC_ASSERTIONS: 'on',
         // Training's preview modules are walked too (tests/e2e/features/training.feature).
         NEXT_PUBLIC_TRAINING_PREVIEW: 'on',
         NEXT_PUBLIC_POCKETBASE_URL: PB_URL,

@@ -25,7 +25,7 @@ When('I open the quick call modal', async ({ page }) => {
 When('I log a call with location {string} and complaint {string}', async ({ page, scenarioState }, location: string, complaint: string) => {
   scenarioState.loggedCallLocation = location;
   const dialog = page.getByRole('dialog', { name: 'Add Call' });
-  await dialog.getByLabel('Location').fill(location);
+  await dialog.getByRole('combobox', { name: 'Location' }).fill(location);
   await dialog.getByLabel('Chief Complaint').fill(complaint);
   await dialog.getByRole('button', { name: 'Submit' }).click();
 });
@@ -43,13 +43,9 @@ When('the browser goes back online', async ({ page }) => {
   await page.context().setOffline(false);
 });
 
-Then('the offline bar should say {string}', async ({ page }, text: string) => {
-  await expect(page.getByTestId('dispatch-offline-bar')).toContainText(text);
-});
-
-Then('the offline bar should go away', async ({ page }) => {
-  // The waiting change is retried every few seconds until the server takes it.
-  await expect(page.getByTestId('dispatch-offline-bar')).toBeHidden({ timeout: 30_000 });
+Then('the board status should say {string}', async ({ page }, text: string) => {
+  // Waiting changes are retried every few seconds, and Firestore takes a while to notice it is back.
+  await expect(page.getByTestId('board-status')).toHaveAttribute('aria-label', new RegExp(`^Status: ${text}`), { timeout: 30_000 });
 });
 
 Then('after a reload the call should still be in the call list', async ({ page, scenarioState }) => {
@@ -106,7 +102,7 @@ Then('the team {string} should have status {string}', async ({ page }, teamName:
 When('I log a call assigned to team {string} at location {string} with complaint {string}', async ({ page, scenarioState }, teamName: string, location: string, complaint: string) => {
   scenarioState.loggedCallLocation = location;
   const dialog = page.getByRole('dialog', { name: 'Add Call' });
-  await dialog.getByLabel('Location').fill(location);
+  await dialog.getByRole('combobox', { name: 'Location' }).fill(location);
   await dialog.getByLabel('Chief Complaint').fill(complaint);
   await dialog.locator('[aria-label="Assign Team"]').click();
   // Option text is "{teamName} - {location}" — match by partial text to handle any location suffix
@@ -118,7 +114,7 @@ When('I log a call assigned to team {string} at location {string} with complaint
 
 When('I fill the quick call location with {string}', async ({ page }, text: string) => {
   const dialog = page.getByRole('dialog', { name: 'Add Call' });
-  await dialog.getByLabel('Location').fill(text);
+  await dialog.getByRole('combobox', { name: 'Location' }).fill(text);
   // Blurs the field so the Autocomplete's own suggestion popover (open from
   // the fill above) closes before the next interaction — otherwise it can
   // still be sitting over later controls in the modal (e.g. the Cancel
@@ -132,7 +128,7 @@ When('I cancel the quick call modal', async ({ page }) => {
 });
 
 Then('the quick call location field should be empty', async ({ page }) => {
-  await expect(page.getByRole('dialog', { name: 'Add Call' }).getByLabel('Location')).toHaveValue('');
+  await expect(page.getByRole('dialog', { name: 'Add Call' }).getByRole('combobox', { name: 'Location' })).toHaveValue('');
 });
 
 // Event summary modal
@@ -162,8 +158,8 @@ When('I switch to the {string} section', async ({ page }, section: string) => {
     if (await tab.isVisible()) {
       await tab.click();
     } else {
-      // Desktop view: Calls/Clinic are tab buttons in the right-side pane
-      const button = page.getByRole('button', { name: new RegExp(`^${section}`) });
+      // Desktop view: Calls/Clinic are tab buttons in the right-side pane, "Clinic (0)"
+      const button = page.getByRole('button', { name: new RegExp(`^${section}( \\(|$)`) });
       if (await button.isVisible()) {
         await button.click();
       }
