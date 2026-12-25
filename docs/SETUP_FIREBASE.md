@@ -157,7 +157,7 @@ The sign-in screen's "Forgot password?" link uses Firebase Auth's `sendPasswordR
 
 ## Password policy
 
-The app asks for 12 characters and refuses common passwords. Firebase itself accepts 6 characters from anyone who goes around the app, until the project has a policy.
+The app asks for 12 characters and refuses common passwords. Firebase itself accepts 6 characters from anyone who goes around the app, until the project has a policy. A project with real patient information needs one before any goes in.
 
 **Console.** **Authentication > Settings > Password policy**, with enforcement required and a minimum length of 12.
 
@@ -176,6 +176,8 @@ An event or venue shared with an address opens only for an account known to own 
 - The person confirmed it with the emailed link, in **Profile > Security**.
 - An admin approved it, in **Settings > People**.
 - The account is from before this check. It keeps its access, and **Settings > People** lists it for review.
+
+**Review.** A project with real patient information needs every account from before 1.10.0 checked there, after the update. **Approve** is for an account known to be that person's, and **Stop shared access** for any other.
 
 Access by role isn't affected.
 
@@ -232,11 +234,15 @@ firebase deploy --only hosting,firestore:rules,firestore:indexes --project YOUR_
 
 - **BAA.** Firestore or Storage with PHI needs a signed Google BAA for the project before any real data goes in. Every third-party integration needs the same coverage.
 - **Third parties.** No PHI goes to analytics, crash reporting or other services without a BAA.
+- **Passwords.** The [password policy](#password-policy) is set on the project, not only in the app.
+- **Accounts.** Accounts from before 1.10.0 are [reviewed](#confirmed-addresses) in **Settings > People**.
 - **Security settings.** The idle lock, display boards and two-step sign-in are in **Profile > Admin > Security**. Two-step sign-in on Firebase needs the project upgraded to Identity Platform and one run of `scripts/enableTotp.js`. Details are in [COMPLIANCE.md](COMPLIANCE.md).
 
 ## Production checklist
 
 - Signed Google BAA if processing PHI
+- Password policy of 12 characters on the project
+- Accounts from before 1.10.0 reviewed in Settings > People
 - `firestore.rules` deployed and tested, and Storage rules set if Storage is enabled
 - MFA on admin Google accounts, and service accounts scoped to least privilege
 - `DISABLE_TELEMETRY=true`

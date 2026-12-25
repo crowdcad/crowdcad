@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ## [Unreleased]
 
+### Changed
+
+- Docs: the Firebase setup and compliance guides cover the project's password policy and reviewing accounts from before 1.10.0
+
 ---
 
 ## [1.10.0] - 2026-12-24
