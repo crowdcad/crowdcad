@@ -19,14 +19,17 @@ const MESSAGES: Record<string, string> = {
     "Authenticator apps aren't turned on for this Firebase project yet. An administrator needs to run scripts/enableTotp.js (see docs/COMPLIANCE.md).",
   'auth/admin-restricted-operation':
     "Authenticator apps aren't turned on for this Firebase project yet. An administrator needs to run scripts/enableTotp.js (see docs/COMPLIANCE.md).",
+  'auth/password-does-not-meet-requirements': 'Use a longer password: 12 characters or more. A few unrelated words work well.',
   'auth/user-token-expired': 'Your session ended. Sign in again.',
 };
 
 export function authErrorMessage(err: unknown, fallback = 'Something went wrong. Try again.'): string {
   if (err instanceof ServiceError) {
     if (err.code === 'auth/second-factor-required') return err.message;
+    // Already plain words, and some are about mail servers.
+    if (err.code.startsWith('email/')) return err.message;
     if (MESSAGES[err.code]) return MESSAGES[err.code];
-    // PocketBase's OTP endpoint fails this way when mail isn't set up.
+    // On a PocketBase server that emails codes, its OTP endpoint fails this way when mail isn't set up.
     if (err.code === 'pocketbase/500' || /mail|smtp/i.test(err.message)) {
       return "The code email couldn't be sent. An administrator needs to set up email (SMTP) in PocketBase.";
     }

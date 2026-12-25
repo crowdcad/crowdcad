@@ -3,12 +3,21 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, CardBody, Input } from '@heroui/react';
 import { SettingRow, SettingsBlock, TextAction } from '@/components/settings/blocks';
-import { authService, dbService, ServiceError, type ServiceUser } from '@/lib/services';
+import { authService, dbService, isPocketbaseBackend, ServiceError, type ServiceUser } from '@/lib/services';
 import { Eye, EyeOff } from '@/components/ui/icons';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import TwoStepCard from './two-step-card';
 import OfflinePinRow from './offline-pin-row';
+import { EmailRow } from '@/components/auth/confirm-email';
+import { passwordProblem } from '@/lib/passwordRule';
+import { authErrorMessage } from '@/lib/authMessages';
 import { useSignOutCheck } from '@/hooks/useSignOutCheck';
+import { usePermissions } from '@/hooks/usePermissions';
+import { downloadTextFile } from '@/lib/downloadFile';
+import { exportAccountData } from '@/lib/records/client';
+
+/** How the two backends say a password was wrong. */
+const WRONG_PASSWORD = ['auth/wrong-password', 'auth/invalid-credential', 'auth/invalid-login-credentials'];
 
 export default function SecuritySection({ user }: { user: ServiceUser }) {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -22,7 +31,7 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
   const [lastPasswordChange, setLastPasswordChange] = useState<Date | null>(null);
   const [showPasswordForm, setShowPasswordForm] = useState(false);
 
-  const [dispatchLogs, setDispatchLogs] = useState<unknown[]>([]);
+  const [exporting, setExporting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -50,19 +59,7 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
       }
     };
 
-    const loadDispatchLogs = async () => {
-      try {
-        const logs = await dbService.queryCollection('dispatchLogs', [
-          { field: 'userId', op: '==', value: user.uid },
-        ]);
-        setDispatchLogs(logs.map((snap) => ({ id: snap.id, ...(snap.data ?? {}) })));
-      } catch (err) {
-        console.error('Error loading dispatch logs:', err);
-      }
-    };
-
     loadUserData();
-    loadDispatchLogs();
   }, [user.uid]);
 
   const handleChangePassword = async () => {
@@ -78,6 +75,11 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
     }
     if (newPassword !== confirmPassword) {
       setPasswordError('New passwords do not match');
+      return;
+    }
+    const problem = passwordProblem(newPassword);
+    if (problem) {
+      setPasswordError(problem);
       return;
     }
 
@@ -98,9 +100,8 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
       setShowPasswordForm(false);
     } catch (err) {
       if (err instanceof ServiceError) {
-        const code = err.code;
         const errMessage = err.message;
-        if (code === 'auth/wrong-password' || /wrong-password|invalid-credential/i.test(errMessage)) {
+        if (WRONG_PASSWORD.includes(err.code)) {
           setPasswordError('Current password is incorrect');
           setMessage(null);
         } else {
@@ -133,6 +134,15 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
     }
   };
 
+  const handleSignOutEverywhere = async () => {
+    setMessage(null);
+    try {
+      await authService.signOutEverywhere();
+    } catch (err) {
+      setMessage(authErrorMessage(err, 'Failed to sign out'));
+    }
+  };
+
   const handleDeleteAccount = async () => {
     if (!authService.currentUser || !deletePassword) {
       setMessage('Enter your password to confirm deletion');
@@ -142,13 +152,11 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
     setDeleting(true);
     setMessage(null);
     try {
-      await dbService.deleteDocument('users', authService.currentUser.uid);
       await authService.deleteCurrentUser(deletePassword);
     } catch (err) {
       if (err instanceof ServiceError) {
-        const code = err.code;
         const errMessage = err.message;
-        if (code === 'auth/wrong-password' || /wrong-password|invalid-credential/i.test(errMessage)) {
+        if (WRONG_PASSWORD.includes(err.code)) {
           setMessage('Incorrect password');
         } else {
           setMessage(errMessage || 'Failed to delete account');
@@ -163,20 +171,25 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
     }
   };
 
-  const handleExportData = () => {
-    const data = { user, dispatchLogs };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'crowdcad-data.json';
-    a.click();
-    URL.revokeObjectURL(url);
+  const canExportEvents = usePermissions().can('exportEventLogs');
+  const handleExportData = async () => {
+    setExporting(true);
+    setMessage(null);
+    try {
+      const { fileName, json } = await exportAccountData(user, canExportEvents);
+      downloadTextFile(fileName, json, 'application/json;charset=utf-8');
+    } catch (err) {
+      console.error('Data export failed:', err);
+      setMessage("Couldn't export your data. Check your connection and try again.");
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
     <div className="w-full space-y-12">
       <SettingsBlock title="Security">
+          <EmailRow user={user} />
           <SettingRow label="Password" hint={lastPasswordChange ? `Last changed ${lastPasswordChange.toLocaleDateString()}` : undefined}>
             {!showPasswordForm && <TextAction onClick={() => setShowPasswordForm(true)}>Change Password</TextAction>}
           </SettingRow>
@@ -255,13 +268,19 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
           )}
           <TwoStepCard />
           <OfflinePinRow uid={user.uid} />
+          <SettingRow
+            label="Signed-in devices"
+            hint={`For a lost or shared device. Ends every session of this account, this one too.${isPocketbaseBackend ? '' : ' A page that is already open elsewhere can go on for up to an hour.'}`}
+          >
+            <TextAction onClick={() => askToSignOut(handleSignOutEverywhere)}>Sign Out Everywhere</TextAction>
+          </SettingRow>
       </SettingsBlock>
 
       <SettingsBlock title="Data &amp; Account" action={<TextAction onClick={() => askToSignOut(handleSignOut)}>Sign Out</TextAction>}>
-          <SettingRow label="Your data" hint={`${dispatchLogs.length} dispatch log entries`}>
-            <TextAction onClick={() => void handleExportData()}>Export Data</TextAction>
+          <SettingRow label="Your data" hint={canExportEvents ? 'Your account, your venues, and the full record of every event you own.' : "Your account and your venues. Your role can't export event logs."}>
+            <TextAction onClick={() => void handleExportData()} disabled={exporting}>{exporting ? 'Exporting…' : 'Export Data'}</TextAction>
           </SettingRow>
-          <SettingRow label="Delete your account" hint="Removes your account and everything kept for it.">
+          <SettingRow label="Delete your account" hint="Your events and venues stay, for your organization's admins.">
             <TextAction danger onClick={() => setShowDeleteConfirm(true)}>Delete Account</TextAction>
           </SettingRow>
       </SettingsBlock>
@@ -279,7 +298,7 @@ export default function SecuritySection({ user }: { user: ServiceUser }) {
             <CardBody className="p-6">
               <h3 className="text-xl font-semibold text-status-red mb-2">Delete Account</h3>
               <p className="text-surface-light/80 mb-4">
-                This action cannot be undone. All your data will be permanently deleted.
+                This action cannot be undone. Events and venues you own aren&apos;t deleted: your organization&apos;s admins keep them.
               </p>
               <p className="text-sm text-surface-faint mb-4">Enter your password to confirm:</p>
               <Input aria-label="Your password"

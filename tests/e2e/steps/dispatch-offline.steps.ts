@@ -1,7 +1,7 @@
 import { createBdd } from 'playwright-bdd';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { setSetting } from '../helpers/settings';
+import { patchEvent, setSetting } from '../helpers/settings';
 
 const { Given, When, Then } = createBdd(test);
 
@@ -50,6 +50,20 @@ When('the database answers 503', async ({ page }) => {
 
 When('the database answers again', async ({ page }) => {
   await page.unroute(DATABASE);
+});
+
+Given('the event has no room left', async ({ page }) => {
+  // One old call with a very long log, as long as the server takes to within 200 bytes: less than a new call needs.
+  const call = (length: number) => ({
+    id: 'filler', order: 1, status: 'Resolved', location: 'Filler', assignedTeam: [], chiefComplaint: 'Filler',
+    log: [{ timestamp: Date.now(), message: 'x'.repeat(length) }],
+  });
+  const id = eventIdOf(page);
+  let length = 1_048_300;
+  while (!(await patchEvent(id, { calls: [call(length)] }))) length -= 200;
+  // The board has it.
+  await page.reload();
+  await expect(page.getByTestId('add-call-button')).toBeVisible({ timeout: 15_000 });
 });
 
 Given('an older version left a change to a call that was since deleted', async ({ page }) => {

@@ -46,6 +46,16 @@ export function pbDocRef(col: string, id: string): PbDocRef {
   return { collection: EVENT_DOCS, id: nestedRecordId(col, id), nested: { path: col, kind: segments[segments.length - 1], key: id, event } };
 }
 
+/**
+ * A record's version: `savedAt`, which PocketBase stamps on every save of an event or an EVENT_DOCS record. A save
+ * that names the version it was made from (`basedOn`) is refused, as not found, once the record has another
+ * (scripts/setup-pocketbase.js has the field and the rule, pb_hooks/versions.pb.js keeps every version different). Undefined where that script hasn't been run since.
+ */
+export const versionOf = (record: Record<string, unknown>): string | undefined => (typeof record.savedAt === 'string' ? record.savedAt : undefined);
+
+/** The version of a record that isn't there: no record has it, so a save made from it only ever creates. */
+export const MISSING_VERSION = 'none';
+
 /** A document's EVENT_DOCS record body. */
 export function nestedRecord(ref: PbDocRef, data: Record<string, unknown>): Record<string, unknown> {
   assert(() => !!ref.nested, 'only nested documents have an EVENT_DOCS record');

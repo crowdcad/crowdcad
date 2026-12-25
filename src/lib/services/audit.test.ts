@@ -77,6 +77,24 @@ describe('audit log', () => {
     expect(audited.currentUser).toBeNull();
   });
 
+  it('records an account deletion only once the password was right', async () => {
+    const { db, rows } = fakeDb();
+    const steps: string[] = [];
+    const auth = {
+      deleteCurrentUser: async (password: string, beforeDelete?: () => Promise<void>) => {
+        if (password !== 'right') throw new Error('wrong password');
+        await beforeDelete?.();
+        steps.push(`deleted after ${rows.length} row`);
+      },
+    } as unknown as IAuthService;
+    const audited = withAuthAudit(auth, createAuditLog(db, () => alice));
+    await expect(audited.deleteCurrentUser('nope')).rejects.toThrow();
+    expect(rows).toHaveLength(0);
+    await audited.deleteCurrentUser('right');
+    expect(rows.map((r) => r.data.action)).toEqual(['account.delete']);
+    expect(steps).toEqual(['deleted after 1 row']);
+  });
+
   it('records a sign-in that stopped for its code once the code is accepted, and not an unlock', async () => {
     const auth = {
       signIn: vi.fn(async () => Promise.reject(new SecondFactorRequiredError('app'))),
@@ -95,6 +113,28 @@ describe('audit log', () => {
     await expect(audited.reauthenticate('b')).rejects.toBeInstanceOf(SecondFactorRequiredError);
     await audited.completeSecondFactor('123456');
     expect(log.record).not.toHaveBeenCalled();
+  });
+});
+
+describe('withAuthAudit two-step setup', () => {
+  it('records a setup made while signing in once the session starts', async () => {
+    let user: ServiceUser | null = null;
+    const auth = {
+      finishSecondFactorSetup: vi.fn(async () => ({ recoveryCodes: ['12345-67890'], startSession: () => void (user = alice) })),
+      get currentUser() {
+        return user;
+      },
+    } as unknown as IAuthService;
+    const log = { record: vi.fn(async () => {}), recent: vi.fn(), forEvent: vi.fn() };
+    const result = await withAuthAudit(auth, log).finishSecondFactorSetup('123456');
+    expect(result.recoveryCodes).toEqual(['12345-67890']);
+    expect(log.record).not.toHaveBeenCalled();
+    result.startSession?.();
+    expect(user).toBe(alice);
+    expect(log.record.mock.calls).toEqual([
+      [{ action: 'account.secondFactorSetup', detail: 'authenticator app' }],
+      [{ action: 'auth.signIn', detail: 'with a second step' }],
+    ]);
   });
 });
 

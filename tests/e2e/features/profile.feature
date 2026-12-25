@@ -47,7 +47,7 @@ Feature: Profile page
     And the profile page is loaded
 
   Scenario: Sign Out transitions the page to the not-signed-in state
-    When I click the "Sign Out" button
+    When I sign out from my profile
     Then I should see the text "You are not signed in."
 
   Scenario: Password change shows error when passwords do not match

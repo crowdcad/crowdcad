@@ -8,6 +8,7 @@ import {
   Chip,
 } from '@heroui/react';
 import { Users, Plus } from "@/components/ui/icons";
+import { MAX_SHARED } from '@/lib/sharing';
 import DropPanel, { PanelBody, PanelFooter, PanelHeader } from '@/components/ui/overlay/DropPanel';
 
 interface ShareModalProps {
@@ -35,6 +36,10 @@ export default function ShareModal({
   const handleAddUser = async () => {
     if (!emailInput.trim() || !emailInput.includes('@')) {
       alert('Please enter a valid email');
+      return;
+    }
+    if (currentSharedWith.length >= MAX_SHARED) {
+      alert(`This is already shared with ${MAX_SHARED} people, the most it can be. Remove someone first.`);
       return;
     }
 

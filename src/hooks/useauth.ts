@@ -1,5 +1,6 @@
 'use client';
 import { useSyncExternalStore } from 'react';
+import { setAuthCookie } from '@/lib/authCookie';
 import { clearPageCache } from '@/lib/pageCache';
 import { authService, dbService, isPocketbaseBackend, type ServiceUser } from '@/lib/services';
 import { firstOf } from '@/extensions';
@@ -47,14 +48,6 @@ let state: AuthState = NOT_READY;
 let started = false;
 const listeners = new Set<() => void>();
 
-// A non-secret UI hint only ('1' when a session exists), read so the first paint can skip a sign-in
-// flash — never a credential, so it carries nothing sensitive and needs no httpOnly/Secure. The real
-// token lives in the SDK; access is enforced by the database rules and the server routes, not this flag.
-function setAuthCookie(user: ServiceUser | null) {
-  if (user) document.cookie = 'ccad_auth=1; Max-Age=604800; Path=/; SameSite=Lax'; // 7 days
-  else document.cookie = 'ccad_auth=0; Max-Age=0; Path=/; SameSite=Lax';
-}
-
 function start() {
   if (started || typeof window === 'undefined') return;
   started = true;
@@ -64,7 +57,7 @@ function start() {
     // Boards saved on this computer go with the sign-in, and after a week (src/lib/offline/savedEvents.ts).
     pruneSavedEvents(u?.uid ?? null).catch(() => undefined);
     state = { user: u, ready: true };
-    setAuthCookie(u);
+    setAuthCookie(!!u);
     listeners.forEach((l) => l());
 
     // An account confined to its own pages (an extension's field login) only ever sees them; the rules deny it everything else anyway.
@@ -82,14 +75,17 @@ function start() {
     // trigger its email-change/verification flow, so skip it there.
     if (u && !isPocketbaseBackend && !hasSyncedUser(u.uid)) {
       markUserSynced(u.uid);
-      // A new account's record starts it as a responder (src/lib/roles.ts); an existing one keeps its role.
+      // A new account's record starts it as a responder (src/lib/roles.ts) with an address nobody has checked
+      // (src/lib/emailTrust.ts); an existing one keeps both. The rules take the address again only once it's confirmed.
       dbService
         .getDocument('users', u.uid)
         .then((snap) =>
           dbService.setDocument<Record<string, unknown>>(
             'users',
             u.uid,
-            snap.exists ? { email: u.email, displayName: u.displayName } : { email: u.email, displayName: u.displayName, role: DEFAULT_ROLE },
+            snap.exists
+              ? { displayName: u.displayName, ...(u.emailVerified ? { email: u.email, emailVerified: true } : {}) }
+              : { email: u.email, displayName: u.displayName, role: DEFAULT_ROLE, approvedEmail: '' },
             { merge: true },
           ),
         )

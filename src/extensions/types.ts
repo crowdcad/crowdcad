@@ -14,7 +14,7 @@
  * AppEvents instead of adding a member.
  */
 import type { ComponentType, ReactNode } from 'react';
-import type { Call, Event, Layer, PostPoint, Staff, Venue } from '@/app/types';
+import type { Call, Event, Layer, PostPoint, Staff, TeamLogEntry, Venue } from '@/app/types';
 import type { TransactionContext as Tx } from '@/lib/services/types';
 import type { MapOverlay } from '@/components/modals/event/venuemapmodal';
 import type { HeatPoint } from '@/components/geo/BasemapView';
@@ -156,6 +156,13 @@ export interface DispatchContribution {
   background?: ReactNode;
   /** Rows for the Log view. */
   logRows?: LogRow[];
+  /**
+   * Rows for the Log view that are only loaded while it is open (many, and kept outside the event): mounted by the view,
+   * draws nothing, and reports every row it has each time they change.
+   */
+  LogFeed?: ComponentType<{ event: Event; onRows: (rows: LogRow[]) => void }>;
+  /** Read-only lines under a unit's activity log that the pack keeps outside the event; mounted while the card is open. */
+  UnitLog?: ComponentType<{ unit: Staff; compact?: boolean }>;
   /** Status options for a unit, replacing the default free statuses. */
   statusOptions?: (unit: Staff) => string[] | null;
   /** A detail to pick with a status (null: none needed). */
@@ -246,7 +253,7 @@ export interface SummaryMapLayer {
 /* ---------------------------------------------------------------- pack */
 
 /** The groups of the Settings page, in order (src/app/settings/page.tsx). */
-export type SettingsGroup = 'general' | 'roles' | 'people' | 'dispatch' | 'venues' | 'security' | 'records' | 'integrations';
+export type SettingsGroup = 'general' | 'roles' | 'people' | 'dispatch' | 'venues' | 'security' | 'email' | 'records' | 'integrations';
 
 export interface CrowdcadExtension {
   id: string;
@@ -267,6 +274,8 @@ export interface CrowdcadExtension {
    * history), as plain data. Null when it has nothing for this event. Never secrets (password or PIN hashes).
    */
   eventRecord?: (eventId: string, event: Event) => Promise<Record<string, unknown> | null>;
+  /** Log lines the pack keeps for units outside the event, by unit name, for the summary's logs and CSV. */
+  unitLogs?: (eventId: string, event: Event) => Promise<Record<string, TeamLogEntry[]>>;
   /** Lets a pack keep its local copy of an incoming snapshot while its own writes are still saving (stops echoes stepping back). */
   freshen?: (prev: Event | undefined, incoming: Event) => Event;
   /**

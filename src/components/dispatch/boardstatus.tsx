@@ -10,7 +10,8 @@ import DropPanel from '@/components/ui/overlay/DropPanel';
 import { useLockPaused } from '@/hooks/useLockPaused';
 import { useOfflineMaps, type OfflineMaps } from '@/hooks/useOfflineMaps';
 import { storageState, type AppCopy, type StorageState } from '@/lib/offline/appCopy';
-import { boardStatus, formatBytes, storageLow, type StatusTone } from '@/lib/offline/boardStatus';
+import { boardStatus, formatBytes, percent, storageLow, type StatusTone } from '@/lib/offline/boardStatus';
+import { EVENT_SIZE_LARGE, EVENT_SIZE_LIMIT, type EventSize } from '@/lib/eventSize';
 import { describeChange } from '@/lib/offline/describeChange';
 import type { DispatchOutboxItem, RefusedChange } from '@/lib/offline/dispatchOutbox';
 
@@ -48,6 +49,8 @@ export interface BoardStatusProps {
   fromCopy: boolean;
   /** Full screen hides the navbar: the status then shows in a corner, and only when something is wrong. */
   fullScreen: boolean;
+  /** How full the event is; null for those it isn't shown to (only admins see it). */
+  size: EventSize | null;
   onRetry: (change: RefusedChange) => void;
   onDiscard: (id: string) => void;
 }
@@ -58,7 +61,7 @@ export interface BoardStatusProps {
  * leaves by itself.
  */
 export default function BoardStatus(props: BoardStatusProps) {
-  const { event, connected, waiting, refused, unsafe, signIn, appCopy, fullScreen, layers } = props;
+  const { event, connected, waiting, refused, unsafe, signIn, appCopy, fullScreen, layers, size } = props;
   const maps = useOfflineMaps(layers, event?.venue?.name ?? '');
   const [open, setOpen] = useState(false);
   const [storage, setStorage] = useState<StorageState | null>(null);
@@ -69,7 +72,7 @@ export default function BoardStatus(props: BoardStatusProps) {
     setProtectRefused(!granted);
     setStorage(await storageState());
   };
-  const status = boardStatus({ connected, waiting: waiting.length, refused: refused.length, unsafe, signIn, storageLow: storageLow(storage), saveMaps: !!event?.venue?.offlineMaps && maps.status === 'unsaved' });
+  const status = boardStatus({ connected, waiting: waiting.length, refused: refused.length, unsafe, signIn, storageLow: storageLow(storage), eventShare: size?.share, saveMaps: !!event?.venue?.offlineMaps && maps.status === 'unsaved' });
 
   useEffect(() => {
     const read = () => void storageState().then(setStorage);
@@ -183,7 +186,7 @@ function StatusNotice({ connected, waiting, refused, unsafe, fromCopy, savedAt }
 const PROTECT_HELP = 'https://www.crowdcad.org/docs/protecting-events#storage-protection';
 
 function StatusDetails({
-  event, connected, since, waiting, refused, unsafe, signIn, appCopy, savedAt, imagesSaved, fromCopy, maps, storage, protectRefused, onProtect, onRetry, onDiscard,
+  event, connected, since, waiting, refused, unsafe, signIn, appCopy, savedAt, imagesSaved, fromCopy, maps, storage, protectRefused, onProtect, onRetry, onDiscard, size,
 }: BoardStatusProps & { maps: OfflineMaps; storage: StorageState | null; protectRefused: boolean; onProtect: () => void }) {
   const lockPaused = useLockPaused();
   return (
@@ -220,6 +223,18 @@ function StatusDetails({
         </section>
       )}
 
+      {size && (
+        <section aria-labelledby="event-size">
+          <h3 id="event-size" className="text-sm font-semibold">Event size</h3>
+          <ul className="text-sm" data-testid="event-size">
+            <ReadyRow ok={size.share < EVENT_SIZE_LARGE} action={<ShareBar share={size.share} low={size.share >= EVENT_SIZE_LARGE} testId="event-size-bar" />}>
+              About {percent(size.share)} full: {formatBytes(size.bytes)} of {formatBytes(EVENT_SIZE_LIMIT)}
+              {size.share >= EVENT_SIZE_LARGE && '. When it is full, no more can be saved. Start another event for new calls before then'}
+            </ReadyRow>
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="offline-ready">
         <h3 id="offline-ready" className="text-sm font-semibold">Ready for no connection</h3>
         <ul className="text-sm">
@@ -246,7 +261,7 @@ function StatusDetails({
             </ReadyRow>
           )}
           {storage && (
-            <ReadyRow ok={!storageLow(storage)} action={<StorageBar storage={storage} />}>
+            <ReadyRow ok={!storageLow(storage)} action={<ShareBar share={storage.quotaBytes > 0 ? storage.usedBytes / storage.quotaBytes : 0} low={storageLow(storage)} testId="storage-bar" />}>
               Storage: {formatBytes(storage.usedBytes)} used of {formatBytes(storage.quotaBytes)}
             </ReadyRow>
           )}
@@ -265,12 +280,12 @@ function StatusDetails({
   );
 }
 
-/** How much of the browser's allowance is used; the row's text says it in numbers. */
-function StorageBar({ storage }: { storage: StorageState }) {
-  const share = storage.quotaBytes > 0 ? Math.min(1, storage.usedBytes / storage.quotaBytes) : 0;
+/** How much of an allowance is used; the row's text says it in numbers. */
+function ShareBar({ share: used, low, testId }: { share: number; low: boolean; testId: string }) {
+  const share = Math.min(1, used);
   return (
-    <span className="h-1.5 w-24 shrink-0 bg-surface-liner" aria-hidden data-testid="storage-bar">
-      <span className={`block h-full min-w-0.5 ${storageLow(storage) ? 'bg-status-card-yellow' : 'bg-accent'}`} style={{ width: `${share * 100}%` }} />
+    <span className="h-1.5 w-24 shrink-0 bg-surface-liner" aria-hidden data-testid={testId}>
+      <span className={`block h-full min-w-0.5 ${low ? 'bg-status-card-yellow' : 'bg-accent'}`} style={{ width: `${share * 100}%` }} />
     </span>
   );
 }

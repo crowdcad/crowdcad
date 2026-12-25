@@ -7,8 +7,10 @@
  */
 import type { Event } from '@/app/types';
 import { AUDIT_COLLECTION, type AuditEntry } from '@/lib/services/audit';
-import type { ServerStore } from '@/lib/server/serverStore';
+import { callerIsAdmin, callerMay } from '@/lib/server/access';
+import { usesPocketbase, type ServerCaller, type ServerStore } from '@/lib/server/serverStore';
 import { serverExtensions } from '@/extensions/server';
+import { isEventEnded, isEventScheduled } from '@/lib/eventStatus';
 import { parseRecordSettings, purgeVerdict, RECORD_SETTINGS_ID, type RecordSettings } from './retention';
 
 /** Who a deletion is recorded as: a signed-in account, or the scheduled purge. */
@@ -24,11 +26,12 @@ export type DeleteOutcome = { deleted: true } | { missing: true } | { held: true
 /** The event's fields that decide who may delete it and whether it's held. */
 type EventFacts = Pick<Event, 'name' | 'userId' | 'ended' | 'endedAt' | 'legalHold'> & { orgId?: string };
 
-/** Who may delete an event: its owner, a member of its organization, or an admin (as the rules allow). */
-export async function mayDeleteEvent(store: ServerStore, event: EventFacts, uid: string): Promise<boolean> {
-  if (event.userId === uid) return true;
-  if (typeof event.orgId === 'string' && (await store.orgMembers(event.orgId)).includes(uid)) return true;
-  return store.isAdmin(uid);
+/** Who may delete an event: its owner, a member of its organization, or an admin (as the rules allow). The first two need a role that may view events. */
+export async function mayDeleteEvent(store: ServerStore, event: EventFacts, caller: ServerCaller): Promise<boolean> {
+  if (await callerIsAdmin(store, caller)) return true;
+  if (!(await callerMay(store, caller, 'viewEvents'))) return false;
+  if (event.userId === caller.uid) return true;
+  return typeof event.orgId === 'string' && (await store.orgMembers(event.orgId)).includes(caller.uid);
 }
 
 /** Deletes an event and everything kept for it, unless it is on legal hold. */
@@ -104,5 +107,66 @@ export async function purgeEndedEvents(store: ServerStore, by: RecordActor, opti
     });
     if ('deleted' in outcome) report.deleted++;
   }
+  return report;
+}
+
+/** What clearing everything deletes (or, on a dry run, would). */
+export interface ClearReport {
+  events: number;
+  /** How many of those events are running now. */
+  running: number;
+  /** Events on legal hold: they stay, with everything kept for them. */
+  held: { id: string; name: string }[];
+  venues: number;
+  roster: number;
+  /** False when uploaded venue maps have to be deleted elsewhere (Cloud Storage). */
+  maps: boolean;
+}
+
+const isRunning = (event: Event) => event.status !== 'draft' && !isEventScheduled(event) && !isEventEnded(event);
+
+/**
+ * Clears the organization's records: every event with everything kept for it, the venues and their maps, the roster
+ * and the calendar. Accounts, settings and the audit log stay, and so do events on legal hold. Deletes only with
+ * `dryRun: false`. If it stops halfway, running it again finishes the job.
+ */
+export async function clearAllRecords(store: ServerStore, by: RecordActor, options: { dryRun: boolean }): Promise<ClearReport> {
+  const [events, venues, roster] = await Promise.all([store.list<Event>('events'), store.list('venues'), store.list('roster')]);
+  const nameOf = (e: { id: string; data: Event }) => ({ id: e.id, name: String(e.data.name ?? '') });
+  const going = events.filter((e) => e.data.legalHold !== true);
+  const held = events.filter((e) => e.data.legalHold === true).map(nameOf);
+  const report: ClearReport = {
+    events: going.length,
+    running: going.filter((e) => isRunning(e.data)).length,
+    held,
+    venues: venues.length,
+    roster: roster.length,
+    maps: usesPocketbase(),
+  };
+  if (options.dryRun) return report;
+
+  report.events = 0;
+  for (const { id, data } of going) {
+    // Asks again, so a hold placed in the meantime still counts.
+    const outcome = await deleteEventRecords(store, id, by, { action: 'event.delete', detail: 'clearing all data' });
+    if ('deleted' in outcome) report.events++;
+    if ('held' in outcome) held.push(nameOf({ id, data }));
+  }
+  const keep = new Set(held.map((e) => e.id));
+  for (const collection of ['venues', 'roster', 'rosterNotes', 'calendar', 'dispatchLogs']) {
+    for (const { id, data } of await store.list<{ eventId?: string }>(collection)) {
+      if (keep.has(id) || (data.eventId && keep.has(data.eventId))) continue;
+      await store.deleteTree(`${collection}/${id}`);
+    }
+  }
+  const staying = await Promise.all(held.map((e) => store.get(`events/${e.id}`)));
+  report.maps = (await store.deleteUploads(JSON.stringify(staying))) !== null;
+  await store.add(AUDIT_COLLECTION, {
+    t: Date.now(),
+    uid: by.uid,
+    actor: by.actor,
+    action: 'records.clear',
+    detail: `${report.events} events, ${report.venues} venues, ${report.roster} people on the roster; ${held.length} events kept on legal hold`,
+  } satisfies AuditEntry);
   return report;
 }

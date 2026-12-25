@@ -5,10 +5,8 @@ phone. On their next visit, if the organization requires two-step sign-in,
 they're asked to set up a new one. Record why in your own records; the
 person's next sign-in and new setup appear in the audit log.
 
-PocketBase sends codes by email, so there's nothing to reset there. If email
-stops working while two-step sign-in is required, a PocketBase superuser can
-open the settings collection in the admin UI and set the
-`securitysetting` record's value.mfa to "off".
+On PocketBase an admin does this in the app instead: Settings > People, the
+key icon next to the person's name (docs/COMPLIANCE.md).
 
 Usage:
   node scripts/resetTwoStep.js <email>

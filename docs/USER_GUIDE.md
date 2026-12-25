@@ -112,6 +112,8 @@ The board's top bar shows **Connected** or **Offline**. A small number above the
 - Venue map images are saved along with the event. Street maps are saved when you ask: see below.
 - Signing in and searching for places need the internet. You can type coordinates instead.
 
+**Very big events.** An event can only hold so much, somewhere past 700 calls. Admins see how full it is in the same status, which says "Storage 65% Full" from 60%, in orange, and turns red at 80%. Start another event for new calls before it fills up. If it does, the change that didn't fit is kept in the status.
+
 **Offline street maps.** In venue setup, turn on **Offline maps** on the Review step (recommended). It saves the streets around the venue on that computer, usually in under a minute. The venue needs a place on the real map: draw its area, or line up its map image. On every other dispatch computer, open an event there while online, click **Save offline maps** in the top bar, then **Save**.
 
 ## Privacy and data handling

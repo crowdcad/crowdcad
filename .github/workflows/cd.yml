@@ -14,11 +14,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Validate semver tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          if [[ "${{ github.event.release.tag_name }}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?(\+[a-zA-Z0-9.]+)? ]]; then
-          echo "Valid semver tag: ${{ github.event.release.tag_name }}"
+          if [[ "${TAG}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?(\+[a-zA-Z0-9.]+)? ]]; then
+          echo "Valid semver tag: ${TAG}"
           else
-          echo "❌ '${{ github.event.release.tag_name }}' is not a valid semver tag"
+          echo "❌ '${TAG}' is not a valid semver tag"
           exit 1
           fi
   set-environment:
@@ -27,7 +29,7 @@ jobs:
     outputs:
       environment: ${{ steps.set-env.outputs.environment }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
  
       - id: set-env
         uses: ./.github/actions/set-environment
@@ -42,7 +44,7 @@ jobs:
       url: ${{ steps.deploy.outputs.deploy-url || 'no-deploy' }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup project
         uses: ./.github/actions/setup
@@ -50,7 +52,7 @@ jobs:
           node-version: ${{ vars.NODE_VERSION }}
 
       - name: Cache Next.js build
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .next/cache
@@ -73,7 +75,7 @@ jobs:
 
       # - name: Deploy to Netlify
       #   id: deploy
-      #   uses: netlify/actions/cli@master
+      #   uses: netlify/actions/cli@3185065f4ab2f6df6f2ef41ee013626e1c02a426 # master
       #   with:
       #     args: deploy --dir=out --prod --message "Deploy from GitHub Actions — ${{ github.sha }}"
       #   env:

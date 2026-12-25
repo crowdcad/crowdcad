@@ -12,7 +12,7 @@ Most of these settings are off until an admin turns them on, because the right a
 | [Idle lock](#idle-lock-and-display-boards) | Off | Settings > Security |
 | [Display boards](#idle-lock-and-display-boards) | No browser marked | Settings > Security, per browser |
 | [Two-step sign-in](#two-step-sign-in) | Off | Settings > Security; each person in Profile > Security |
-| Security headers and Content Security Policy | Sent; the policy only reports until `CSP_ENFORCE=on` | `.env`, see [SECURITY.md](../SECURITY.md) |
+| Security headers and Content Security Policy | On; the policy blocks hosts it doesn't list | `CSP_ENFORCE=off` in `.env` only reports. Read when the app is built. See `security-headers.js` and see [SECURITY.md](../SECURITY.md) |
 | No telemetry | Nothing is sent to CrowdCAD or analytics services | [SECURITY.md](../SECURITY.md#no-telemetry) |
 | [Copies on dispatch computers](#what-stays-on-the-computer) | Kept while signed in, up to 7 days | Automatic, on https addresses |
 | Lite mode | No account; data stays in that browser until deleted or exported | `/lite` |
@@ -61,19 +61,16 @@ Copies are only kept on https addresses. The status in the board's top bar shows
 
 ## Two-step sign-in
 
-After their password, people enter a code:
+After their password, people enter a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password and the like). The apps are free, and no email or text message is sent.
 
-- **Firebase:** a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password and the like).
-- **PocketBase:** a code sent to their email.
-
-Choose who must use it in Settings > Security: **Off**, **Admins only**, or **Everyone** (admins and dispatchers). People are asked when they sign in on a new device or after signing out, not every time they open the app. On Firebase, anyone can also add an app to their own account in Profile > Security, even when it isn't required.
+Choose who must use it in Settings > Security: **Off**, **Admins only**, or **Everyone** (admins and dispatchers). People are asked when they sign in on a new device or after signing out, not every time they open the app. Anyone can also add an app to their own account in Profile > Security, even when it isn't required.
 
 
-The database enforces it, not just the app. On Firebase, the Firestore rules refuse a session that didn't sign in with its code. With "Admins only", an admin without it keeps dispatcher access but loses admin powers. On PocketBase, the server won't issue a session without the emailed code, so the setting applies at each person's next sign-in.
+The database enforces it, not just the app. On Firebase, the Firestore rules refuse a session that didn't sign in with its code. With "Admins only", an admin without it keeps dispatcher access but loses admin powers. On PocketBase, the server won't issue a session without the code, so the setting applies at each person's next sign-in. Someone already signed in without an app is asked to set one up the next time they open CrowdCAD, but the server doesn't refuse their session until it ends.
 
-To prevent a lockout, an admin can only turn it on after using it themselves in that session: on Firebase by setting up an app and confirming a code, on PocketBase by receiving a test code.
+To prevent a lockout, an admin can only turn it on after using it themselves in that session: by setting up an app and confirming a code.
 
-### Setting up Firebase
+### Firebase setup
 
 Authenticator apps need the project upgraded to Firebase Authentication with Identity Platform, then turned on once:
 
@@ -85,13 +82,26 @@ Firebase only lets a verified email set up an app. The setup screen offers to se
 
 **Lost phone:** `node scripts/resetTwoStep.js <email>` removes that person's app and signs them out everywhere. They set up a new one on their next visit.
 
-### Setting up PocketBase
+### PocketBase setup
 
-1. Set up email in the PocketBase admin UI (Settings > Mail settings), with real SMTP credentials.
-2. Run `node scripts/setup-pocketbase.js` (it adds the rule that follows the setting).
-3. In the app: Settings > Security, send yourself a test code, then choose who must use it.
+Nothing to pay for and no email service. The CrowdCAD PocketBase image includes it, and so does the PocketBase binary run from the project root. Elsewhere, copy the `pb_hooks` folder next to PocketBase's `pb_data` folder.
 
-**If email stops working** while codes are required, a PocketBase superuser can open the `settings` collection in the admin UI and set the `securitysetting` record's `value.mfa` to `"off"`.
+1. Run `node scripts/setup-pocketbase.js` (the server stack in `deploy/server` does this itself).
+2. In the app: set up your own app in Profile > Security, then choose who must use it in Settings > Security.
+
+At setup, each person gets 10 recovery codes. Each works once in place of a code. After 5 wrong codes an account waits 5 minutes, then twice as long each time, up to an hour.
+
+**Lost phone:** the person signs in with a recovery code. Without one, an admin opens Settings > People, picks the key icon next to their name and **Lost phone**. That removes their app and signs them out everywhere.
+
+**Forgotten password:** in the same place, **Forgot password** makes a link that works once, for 30 minutes, to hand over in person or by a message you trust. They still need their code to sign in. Both actions ask for the admin's own password and are recorded in the audit log.
+
+**The only admin is locked out:** a PocketBase superuser opens the `twoStep` collection in the admin UI and deletes the record whose id matches the admin's id in `users`. Have at least two admins so this doesn't come up.
+
+**Backups:** authenticator keys are encrypted with `crowdcad-two-step.key`, a file in the data folder. PocketBase's own backups and a copy of the whole folder include it. If it's lost, everyone has to be reset as above. The key and the database together are enough to read the keys, so protect backups as you would the server.
+
+**Server clock:** codes depend on the time, so keep the server's clock set automatically.
+
+**Without the hook:** a PocketBase server that doesn't have `pb_hooks` sends codes by email, which needs SMTP (Settings > Mail settings in the PocketBase admin UI). It also can't tell apart two saves of an event made within the same few milliseconds, so one of them can be lost.
 
 ## Retention
 
@@ -115,6 +125,15 @@ content-type: application/json
 Send `{"action":"purge","dryRun":true}` to get the list without deleting anything.
 
 Retention covers the live database only. Backups and exports keep their own copies until they expire, so set their retention to match.
+
+## Full download and clear
+
+In Settings > Records an admin can:
+
+- **Download all records:** one JSON file with every event's full record, the venues, roster, calendar, accounts (never passwords), settings and audit log. Venue maps are images, so the file has only their links. It isn't encrypted and holds patient details, so keep it somewhere safe.
+- **Clear all data:** deletes every event with everything kept for it, the venues, the roster and the calendar, after showing how much that is and asking for the admin's password. Accounts, settings and the audit log stay, and so do events on legal hold. It runs on the server with the same credentials as the retention purge. On PocketBase uploaded venue maps go too; on Firebase delete them in the Cloud Storage console (`venue_maps/`). Backups keep their copies until they expire.
+
+Both are recorded in the audit log (`records.export`, `records.clear`).
 
 ## Legal hold
 

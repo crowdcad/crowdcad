@@ -16,6 +16,59 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 
 ---
 
+## [1.10.0] - 2026-12-24
+
+### Upgrade notes
+
+- PocketBase: run `node scripts/setup-pocketbase.js` again. Until then, the access fixes under Security aren't in place, and changes saved at the same moment can still overwrite each other
+- Firebase: deploy the new app, then `firestore.rules`. New accounts made in the old app are refused under the new rules
+- PocketBase: update `pb_hooks` along with the app. Password limits, email settings and Sign Out Everywhere run there
+- Firebase: run `node scripts/setPasswordPolicy.js` once, or set 12 characters under Authentication > Settings > Password policy
+- New accounts have to confirm their address, or be approved in Settings > People, before events shared with it open. Existing accounts keep their access and are listed there for review
+- The Content Security Policy now blocks hosts it doesn't list. `CSP_ENFORCE=off` at build time goes back to reporting only
+- PocketBase behind your own proxy: see `CROWDCAD_TRUST_PROXY` in `docs/SETUP_POCKETBASE.md`
+- PocketBase: only an admin can replace venue map images uploaded before this version
+
+### Added
+
+- Admins see how much of an event's storage is used in the board's status, and in the top bar from 60%
+- Two-step sign-in with an authenticator app on PocketBase, with 10 recovery codes. Free, and no email service needed
+- Export Data in your profile saves the full record of every event you own, and your venues. It used to save only your account
+- Settings > Records: admins can download everything the organization keeps as one file, or clear every event, venue and roster entry
+- PocketBase admins can help someone who forgot their password or lost their phone, in Settings > People
+- Settings > Email on PocketBase: Gmail, Brevo, Resend or your own mail server, saved only after a test message is accepted. People can then reset their own passwords
+- Sign Out Everywhere in your profile ends every session of your account
+
+### Changed
+
+- New passwords need at least 12 characters, and common ones are refused. Existing passwords keep working
+- Deleting a person on Firebase also deletes their sign-in account
+- PocketBase no longer emails two-step codes. Run `node scripts/setup-pocketbase.js` again when you update; anyone who must use two-step sign-in sets up an app at their next sign-in
+
+### Security
+
+- Events and venues shared with an address open only for an account that confirmed it or was approved by an admin
+- PocketBase: 10 wrong passwords for an account from one network address start a 5-minute wait that doubles each time
+- The Content Security Policy is enforced by default
+- Release and test workflows use GitHub Actions pinned to exact commits
+- PocketBase: sharing with an address no longer lets in accounts whose address is part of it (joann@example.org also let in ann@example.org)
+- Firebase: someone an event is shared with can no longer hand it to an organization of their own, and end or delete it
+- Firebase: deleting events, the retention purge and clearing all records now need the second step wherever admins must use two-step sign-in
+- PocketBase: uploaded map images can be replaced or deleted only by whoever uploaded them or an admin, and opened only by accounts whose role can view events
+- An event or venue can be shared with up to 100 people by address. Past that, make it org-wide
+
+### Fixed
+
+- Live maps show their points, pins and saved place at once, instead of waiting for the street map. An area can be drawn and finished while the street map is slow or can't load
+- Deleting your account with a wrong password no longer deletes it. Nothing is removed until the password is checked
+- Changing your password on PocketBase no longer ends the session you changed it from
+- Settings > Records shows the retention controls straight away on PocketBase, instead of after 30 seconds, and settings nobody has saved are no longer asked for 10 times a second
+- PocketBase over plain http: devices on the network can add records that need a new id
+- PocketBase: when several dispatchers saved at the same moment, some changes were silently overwritten. Every change is kept now
+- A change that a full event can't take is kept under the board's status with the reason, instead of being lost with "Please try again"
+
+---
+
 ## [1.9.0] - 2026-12-23
 
 Boards keep working with no connection, offline maps, keyboard and screen reader support, and a cleaner board and map.

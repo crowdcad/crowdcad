@@ -6,12 +6,12 @@ import { toPbServiceError } from './utils';
 /**
  * PocketBase storage adapter.
  *
- * Files are stored in a dedicated `_storage` collection with two fields:
+ * Files are stored in a dedicated `_storage` collection with three fields:
  *   - path  (text, unique index) — the logical path used by the app
  *   - file  (file field)         — the uploaded binary
+ *   - owner (text)               — the account that uploaded it
  *
- * Create this collection in PocketBase Admin → Collections → New collection
- * named `_storage` with fields `path` (text, required, unique) and `file` (file).
+ * scripts/setup-pocketbase.js makes it, with its access rules.
  */
 
 export class PocketbaseStorageService implements IStorageService {
@@ -29,6 +29,9 @@ export class PocketbaseStorageService implements IStorageService {
         const sErr = toPbServiceError(findErr);
         if (sErr.code !== 'not-found') throw sErr;
       }
+
+      // A new file is this account's: only it and admins may replace or delete it (scripts/setup-pocketbase.js).
+      if (!id) formData.append('owner', pb.authStore.record?.id ?? '');
 
       const record = id
         ? await pb.collection('_storage').update(id, formData)

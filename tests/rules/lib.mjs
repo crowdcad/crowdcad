@@ -5,10 +5,10 @@ const PROJECT = 'demo-crowdcad';
 const BASE = `http://${HOST}/v1/projects/${PROJECT}/databases/(default)/documents`;
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
-/** An ID token for `uid` (no signature: the emulator doesn't check it). `mfa` adds a second step. */
-export const token = (uid, email, mfa = false) =>
+/** An ID token for `uid` (no signature: the emulator doesn't check it). `mfa` adds a second step; `verified` says the address is confirmed. */
+export const token = (uid, email, mfa = false, verified = true) =>
   `${b64({ alg: 'none', typ: 'JWT' })}.${b64({
-    iss: `https://securetoken.google.com/${PROJECT}`, aud: PROJECT, sub: uid, user_id: uid, email,
+    iss: `https://securetoken.google.com/${PROJECT}`, aud: PROJECT, sub: uid, user_id: uid, email, email_verified: verified,
     iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600, auth_time: Math.floor(Date.now() / 1000),
     firebase: { sign_in_provider: 'password', ...(mfa ? { sign_in_second_factor: 'totp' } : {}) },
   })}.`;

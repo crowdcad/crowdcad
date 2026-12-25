@@ -6,9 +6,9 @@
  * The Content Security Policy's main job is `connect-src`: injected script
  * (a compromised dependency, an XSS) can't send data to a host that isn't
  * listed. That matters most for Lite, whose events must never leave the
- * browser. It ships as Report-Only (violations show in the browser console,
- * nothing is blocked) until CSP_ENFORCE=on, so a missed host can't break a
- * live deployment. Next.js needs inline scripts, so script-src keeps
+ * browser. A blocked request shows in the browser console with the host that
+ * is missing. CSP_ENFORCE=off reports without blocking. Like every setting
+ * here, it's read when the app is built. Next.js needs inline scripts, so script-src keeps
  * 'unsafe-inline' (nonces would force every page to render dynamically).
  */
 
@@ -53,7 +53,8 @@ function contentSecurityPolicy({ dev }) {
     originOf(process.env.NEXT_PUBLIC_HOSPITAL_SEARCH_URL || ''),
     pocketbase,
     ...basemapOrigins(),
-    ...(dev ? ['http://localhost:*', 'http://127.0.0.1:*', 'ws://localhost:*', 'ws://127.0.0.1:*'] : []),
+    // The Firebase emulators (local development and the browser tests).
+    ...(dev || process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true' ? ['http://localhost:*', 'http://127.0.0.1:*', 'ws://localhost:*', 'ws://127.0.0.1:*'] : []),
   ].filter(Boolean);
 
   const directives = {
@@ -63,7 +64,8 @@ function contentSecurityPolicy({ dev }) {
     'font-src': ["'self'", 'data:'],
     // Map tiles and uploaded venue maps come from the hosts above; data:/blob: for generated images.
     'img-src': ["'self'", 'data:', 'blob:', ...connect.filter((c) => c.startsWith('https://') || c.startsWith('http://'))],
-    'connect-src': connect,
+    // data: and blob: never leave the browser; the map library fetches images from them.
+    'connect-src': [...connect, 'data:', 'blob:'],
     'worker-src': ["'self'", 'blob:'],
     // Firebase popup/redirect sign-in uses the project's auth domain in a frame.
     'frame-src': ["'self'", 'https://*.firebaseapp.com', 'https://apis.google.com'],
@@ -80,7 +82,7 @@ function contentSecurityPolicy({ dev }) {
 
 /** Headers for next.config.js `headers()`. */
 function securityHeaders({ dev = process.env.NODE_ENV !== 'production' } = {}) {
-  const enforce = process.env.CSP_ENFORCE === 'on';
+  const enforce = process.env.CSP_ENFORCE !== 'off';
   return [
     { key: enforce ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only', value: contentSecurityPolicy({ dev }) },
     { key: 'X-Content-Type-Options', value: 'nosniff' },

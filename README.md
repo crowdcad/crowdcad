@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/crowdcad/crowdcad/actions/workflows/ci.yml/badge.svg)](https://github.com/crowdcad/crowdcad/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](LICENSE.md)
-[![Version](https://img.shields.io/badge/version-1.9.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.10.0-green.svg)](CHANGELOG.md)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18639/badge)](https://www.bestpractices.dev/projects/18639)
 [![DOI](https://zenodo.org/badge/1169795235.svg)](https://doi.org/10.5281/zenodo.18864888)
 
@@ -22,7 +22,7 @@ CrowdCAD is an open-source, browser-based Computer-Aided Dispatch (CAD) system f
 - **User guide:** [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
 - **Architecture:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **Component patterns:** [docs/COMPONENTS.md](docs/COMPONENTS.md)
-- **Choosing a backend:** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+- **Backend comparison:** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 - **Firebase setup:** [docs/SETUP_FIREBASE.md](docs/SETUP_FIREBASE.md)
 - **PocketBase setup:** [docs/SETUP_POCKETBASE.md](docs/SETUP_POCKETBASE.md)
 - **PocketBase data model (ICD):** [docs/ICD.md](docs/ICD.md)
@@ -37,11 +37,11 @@ CrowdCAD is an open-source, browser-based Computer-Aided Dispatch (CAD) system f
 
 #### Quickstart
 
-CrowdCAD supports two backends maintained side by side. **Firebase** is managed cloud infrastructure. **PocketBase** is self-hosted with Docker and needs no cloud account. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) compares them. You only need one.
+CrowdCAD supports two backends maintained side by side. **Firebase** is managed cloud infrastructure. **PocketBase** is self-hosted with Docker and needs no cloud account. An installation uses one of them. The comparison is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-New to the terminal? Follow the step-by-step guides with Mac and Windows instructions at [crowdcad.org/docs](https://crowdcad.org/docs).
+Beginner guides with Mac and Windows instructions are at [crowdcad.org/docs](https://crowdcad.org/docs).
 
-**1. Fork and clone.** Fork this repository on GitHub, then:
+**1. Repository.** The starting point is a fork of this repository on GitHub:
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/crowdcad.git
@@ -51,9 +51,9 @@ npm install
 cp .env.example .env.local
 ```
 
-The `upstream` remote lets you pull future releases into your fork.
+The `upstream` remote is the source of future releases.
 
-**2a. Firebase.** Create a Firebase project with Email/Password auth and a Firestore database, paste its web config into `.env.local`, deploy the rules and start the app:
+**2a. Firebase.** Requirements: a Firebase project with Email/Password auth and a Firestore database, and its web config in `.env.local`. Rules and app start:
 
 ```bash
 firebase deploy --only firestore:rules,firestore:indexes --project YOUR_PROJECT_ID
@@ -62,7 +62,7 @@ npm run dev
 
 Full steps, including Storage, the first admin and hosting: [docs/SETUP_FIREBASE.md](docs/SETUP_FIREBASE.md).
 
-**2b. PocketBase.** Set `NEXT_PUBLIC_BACKEND=pocketbase` and the `PB_*` values in `.env.local`, then:
+**2b. PocketBase.** Requirements: `NEXT_PUBLIC_BACKEND=pocketbase` and the `PB_*` values in `.env.local`. Containers, superuser and collections:
 
 ```bash
 docker compose --env-file .env.local up -d --build
@@ -74,7 +74,7 @@ Full steps, including LAN access, the first admin, backups and password-reset em
 
 The app runs at `http://localhost:3000`.
 
-**Updating.** Pull new releases from `upstream`:
+**Updates.** New releases come from `upstream`:
 
 ```bash
 git fetch upstream
@@ -82,7 +82,7 @@ git merge upstream/main
 git push origin main
 ```
 
-Then follow the "Updating to a new release" section of your backend's setup guide.
+The remaining steps are under "Updates" in each backend's setup guide.
 
 #### Testing
 

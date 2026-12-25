@@ -1,9 +1,10 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { Card, CardBody, Button, Input } from '@heroui/react';
+import { useLinkToken } from '@/hooks/useLinkToken';
+import { passwordProblem } from '@/lib/passwordRule';
 import { authService, ServiceError } from '@/lib/services';
 import { FORM_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 
@@ -16,8 +17,7 @@ const cardProps = {
 } as const;
 
 function ResetPasswordForm() {
-  const searchParams = useSearchParams();
-  const code = searchParams.get('oobCode') || searchParams.get('token');
+  const code = useLinkToken();
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -37,6 +37,11 @@ function ResetPasswordForm() {
       setError('Passwords do not match');
       return;
     }
+    const problem = passwordProblem(newPassword);
+    if (problem) {
+      setError(problem);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -53,6 +58,7 @@ function ResetPasswordForm() {
     }
   };
 
+  if (code === undefined) return null;
   if (!code) {
     return (
       <Card {...cardProps}>
@@ -88,7 +94,7 @@ function ResetPasswordForm() {
       <Card {...cardProps}>
         <CardBody className="p-6">
           <h1 className="text-2xl font-semibold mb-1">Reset Password</h1>
-          <p className="text-surface-light/80 mb-6">Choose a new password for your account.</p>
+          <p className="text-surface-light/80 mb-6">Choose a new password of 12 characters or more. A few unrelated words work well.</p>
 
           <div className="grid grid-cols-1 gap-4">
             <Input
@@ -137,9 +143,7 @@ export default function ResetPasswordPage() {
   return (
     <main className="relative min-h-[calc(100vh-3.5rem)] bg-surface-deepest text-surface-light overflow-hidden">
       <section className="relative z-10 max-w-md mx-auto px-6 py-12">
-        <Suspense fallback={null}>
-          <ResetPasswordForm />
-        </Suspense>
+        <ResetPasswordForm />
       </section>
     </main>
   );

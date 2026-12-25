@@ -117,6 +117,7 @@ export default defineConfig({
       },
       dependencies: ['setup'],
       grep: /@authenticated/,
+      grepInvert: /@pocketbase-only/,
     },
 
     // ── PUBLIC: BDD scenarios tagged @public (no auth state) ──────────────────
@@ -124,6 +125,7 @@ export default defineConfig({
       name: 'chromium-public',
       use: { ...devices['Desktop Chrome'] },
       grep: /@public/,
+      grepInvert: /@pocketbase-only/,
     },
   ],
 

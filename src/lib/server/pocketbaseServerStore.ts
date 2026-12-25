@@ -1,5 +1,5 @@
 import PocketBase, { ClientResponseError } from 'pocketbase';
-import { applyUpdate, EVENT_DOCS, fromNestedRecord, isNestedCollection, mergeDeep, nestedRecord, pbDocRef, type PbDocRef } from '@/lib/services/pocketbase/docPaths';
+import { applyUpdate, EVENT_DOCS, fromNestedRecord, isNestedCollection, mergeDeep, MISSING_VERSION, nestedRecord, pbDocRef, versionOf, type PbDocRef } from '@/lib/services/pocketbase/docPaths';
 import { serverPocketbaseUrl } from '@/lib/services/pocketbase/url';
 import { ServerAuthError, ServerConfigError, type ServerDoc, type ServerStore, type ServerTx } from './serverStore';
 
@@ -10,11 +10,20 @@ import { ServerAuthError, ServerConfigError, type ServerDoc, type ServerStore, t
  * PocketBase has no read-write transactions. A transaction here holds a lock per key in this process,
  * reads, then commits its writes in one batch request (all or nothing). Self-hosted PocketBase runs one
  * Next.js server, so every change that goes through the routes is serialized. A browser's own writes don't
- * take the lock, so before committing a transaction checks that what it read is unchanged, and runs again
- * if not (as the browser's transactions do, PocketbaseDbService).
+ * take the lock, so a write names the version it was made from, PocketBase refuses it if a browser saved
+ * since, and the transaction runs again (as the browser's transactions do, PocketbaseDbService). Access
+ * rules don't apply to a superuser, and that check is one, so these writes go out as SERVER_ACCOUNTS' one
+ * account instead: only the superuser can sign it in, and it may write what routes write and read nothing.
  */
 
-const SYSTEM_FIELDS = ['collectionId', 'collectionName', 'created', 'updated', 'expand'];
+/** Optional: an extension's setup makes this collection. Without it, writes go out as the superuser. */
+const SERVER_ACCOUNTS = 'app_server';
+const SERVER_ACCOUNT_ID = 'crowdcadserver1';
+/** What that account may write. A transaction with anything else in it goes out as the superuser. */
+const SERVER_WRITES = new Set([EVENT_DOCS, 'events', 'audit']);
+const TOKEN_SECONDS = 3600;
+
+const SYSTEM_FIELDS = ['collectionId', 'collectionName', 'created', 'updated', 'savedAt', 'expand'];
 
 const serverUrl = () => serverPocketbaseUrl();
 
@@ -48,7 +57,14 @@ async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const MAX_ATTEMPTS = 8;
+const MAX_ATTEMPTS = 40;
+
+/** Whether PocketBase refused a batch because one of its requests found no record its rule allows: how an old version reads. */
+function refusedAsMissing(err: unknown): boolean {
+  if (!(err instanceof ClientResponseError)) return false;
+  const requests = err.response?.data?.requests as Record<string, { response?: { status?: number } }> | undefined;
+  return Object.values(requests ?? {}).some((r) => r?.response?.status === 404);
+}
 
 /** A document as read, to tell later whether it changed. */
 const printOf = (doc: ServerDoc<Record<string, unknown>>) => (doc.exists ? JSON.stringify(doc.data) : 'missing');
@@ -91,21 +107,49 @@ type Write =
 export async function createPocketbaseServerStore(): Promise<ServerStore> {
   const ready = await pocketbaseSuperuser();
 
-  /** A document, and whether its record exists. */
-  async function read(path: string): Promise<{ ref: PbDocRef; doc: ServerDoc<Record<string, unknown>> }> {
+  let writer: { client: PocketBase; until: number } | null = null;
+  /** The client that writes as the server's own account, or null where scripts/setup-pocketbase.js hasn't made its collection. */
+  async function serverWriter(): Promise<PocketBase | null> {
+    if (writer && Date.now() < writer.until) return writer.client;
+    const accounts = (await ready()).collection(SERVER_ACCOUNTS);
+    const signIn = () => accounts.impersonate(SERVER_ACCOUNT_ID, TOKEN_SECONDS);
+    let client: PocketBase;
+    try {
+      client = await signIn();
+    } catch (err) {
+      if (!isMissing(err)) throw err;
+      const password = crypto.randomUUID();
+      try {
+        await accounts.create({ id: SERVER_ACCOUNT_ID, email: 'server@crowdcad.invalid', password, passwordConfirm: password });
+      } catch (createErr) {
+        if (isMissing(createErr)) return null;
+        // Another request may have just made it: signing in says.
+      }
+      client = await signIn();
+    }
+    client.autoCancellation(false);
+    writer = { client, until: Date.now() + (TOKEN_SECONDS / 2) * 1000 };
+    return client;
+  }
+
+  /** A document, whether its record exists, and its version. */
+  async function read(path: string): Promise<{ ref: PbDocRef; doc: ServerDoc<Record<string, unknown>>; version: string | undefined }> {
     const { col, id } = splitPath(path);
     const ref = pbDocRef(col, id);
     try {
       const record = (await (await ready()).collection(ref.collection).getOne(ref.id)) as unknown as Record<string, unknown>;
-      return { ref, doc: { exists: true, data: ref.nested ? fromNestedRecord(record).data : plain(record) } };
+      return { ref, doc: { exists: true, data: ref.nested ? fromNestedRecord(record).data : plain(record) }, version: versionOf(record) };
     } catch (err) {
-      if (isMissing(err)) return { ref, doc: { exists: false, data: undefined } };
+      if (isMissing(err)) return { ref, doc: { exists: false, data: undefined }, version: MISSING_VERSION };
       throw err;
     }
   }
 
-  /** Commits a transaction's writes in one batch, from the documents as they stand (`known` from its reads). */
-  async function commit(writes: Write[], known: Map<string, ServerDoc<Record<string, unknown>>>): Promise<void> {
+  /**
+   * Commits a transaction's writes in one batch, from the documents as they stand (`known` from its reads, at
+   * `versions`; documents read here are added).
+   */
+  async function commit(writes: Write[], known: Map<string, ServerDoc<Record<string, unknown>>>, versions: Map<string, string | undefined>): Promise<void> {
     if (!writes.length) return;
     const client = await ready();
     const docs = new Map(known);
@@ -116,7 +160,11 @@ export async function createPocketbaseServerStore(): Promise<ServerStore> {
         adds.push({ col: w.col, data: w.data });
         continue;
       }
-      if (!docs.has(w.path)) docs.set(w.path, (await read(w.path)).doc);
+      if (!docs.has(w.path)) {
+        const { doc, version } = await read(w.path);
+        docs.set(w.path, doc);
+        versions.set(w.path, version);
+      }
       const current = docs.get(w.path)!;
       const { col, id } = splitPath(w.path);
       const ref = pbDocRef(col, id);
@@ -132,14 +180,18 @@ export async function createPocketbaseServerStore(): Promise<ServerStore> {
       docs.set(w.path, { exists: true, data });
     }
 
-    const bodies = [...final.values()].map((f) => ({
+    // Making a new event has nothing to check it against, so it stays with the superuser.
+    const allowed = [...final.values()].every((f) => SERVER_WRITES.has(f.ref.collection) && (f.ref.nested || f.existed)) && adds.every((a) => SERVER_WRITES.has(a.col));
+    const own = allowed ? await serverWriter() : null;
+    const bodies = [...final].map(([path, f]) => ({
       ...f,
+      basedOn: own && versions.get(path) !== undefined ? { basedOn: versions.get(path) } : {},
       body: f.ref.nested ? nestedRecord(f.ref, f.data) : f.patch ?? { id: f.ref.id, ...f.data },
     }));
-    const batch = client.createBatch();
+    const batch = (own ?? client).createBatch();
     for (const b of bodies) {
-      if (b.ref.nested || !b.patch) batch.collection(b.ref.collection).upsert({ ...b.body, id: b.ref.id });
-      else batch.collection(b.ref.collection).update(b.ref.id, b.body);
+      if (b.ref.nested || !b.patch) batch.collection(b.ref.collection).upsert({ ...b.body, ...b.basedOn, id: b.ref.id });
+      else batch.collection(b.ref.collection).update(b.ref.id, { ...b.body, ...b.basedOn });
     }
     for (const a of adds) batch.collection(a.col).create(a.data);
     try {
@@ -148,7 +200,10 @@ export async function createPocketbaseServerStore(): Promise<ServerStore> {
       // Batch requests are off in this PocketBase's settings (scripts/setup-pocketbase.js turns them on):
       // write one by one, still under the lock.
       if (!(err instanceof ClientResponseError) || err.status !== 403) {
-        if (err instanceof ClientResponseError) throw new Error(`PocketBase refused the batch: ${JSON.stringify(err.response)}`, { cause: err });
+        if (err instanceof ClientResponseError) {
+          if (refusedAsMissing(err)) throw err;
+          throw new Error(`PocketBase refused the batch: ${JSON.stringify(err.response)}`, { cause: err });
+        }
         throw err;
       }
       console.warn('PocketBase batch requests are off; writing one by one. Run scripts/setup-pocketbase.js to turn them on.');
@@ -186,13 +241,49 @@ export async function createPocketbaseServerStore(): Promise<ServerStore> {
     return records.length;
   }
 
-  async function getUser(uid: string): Promise<Record<string, unknown> | null> {
-    try {
-      return (await (await ready()).collection('users').getOne(uid)) as unknown as Record<string, unknown>;
-    } catch (err) {
-      if (isMissing(err)) return null;
-      throw err;
-    }
+  function runTransaction<T>(lockKey: string, fn: (tx: ServerTx) => Promise<T>): Promise<T> {
+    return withLock(lockKey, async () => {
+      for (let attempt = 1; ; attempt++) {
+        const known = new Map<string, ServerDoc<Record<string, unknown>>>();
+        const seen = new Map<string, string>();
+        const versions = new Map<string, string | undefined>();
+        const writes: Write[] = [];
+        const tx: ServerTx = {
+          async get<U>(path: string) {
+            const { doc, version } = await read(path);
+            known.set(path, doc);
+            if (!seen.has(path)) {
+              seen.set(path, printOf(doc));
+              versions.set(path, version);
+            }
+            return doc as ServerDoc<U>;
+          },
+          set: (path, data, options) => void writes.push({ kind: 'set', path, data: data as Record<string, unknown>, merge: !!options?.merge }),
+          update: (path, patch) => void writes.push({ kind: 'update', path, patch }),
+          add: (col, data) => void writes.push({ kind: 'add', col, data: data as Record<string, unknown> }),
+        };
+        const result = await fn(tx);
+        if (!writes.length) return result;
+        // Documents only read, and servers with no versions yet, are compared here. PocketBase checks the rest as it saves.
+        const now = await Promise.all([...seen.keys()].map(async (path) => printOf((await read(path)).doc)));
+        if (![...seen.values()].some((print, i) => print !== now[i])) {
+          try {
+            await commit(writes, known, versions);
+            return result;
+          } catch (err) {
+            if (!refusedAsMissing(err)) throw err;
+            const latest = await Promise.all([...versions.keys()].map(async (path) => (await read(path)).version));
+            if (![...versions.values()].some((version, i) => version !== latest[i])) {
+              // Not an old version: the server's sign-in may no longer hold (a restored database). The next change makes a new one.
+              writer = null;
+              throw err;
+            }
+          }
+        }
+        if (attempt >= MAX_ATTEMPTS) throw new Error('The documents kept changing; the transaction gave up.');
+        await new Promise((r) => setTimeout(r, Math.min(20 * attempt, 200) * Math.random() + Math.random() * 50));
+      }
+    });
   }
 
   return {
@@ -206,7 +297,7 @@ export async function createPocketbaseServerStore(): Promise<ServerStore> {
       caller.authStore.save(token, null);
       try {
         const { record } = await caller.collection(payload.collectionId).authRefresh();
-        return { uid: record.id, email: typeof record.email === 'string' ? record.email : undefined };
+        return { uid: record.id, email: typeof record.email === 'string' ? record.email : undefined, emailVerified: record.verified === true };
       } catch (err) {
         if (err instanceof ClientResponseError && err.status > 0 && err.status < 500) throw new ServerAuthError(err.message);
         throw err;
@@ -218,46 +309,17 @@ export async function createPocketbaseServerStore(): Promise<ServerStore> {
     },
 
     async update(path, patch) {
-      await withLock(path, () => commit([{ kind: 'update', path, patch }], new Map()));
+      await runTransaction(path, async (tx) => {
+        await tx.get(path);
+        tx.update(path, patch);
+      });
     },
 
     async add(collection, data) {
       await (await ready()).collection(collection).create(data);
     },
 
-    runTransaction(lockKey, fn) {
-      return withLock(lockKey, async () => {
-        for (let attempt = 1; ; attempt++) {
-          const known = new Map<string, ServerDoc<Record<string, unknown>>>();
-          const seen = new Map<string, string>();
-          const writes: Write[] = [];
-          const tx: ServerTx = {
-            async get<T>(path: string) {
-              const { doc } = await read(path);
-              known.set(path, doc);
-              if (!seen.has(path)) seen.set(path, printOf(doc));
-              return doc as ServerDoc<T>;
-            },
-            set: (path, data, options) => void writes.push({ kind: 'set', path, data: data as Record<string, unknown>, merge: !!options?.merge }),
-            update: (path, patch) => void writes.push({ kind: 'update', path, patch }),
-            add: (col, data) => void writes.push({ kind: 'add', col, data: data as Record<string, unknown> }),
-          };
-          const result = await fn(tx);
-          // The lock keeps out the routes, not a browser writing straight to PocketBase: a document read
-          // here that changed since runs the transaction again on what's there now.
-          if (writes.length && seen.size) {
-            const now = await Promise.all([...seen.keys()].map(async (path) => printOf((await read(path)).doc)));
-            if ([...seen.values()].some((print, i) => print !== now[i])) {
-              if (attempt >= MAX_ATTEMPTS) throw new Error('The documents kept changing; the transaction gave up.');
-              await new Promise((r) => setTimeout(r, 20 * attempt + Math.random() * 50));
-              continue;
-            }
-          }
-          await commit(writes, known);
-          return result;
-        }
-      });
-    },
+    runTransaction,
 
     async list<T>(collectionPath: string) {
       if (isNestedCollection(collectionPath)) {
@@ -289,8 +351,10 @@ export async function createPocketbaseServerStore(): Promise<ServerStore> {
       await removeAll(col, [{ id }]);
     },
 
-    async isAdmin(uid) {
-      return (await getUser(uid))?.isAdmin === true;
+    // A map's link holds its record's id.
+    async deleteUploads(keepText) {
+      const files = await find('_storage', 'id != {:v}', '');
+      return removeAll('_storage', files.filter((f) => !keepText.includes(String(f.id))));
     },
 
     // PocketBase installs have no organizations.

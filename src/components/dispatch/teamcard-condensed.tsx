@@ -98,7 +98,7 @@ export default function TeamCardCondensed(props: TeamCardProps) {
 
           <div onClick={e => e.stopPropagation()}>
             <div className="text-xs font-semibold text-surface-light pt-2 mb-1">{t('Activity Log')}</div>
-            <TeamActivityLog staff={staff} event={event} updateEvent={updateEvent} compact />
+            <TeamActivityLog staff={staff} event={event} updateEvent={updateEvent} compact open={expanded} />
           </div>
         </CardBody>
       </DispatchMotionCell>

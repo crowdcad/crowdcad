@@ -25,6 +25,13 @@ export interface ServerTx {
 export interface ServerCaller {
   uid: string;
   email?: string;
+  /** The account confirmed that address by email. */
+  emailVerified?: boolean;
+  /**
+   * False when the session signed in without a second step. Unset where the backend never issues a session that
+   * skipped one it asks for (PocketBase). src/lib/server/access.ts decides whether it matters.
+   */
+  secondFactor?: boolean;
 }
 
 export interface ServerStore {
@@ -44,7 +51,11 @@ export interface ServerStore {
   deleteWhere(collection: string, field: string, value: string | number | boolean): Promise<number>;
   /** Deletes a document and every document under its path (`events/{e}` takes `events/{e}/mci/state` with it). */
   deleteTree(path: string): Promise<void>;
-  isAdmin(uid: string): Promise<boolean>;
+  /**
+   * Deletes uploaded files (venue maps) that `keepText`, the JSON of the documents staying, doesn't mention; the
+   * number deleted. Null where this server can't reach them (Firebase: Cloud Storage has its own console).
+   */
+  deleteUploads(keepText: string): Promise<number | null>;
   orgMembers(orgId: string): Promise<string[]>;
 }
 

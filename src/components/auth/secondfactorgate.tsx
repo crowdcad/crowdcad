@@ -3,16 +3,15 @@
  * When the organization requires two-step sign-in (Profile > Admin >
  * Security) and this session didn't sign in with it, covers the signed-in
  * pages until the account sets up an authenticator app or confirms with its
- * code. Firebase only: there the database rules refuse a session without the
- * second step, so this explains why and fixes it. PocketBase asks for the
- * emailed code at sign-in, on its server, so a PocketBase session always
- * already has it.
+ * code. On Firebase the database rules refuse a session without the second
+ * step, so this explains why and fixes it. PocketBase asks for the code at
+ * sign-in, on its server, so there this only catches a session from before
+ * it was required, in an account with no authenticator app yet.
  */
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Button } from '@heroui/react';
 import { ShieldCheck } from '@/components/ui/icons';
-import { authService, type SecondFactorStatus } from '@/lib/services';
+import { authService, secondFactorReady, type SecondFactorStatus } from '@/lib/services';
 import { useAuth } from '@/hooks/useauth';
 import { useAdmin } from '@/hooks/useAdmin';
 import { useSecuritySettings } from '@/hooks/useSecuritySettings';
@@ -47,7 +46,7 @@ export default function SecondFactorGate() {
   }, [required, user]);
 
   if (!pathname || !GATED.test(pathname) || !required || !status) return null;
-  if (status.method !== 'app' || status.usedThisSession) return null;
+  if (status.method !== 'app' || secondFactorReady(status)) return null;
 
   // Data that was refused before the second step reloads with it.
   const done = () => window.location.reload();
@@ -77,19 +76,16 @@ export default function SecondFactorGate() {
             <p className="text-sm text-surface-light/80">
               Your organization requires a code from your authenticator app. Confirm your password and enter the current code to continue.
             </p>
-            <ConfirmIdentity onConfirmed={done} />
+            <ConfirmIdentity onConfirmed={done} onCancel={signOut} cancelLabel="Sign out instead" />
           </>
         ) : (
           <>
             <p className="text-sm text-surface-light/80">
               Your organization requires two-step sign-in. Set up an authenticator app to continue. After this, you&apos;ll enter a code when you sign in on a new device or after signing out.
             </p>
-            <SecondFactorSetupFlow method="app" onDone={done} />
+            <SecondFactorSetupFlow method="app" onDone={done} onCancel={signOut} cancelLabel="Sign out instead" />
           </>
         )}
-        <Button variant="light" onPress={signOut} className="self-start">
-          Sign out instead
-        </Button>
       </div>
     </div>
   );

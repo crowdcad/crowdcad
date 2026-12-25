@@ -10,9 +10,12 @@ import AdminCertificationsSection from '@/components/profile/admin-certification
 import AdminVenuesSection from '@/components/profile/admin-venues-section';
 import AdminUsersSection from '@/components/profile/admin-users-section';
 import AdminSecuritySection from '@/components/profile/admin-security-section';
+import AdminEmailSection from '@/components/profile/admin-email-section';
 import AdminRecordsSection from '@/components/profile/admin-records-section';
+import AdminAllRecordsSection from '@/components/profile/admin-all-records-section';
 import AdminAuditSection from '@/components/profile/admin-audit-section';
 import RolePermissionsSection from '@/components/settings/role-permissions-section';
+import { authService } from '@/lib/services';
 import { extensions, type SettingsGroup } from '@/extensions';
 
 const GROUPS: { id: SettingsGroup; label: string }[] = [
@@ -22,6 +25,7 @@ const GROUPS: { id: SettingsGroup; label: string }[] = [
   { id: 'dispatch', label: 'Dispatch' },
   { id: 'venues', label: 'Venues' },
   { id: 'security', label: 'Security' },
+  { id: 'email', label: 'Email' },
   { id: 'records', label: 'Records' },
   { id: 'integrations', label: 'Integrations' },
 ];
@@ -62,9 +66,12 @@ export default function SettingsPage() {
     dispatch: <AdminCertificationsSection />,
     venues: <AdminVenuesSection currentUser={user} />,
     security: <AdminSecuritySection />,
+    // Firebase sends its own email, with nothing to set up.
+    email: authService.emailSetup && <AdminEmailSection currentUser={user} />,
     records: (
       <>
         <AdminRecordsSection />
+        <AdminAllRecordsSection />
         <AdminAuditSection />
       </>
     ),

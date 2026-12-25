@@ -18,6 +18,8 @@ export interface DispatchExtras {
   mapOverlay: MapOverlay | undefined;
   background: ReactNode[];
   logRows: LogRow[];
+  LogFeeds: NonNullable<DispatchContribution['LogFeed']>[];
+  UnitLogs: NonNullable<DispatchContribution['UnitLog']>[];
   statusOptions: (unit: Staff) => string[] | null;
   statusDetail: (status: string) => StatusDetail | null;
   /** Every pack's fields and log lines for a status change, combined. */
@@ -56,6 +58,8 @@ export function mergeDispatch(parts: DispatchContribution[]): DispatchExtras {
     mapOverlay: first(parts.map((p) => p.mapOverlay)) ?? undefined,
     background: parts.flatMap((p) => (p.background ? [p.background] : [])),
     logRows: parts.flatMap((p) => p.logRows ?? []),
+    LogFeeds: parts.flatMap((p) => (p.LogFeed ? [p.LogFeed] : [])),
+    UnitLogs: parts.flatMap((p) => (p.UnitLog ? [p.UnitLog] : [])),
     statusOptions: (unit) => first(parts.map((p) => p.statusOptions?.(unit))),
     statusDetail: (status) => first(parts.map((p) => p.statusDetail?.(status))),
     statusPatch: (event, unit, status, detail) => combinePatches(parts.map((p) => p.statusPatch?.(event, unit, status, detail))),

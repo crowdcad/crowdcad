@@ -76,7 +76,17 @@ Include:
 
 Small PRs are easier to review. Open exploratory work as a draft PR and ask for feedback.
 
-**If a PR changes the shape of a `venues` or `events` field** (adds, removes or renames a field, or changes what a JSON sub-shape such as `Post`, `Layer`, `Call` or `Clinic` carries), update `docs/ICD.md` to match: the field's row in the collection table and its sub-shape entry in §3.7. The ICD is where contributors and external integrations (such as a TAK bridge) look up the data model, so a stale ICD misleads the next reader. Also add the field to `scripts/setup-pocketbase.js`, since PocketBase silently drops fields its schema does not declare.
+**If a PR changes the shape of a `venues` or `events` field** (adds, removes or renames a field, or changes what a JSON sub-shape such as `Post`, `Layer`, `Call` or `Clinic` carries), update `docs/ICD.md` to match: the field's row in the collection table and its sub-shape entry in §3.7. The ICD is where contributors and external integrations (such as a TAK bridge) look up the data model, so a stale ICD misleads the next reader. Also add the field to `scripts/pocketbase-schema.js`, since PocketBase silently drops fields its schema does not declare.
+
+**Firebase and PocketBase are both supported.** A feature is done when it works on both and both are documented.
+
+| Change | Also needed |
+|---|---|
+| New field | `scripts/pocketbase-schema.js`, a value in `src/lib/backendParity.samples.ts` and a row in `docs/ICD.md`. `npm test` fails until they match. |
+| New collection or access rule | `firestore.rules`, `scripts/setup-pocketbase.js` and cases in `tests/rules/shared/cases.mjs`, which run on both backends |
+| Browser test for one backend only | The tag `@firebase-only` or `@pocketbase-only`, with a `# why` line above it |
+| New environment variable or setup step | `docs/SETUP_FIREBASE.md` and `docs/SETUP_POCKETBASE.md`, or a note in one that the other doesn't need it |
+| Anything existing installs must run | Upgrade notes in `CHANGELOG.md` for each backend it affects, such as deploying `firestore.rules` or running `scripts/setup-pocketbase.js` again |
 
 ## Testing and quality
 
@@ -87,6 +97,9 @@ npm run lint
 npm run type-check
 npm test                    # unit tests (Vitest)
 npm run test:coverage       # the same, with a coverage report in coverage/
+npm run test:rules          # access rules on Firebase
+npm run test:integration    # saving and reloading on Firebase
+npm run test:pocketbase     # access rules, saving and reloading on PocketBase
 npm run test:e2e            # Firebase E2E (Playwright BDD)
 npm run test:e2e:pocketbase # PocketBase E2E
 ```

@@ -105,8 +105,8 @@ When('I mark equipment {string} returned', async ({ page }, equipName: string) =
   await page.getByRole('menuitem', { name: /^Mark Returned/ }).click();
 });
 
-// A save's first request: Firestore reads the event in a transaction. PocketBase's own saves are held as they are sent.
-const EVENT_SAVE = process.env.E2E_BACKEND === 'pocketbase' ? /\/api\/collections\/events\/records\/\w+/ : /documents:batchGet/;
+// A save's first request: Firestore reads the event in a transaction. PocketBase's saves go as a batch, held as they are sent.
+const EVENT_SAVE = process.env.E2E_BACKEND === 'pocketbase' ? /\/api\/batch/ : /documents:batchGet/;
 const HOLD_MS = 3000;
 let heldSave: Promise<void> | null = null;
 
@@ -117,7 +117,7 @@ When('the next save is held up', async ({ page }) => {
   let held = false;
   await page.route(EVENT_SAVE, async (route) => {
     const request = route.request();
-    const saves = request.method() === 'PATCH' || (request.method() === 'POST' && !!request.postData()?.includes(`events/${eventId}`));
+    const saves = request.method() === 'POST' && !!request.postData()?.includes(eventId);
     if (held || !saves) return route.continue();
     held = true;
     await new Promise((r) => setTimeout(r, HOLD_MS));

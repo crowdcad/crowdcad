@@ -26,6 +26,11 @@ When('I click the {string} button', async ({ page }, name: string) => {
   await page.getByRole('button', { name }).first().click();
 });
 
+// Exact: "Sign Out Everywhere" is beside it, and would end the shared test account's session for every other test.
+When('I sign out from my profile', async ({ page }) => {
+  await page.getByRole('button', { name: 'Sign Out', exact: true }).click();
+});
+
 When('I click the {string} link', async ({ page }, name: string) => {
   await page.getByRole('link', { name }).click();
 });

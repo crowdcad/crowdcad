@@ -130,11 +130,20 @@ export function withPending(event: Event, items: readonly DispatchOutboxItem[]):
   return items.reduce((e, item) => patched(e, item.ops), event);
 }
 
+/**
+ * Whether the server refused a write because the event would pass its size limit (src/lib/eventSize.ts). Firestore says
+ * so only in words, which differ between the cloud, its emulator, and one text too long by itself.
+ */
+export function isTooLarge(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  return code === 'too-large' || (typeof message === 'string' && /exceeds the maximum allowed size|maximum entity size|is longer than \d+ bytes|too large/i.test(message));
+}
+
 /** Why the server turned a change down, in words. */
 export function refusalReason(error: unknown): string {
   const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
   if (code === 'permission-denied' || code === 'pocketbase/403') return "This account isn't allowed to change this event any more.";
   if (code === 'not-found' || message === 'Event does not exist') return 'The event was deleted.';
-  if (typeof message === 'string' && /exceeds the maximum allowed size|too large/i.test(message)) return 'The event is too large to save.';
+  if (isTooLarge(error)) return 'This event is full. Start another event for new calls.';
   return typeof message === 'string' && message ? `The server said: ${message}` : 'The server turned it down.';
 }

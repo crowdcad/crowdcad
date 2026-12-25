@@ -11,6 +11,8 @@ export {
   isArrayRemove,
   ServiceError,
   SecondFactorRequiredError,
+  SecondFactorSetupRequiredError,
+  secondFactorReady,
 } from './types';
 
 export type {
@@ -26,6 +28,11 @@ export type {
   SecondFactorMethod,
   SecondFactorStatus,
   SecondFactorSetup,
+  SecondFactorSetupResult,
+  MemberSignInHelp,
+  EmailSettings,
+  EmailSettingsInput,
+  EmailSetup,
 } from './types';
 
 export type { IAuthService } from './IAuthService';

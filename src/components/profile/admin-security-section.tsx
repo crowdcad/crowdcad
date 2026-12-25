@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import { Input, Switch } from '@heroui/react';
 import { Segmented, SettingRow, SettingsBlock, TextAction } from '@/components/settings/blocks';
-import { authService, type SecondFactorStatus } from '@/lib/services';
+import { authService, secondFactorReady, type SecondFactorStatus } from '@/lib/services';
 import { useSecuritySettings } from '@/hooks/useSecuritySettings';
 import {
   IDLE_LOCK_LIMITS,
@@ -59,9 +59,9 @@ export default function AdminSecuritySection() {
   // Turning two-step on needs this admin's own second step first, so the
   // admin can't lock themselves (or everyone) out of a setup that doesn't
   // work yet: no authenticator app support on the Firebase project, or no
-  // email on the PocketBase server.
+  // email on a PocketBase server that sends codes that way.
   const isApp = own?.method === 'app';
-  const ownReady = isApp ? !!own?.usedThisSession : emailTested;
+  const ownReady = isApp ? !!own && secondFactorReady(own) : emailTested;
   const needsOwn = next.mfa !== 'off' && settings.mfa === 'off' && !ownReady;
 
   const save = async () => {
