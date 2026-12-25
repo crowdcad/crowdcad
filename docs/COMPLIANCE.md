@@ -12,6 +12,8 @@ Most of these settings are off until an admin turns them on, because the right a
 | [Idle lock](#idle-lock-and-display-boards) | Off | Settings > Security |
 | [Display boards](#idle-lock-and-display-boards) | No browser marked | Settings > Security, per browser |
 | [Two-step sign-in](#two-step-sign-in) | Off | Settings > Security; each person in Profile > Security |
+| [Password length](#passwords-and-confirmed-addresses) | 12 characters in the app. Firebase accepts 6 until the project has a policy | Firebase console > Authentication > Settings > Password policy |
+| [Confirmed addresses](#passwords-and-confirmed-addresses) | Needed for what's shared by address. Accounts from before 1.10.0 keep their access until reviewed | Settings > People |
 | Security headers and Content Security Policy | On; the policy blocks hosts it doesn't list | `CSP_ENFORCE=off` in `.env` only reports. Read when the app is built. See `security-headers.js` and see [SECURITY.md](../SECURITY.md) |
 | No telemetry | Nothing is sent to CrowdCAD or analytics services | [SECURITY.md](../SECURITY.md#no-telemetry) |
 | [Copies on dispatch computers](#what-stays-on-the-computer) | Kept while signed in, up to 7 days | Automatic, on https addresses |
@@ -102,6 +104,16 @@ At setup, each person gets 10 recovery codes. Each works once in place of a code
 **Server clock:** codes depend on the time, so keep the server's clock set automatically.
 
 **Without the hook:** a PocketBase server that doesn't have `pb_hooks` sends codes by email, which needs SMTP (Settings > Mail settings in the PocketBase admin UI). It also can't tell apart two saves of an event made within the same few milliseconds, so one of them can be lost.
+
+## Passwords and confirmed addresses
+
+**Password length.** The app asks for 12 characters and refuses common passwords. On PocketBase the server enforces the same rule. On Firebase, anyone who goes around the app can still set 6 characters until the project has its own policy: Firebase console > Authentication > Settings > Password policy, with enforcement required and a minimum of 12. `scripts/setPasswordPolicy.js` does the same. It's needed once per project, before any patient data goes in. Existing passwords keep working.
+
+**Existing accounts.** Anyone can sign up with an address that isn't theirs, so an event or venue shared with an address opens only for an account that confirmed it or that an admin approved. Accounts from before 1.10.0 keep their access without either. After an update from an older version, an admin goes through them in Settings > People (**Show only these**):
+
+- **Approve**, for an account known to be that person's.
+- **Stop shared access**, for any other. It opens nothing shared by address until the person confirms the address.
+- Delete, for accounts nobody uses.
 
 ## Retention
 
@@ -198,6 +210,11 @@ Compliance with HIPAA, FERPA and state privacy laws depends on how your organiza
 
 **Logs**
 - CrowdCAD's audit log records changes and exports. For who read what, turn on your backend's logs: Cloud Audit Logs "Data Access" for Firestore, or PocketBase's request logs with a retention you choose (Settings > Logs).
+
+**Accounts**
+- On Firebase, a password policy of 12 characters set on the project itself.
+- Every account from before 1.10.0 reviewed in Settings > People.
+- Both are covered in [Passwords and confirmed addresses](#passwords-and-confirmed-addresses).
 
 **In the app**
 - Two-step sign-in for admins, or everyone.
