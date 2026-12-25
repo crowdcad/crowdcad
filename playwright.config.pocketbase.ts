@@ -100,13 +100,14 @@ export default defineConfig({
       },
       dependencies: ['setup'],
       grep: /@authenticated/,
-      // Field logins are Firebase-only for now.
+      // A few scenarios need something only Firebase has. Each says why above its tag.
       grepInvert: /@firebase-only/,
     },
     {
       name: 'chromium-public',
       use: { ...devices['Desktop Chrome'] },
       grep: /@public/,
+      grepInvert: /@firebase-only/,
     },
   ],
 

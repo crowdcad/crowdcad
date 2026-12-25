@@ -9,6 +9,7 @@ import { deleteEvent } from '@/lib/records/client';
 import type { Venue, Event } from '@/app/types';
 import { eventPath, isEventEnded, isEventScheduled } from '@/lib/eventStatus';
 import { useAuth } from '@/hooks/useauth';
+import { ConfirmEmailNotice } from '@/components/auth/confirm-email';
 import { useAdmin } from '@/hooks/useAdmin';
 import { usePermissions } from '@/hooks/usePermissions';
 import LoadingScreen from '@/components/ui/loading-screen';
@@ -794,6 +795,7 @@ export default function VenueSelection() {
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-3xl font-bold">Venues</h1>
         </div>
+        {user && <ConfirmEmailNotice user={user} />}
 
         <div className="flex min-h-0 flex-1 border border-surface-liner">
           {/* Venues: the whole page on a narrow screen until one is picked. */}

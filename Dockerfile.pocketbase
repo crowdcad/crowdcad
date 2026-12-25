@@ -24,8 +24,8 @@ RUN addgroup -S -g 1001 pocketbase \
 # uncomment to copy the local pb_migrations dir into the image
 # COPY ./pb_migrations /pb/pb_migrations
 
-# uncomment to copy the local pb_hooks dir into the image
-# COPY ./pb_hooks /pb/pb_hooks
+# Two-step sign-in with an authenticator app
+COPY ./pb_hooks /pb/pb_hooks
 
 COPY --chmod=755 scripts/pocketbase-entrypoint.sh /usr/local/bin/pocketbase-entrypoint.sh
 

@@ -4,12 +4,13 @@
  * Profile > Security and the gate that asks for it when the organization
  * requires it (src/lib/securitySettings.ts).
  */
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button, Input } from '@heroui/react';
 import { renderSVG } from 'uqr';
-import { authService, SecondFactorRequiredError, ServiceError, type SecondFactorSetup } from '@/lib/services';
+import { authService, SecondFactorRequiredError, ServiceError, type SecondFactorSetup, type SecondFactorSetupResult } from '@/lib/services';
 import { FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
 import { authErrorMessage } from '@/lib/authMessages';
+import RecoveryCodes from './recoverycodes';
 
 /** The otpauth:// link as a QR code for an authenticator app to scan. */
 export function QrCode({ value, label }: { value: string; label: string }) {
@@ -22,6 +23,23 @@ export function QrCode({ value, label }: { value: string; label: string }) {
       // uqr builds this SVG from the link; it contains only rectangles.
       dangerouslySetInnerHTML={{ __html: svg }}
     />
+  );
+}
+
+/**
+ * A form's buttons in one row: right-aligned with Cancel first in a dialog, as every dialog's footer is, and
+ * left-aligned with the action first in a page.
+ */
+function FormActions({ children, onCancel, cancelLabel = 'Cancel', busy = false }: { children?: ReactNode; onCancel?: () => void; cancelLabel?: string; busy?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 [[role=dialog]_&]:flex-row-reverse">
+      {children}
+      {onCancel && (
+        <Button type="button" variant="light" onPress={onCancel} isDisabled={busy}>
+          {cancelLabel}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -45,7 +63,14 @@ export function CodeInput({ value, onChange, autoFocus = true }: { value: string
  * up). Firebase wants a recent sign-in before changing an account's second
  * step; the code doubles as the "it's really you" check for removal.
  */
-export function ConfirmIdentity({ onConfirmed, submitLabel = 'Continue' }: { onConfirmed: () => void | Promise<void>; submitLabel?: string }) {
+export function ConfirmIdentity({ onConfirmed, submitLabel = 'Continue', danger = false, onCancel, cancelLabel }: {
+  onConfirmed: () => void | Promise<void>;
+  submitLabel?: string;
+  danger?: boolean;
+  /** Shows Cancel beside the button. */
+  onCancel?: () => void;
+  cancelLabel?: string;
+}) {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [codePrompt, setCodePrompt] = useState<string | null>(null);
@@ -91,25 +116,42 @@ export function ConfirmIdentity({ onConfirmed, submitLabel = 'Continue' }: { onC
           {error}
         </p>
       )}
-      <Button type="submit" isLoading={busy} isDisabled={codePrompt ? !code.trim() : !password} className="self-start bg-accent text-accent-foreground">
-        {submitLabel}
-      </Button>
+      <FormActions onCancel={onCancel} cancelLabel={cancelLabel} busy={busy}>
+        <Button type="submit" isLoading={busy} isDisabled={codePrompt ? !code.trim() : !password} className={danger ? 'bg-status-card-red text-status-on-red' : 'bg-accent text-accent-foreground'}>
+          {submitLabel}
+        </Button>
+      </FormActions>
     </form>
   );
 }
 
 /**
- * Sets up the second step. App (Firebase): confirm the password, scan the QR
- * code, enter the first code. Email (PocketBase): send a test code and enter
+ * Sets up the second step. App: confirm the password (skipped with
+ * `confirmed`, when signing in just did), scan the QR code, enter the first
+ * code, and save the recovery codes where the backend has them. Email (a
+ * PocketBase server without authenticator apps): send a test code and enter
  * it, which proves mail reaches this account.
  */
-export function SecondFactorSetupFlow({ method, onDone, onCancel }: { method: 'app' | 'email'; onDone: () => void; onCancel?: () => void }) {
+export function SecondFactorSetupFlow({
+  method,
+  onDone,
+  onCancel,
+  cancelLabel,
+  confirmed = false,
+}: {
+  method: 'app' | 'email';
+  onDone: () => void;
+  onCancel?: () => void;
+  cancelLabel?: string;
+  confirmed?: boolean;
+}) {
   const [setup, setSetup] = useState<SecondFactorSetup | null>(null);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [finished, setFinished] = useState<SecondFactorSetupResult | null>(null);
 
   const start = async () => {
     setBusy(true);
@@ -125,13 +167,26 @@ export function SecondFactorSetupFlow({ method, onDone, onCancel }: { method: 'a
     }
   };
 
+  const started = useRef(false);
+  useEffect(() => {
+    if (!confirmed || started.current) return;
+    started.current = true;
+    void start();
+  }, [confirmed]);
+
+  const leave = (result: SecondFactorSetupResult) => {
+    result.startSession?.();
+    onDone();
+  };
+
   const finish = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await authService.finishSecondFactorSetup(code);
-      onDone();
+      const result = await authService.finishSecondFactorSetup(code);
+      if (result.recoveryCodes?.length) setFinished(result);
+      else leave(result);
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -148,13 +203,27 @@ export function SecondFactorSetupFlow({ method, onDone, onCancel }: { method: 'a
     }
   };
 
-  const cancel = onCancel && (
-    <Button type="button" variant="light" onPress={onCancel}>
-      Cancel
-    </Button>
-  );
+  const cancel = { onCancel, cancelLabel, busy };
+
+  if (finished?.recoveryCodes) return <RecoveryCodes codes={finished.recoveryCodes} onDone={() => leave(finished)} />;
 
   if (!setup) {
+    if (confirmed) {
+      return error ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-status-red" role="alert">
+            {error}
+          </p>
+          <FormActions {...cancel}>
+            <Button onPress={start} isLoading={busy} className="bg-accent text-accent-foreground">
+              Try again
+            </Button>
+          </FormActions>
+        </div>
+      ) : (
+        <FormActions {...cancel} busy={false} />
+      );
+    }
     if (method === 'email') {
       return (
         <div className="flex flex-col gap-3">
@@ -166,12 +235,11 @@ export function SecondFactorSetupFlow({ method, onDone, onCancel }: { method: 'a
               {error}
             </p>
           )}
-          <div className="flex gap-2">
+          <FormActions {...cancel}>
             <Button onPress={start} isLoading={busy} className="bg-accent text-accent-foreground">
               Send a test code
             </Button>
-            {cancel}
-          </div>
+          </FormActions>
         </div>
       );
     }
@@ -180,7 +248,7 @@ export function SecondFactorSetupFlow({ method, onDone, onCancel }: { method: 'a
         <p className="text-sm text-surface-light/80">
           You&apos;ll need an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or 1Password.
         </p>
-        <ConfirmIdentity onConfirmed={start} submitLabel="Continue" />
+        <ConfirmIdentity onConfirmed={start} submitLabel="Continue" onCancel={onCancel} cancelLabel={cancelLabel} />
         {error && (
           <p className="text-sm text-status-red" role="alert">
             {error}
@@ -198,7 +266,6 @@ export function SecondFactorSetupFlow({ method, onDone, onCancel }: { method: 'a
             )}
           </div>
         )}
-        {cancel}
       </div>
     );
   }
@@ -227,12 +294,11 @@ export function SecondFactorSetupFlow({ method, onDone, onCancel }: { method: 'a
           {error}
         </p>
       )}
-      <div className="flex gap-2">
+      <FormActions {...cancel}>
         <Button type="submit" isLoading={busy} isDisabled={!code.trim()} className="bg-accent text-accent-foreground">
           {setup.method === 'app' ? 'Turn on' : 'Check code'}
         </Button>
-        {cancel}
-      </div>
+      </FormActions>
     </form>
   );
 }

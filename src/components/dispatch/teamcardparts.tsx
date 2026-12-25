@@ -604,8 +604,10 @@ export function TeamActivityLog({
   event,
   updateEvent,
   compact,
-}: Pick<TeamCardProps, 'staff' | 'event' | 'updateEvent'> & { compact?: boolean }) {
+  open,
+}: Pick<TeamCardProps, 'staff' | 'event' | 'updateEvent'> & { compact?: boolean; open: boolean }) {
   const { t } = useDispatchTerms();
+  const { UnitLogs } = useDispatchExtras();
   // Persistent local state for log text — never goes null to prevent flicker.
   const [logText, setLogText] = useState(() => joinLog(staff.log));
   const logFocusedRef = useRef(false);
@@ -615,35 +617,39 @@ export function TeamActivityLog({
   }, [staff.log]);
 
   return (
-    <TrackingTextEntry
-      mode="log"
-      value={logText}
-      onChange={(e) => setLogText(e.target.value)}
-      onBlur={async () => {
-        logFocusedRef.current = false;
-        // Convert text back to log entries, keeping unchanged lines' timestamps.
-        const newLog = textToLog(logText, sortedLog(staff.log));
-        if (!newLog) return;
-        const updatedStaff = event.staff.map(s => (s.team === staff.team ? { ...s, log: newLog } : s));
-        await updateEvent({ staff: updatedStaff });
-      }}
-      onFocus={() => {
-        logFocusedRef.current = true;
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault();
-          const now = new Date();
-          const hhmm = hhmmOf(now);
-          setLogText(prev => prev + `\n${hhmm} - `);
-        }
-      }}
-      minRows={compact ? 3 : 4}
-      maxRows={compact ? 4 : 5}
-      variant="flat"
-      placeholder={t('No log entries')}
-      className="min-w-0"
-      classNames={compact ? { input: 'text-xs' } : undefined}
-    />
+    <>
+      <TrackingTextEntry
+        mode="log"
+        value={logText}
+        onChange={(e) => setLogText(e.target.value)}
+        onBlur={async () => {
+          logFocusedRef.current = false;
+          // Convert text back to log entries, keeping unchanged lines' timestamps.
+          const newLog = textToLog(logText, sortedLog(staff.log));
+          if (!newLog) return;
+          const updatedStaff = event.staff.map(s => (s.team === staff.team ? { ...s, log: newLog } : s));
+          await updateEvent({ staff: updatedStaff });
+        }}
+        onFocus={() => {
+          logFocusedRef.current = true;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            const now = new Date();
+            const hhmm = hhmmOf(now);
+            setLogText(prev => prev + `\n${hhmm} - `);
+          }
+        }}
+        minRows={compact ? 3 : 4}
+        maxRows={compact ? 4 : 5}
+        variant="flat"
+        placeholder={t('No log entries')}
+        className="min-w-0"
+        classNames={compact ? { input: 'text-xs' } : undefined}
+      />
+      {/* A closed card stays mounted, so only an open one loads these. */}
+      {open && UnitLogs.map((Log, i) => <Log key={i} unit={staff} compact={compact} />)}
+    </>
   );
 }

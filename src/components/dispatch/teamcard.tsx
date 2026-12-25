@@ -101,7 +101,7 @@ export default function TeamCard(props: TeamCardProps) {
             )}
 
             <div className="text-xs font-bold text-surface-light mb-1">{t('Activity Log')}</div>
-            <TeamActivityLog staff={staff} event={event} updateEvent={updateEvent} />
+            <TeamActivityLog staff={staff} event={event} updateEvent={updateEvent} open={expanded} />
           </div>
         </DispatchMotionCell>
       </CardBody>

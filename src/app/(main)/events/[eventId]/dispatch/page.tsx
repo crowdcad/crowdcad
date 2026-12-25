@@ -14,7 +14,7 @@ import TransportUnitModal from "@/components/modals/event/transportunitmodal";
 import React from 'react';
 import { auditLog, authService, dbService, ServiceError } from '@/lib/services';
 import { applyPatch, diffEvent, orphanedOps, type PatchOp } from '@/lib/offline/eventPatch';
-import { isConnectionError, refusalReason, withPending, type RefusedChange } from '@/lib/offline/dispatchOutbox';
+import { isConnectionError, isTooLarge, refusalReason, withPending, type RefusedChange } from '@/lib/offline/dispatchOutbox';
 import { withSendLock } from '@/lib/offline/sendLock';
 import { useDispatchOutbox } from '@/hooks/useDispatchOutbox';
 import BoardStatus from '@/components/dispatch/boardstatus';
@@ -31,6 +31,7 @@ import { useRouter } from 'next/navigation';
 import isEqual from 'lodash.isequal';
 import { useAuth } from '@/hooks/useauth';
 import { useAdmin } from '@/hooks/useAdmin';
+import { useEventSize } from '@/hooks/useEventSize';
 import { useCertifications } from '@/hooks/useCertifications';
 import { useLiteMode } from '@/lib/LiteContext';
 import { Map as MapIcon, Users, BriefcaseMedical, HousePlus } from "@/components/ui/icons";
@@ -189,6 +190,8 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
   const user = isLiteMode ? null : authUser;
   const ready = isLiteMode ? true : authReady;
   const { isAdmin: isOrgAdmin } = useAdmin();
+  // How close the event is to the most it can hold (admins only).
+  const { size: storedSize, measure: measureEvent } = useEventSize(isOrgAdmin && !isLiteMode);
   const { activePreset: dispatchVocabularyPreset } = useDispatchVocabulary();
   const vocabularyTerms = dispatchVocabularyPreset.terms;
   const t = useCallback((key: string) => vocabularyTerms[key] ?? key, [vocabularyTerms]);
@@ -664,6 +667,12 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       if (isConnectionError(error)) {
         reportConnection(false);
         queueOffline(updateInput, options, recordUndo);
+        return;
+      }
+      if (isTooLarge(error) && !options?.background) {
+        // The event is full: sent again as a change of its own, it's refused again and kept under Status with what was typed.
+        queueOffline(updateInput, options, false);
+        void flushOutboxRef.current();
         return;
       }
       console.error("Update failed:", error);
@@ -2071,6 +2080,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
           }
           if (packDocMode) for (const store of eventDataStores()) store.onServerEvent?.(eventId, eventData);
           serverEventRef.current = packDocMode ? withPackDocs(eventData) : eventData;
+          measureEvent(eventData);
           keepCopy(() => serverEventRef.current && withPackDocs(serverEventRef.current));
           setEvent(prev => {
             const incoming = freshenSnapshot(prev, withPending(packDocMode ? withPackDocs(eventData) : eventData, outboxRef.current));
@@ -2099,7 +2109,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
       clearTimeout(waiting);
       unsubscribe();
     };
-  }, [eventId, user, router, isAdmin, isLiteMode, packDocMode, liteStore, outboxRef, keepCopy, openedCopy]);
+  }, [eventId, user, router, isAdmin, isLiteMode, packDocMode, liteStore, outboxRef, keepCopy, openedCopy, measureEvent]);
 
   // Extension packs' own documents, merged into the event as they change.
   useEffect(() => {
@@ -4080,6 +4090,7 @@ export default function DispatchPage({ params }: DispatchRoutePageProps) {
             savedAt={savedAt}
             fromCopy={fromCopy}
             fullScreen={!!focusedPane}
+            size={storedSize}
             onRetry={retryRefused}
             onDiscard={discardRefused}
           />

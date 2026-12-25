@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request stops the checks still running on the older one. Pushes to a branch never stop.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   # A push that merges a pull request whose checks already passed (against the same base) skips them;
   # see .github/actions/pr-already-passed.
@@ -27,14 +32,30 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
+      security-events: read
     outputs:
       run: ${{ steps.passed.outputs.run }}
+      codeql: ${{ steps.codeql.outputs.run }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/actions
       - id: passed
         uses: ./.github/actions/pr-already-passed
+      # GitHub closes a fixed alert only when main itself is scanned, so main is scanned again after a merge
+      # only while it has open alerts. The weekly run scans it either way.
+      - id: codeql
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ steps.passed.outputs.run }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$RUN" = false ] && [ "$PRIVATE" != true ]; then
+            open=$(gh api "repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&tool_name=CodeQL&ref=$GITHUB_REF&per_page=1" --jq length) || open=unknown
+            echo "Open alerts: $open"
+            [ "$open" = 0 ] || RUN=true
+          fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
 
   audit:
     name: npm audit (production, high+)
@@ -42,23 +63,23 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - run: npm audit --omit=dev --audit-level=high --package-lock-only
 
   codeql:
     name: CodeQL
-    # Not gated: GitHub closes a fixed alert only when main itself is scanned, so pushes always run it.
-    if: ${{ !github.event.repository.private }}
+    needs: gate
+    if: ${{ !github.event.repository.private && needs.gate.outputs.codeql == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: github/codeql-action/init@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: javascript-typescript
-      - uses: github/codeql-action/analyze@v4
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

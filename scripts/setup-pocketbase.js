@@ -31,6 +31,10 @@ try {
   // dotenv not available — rely on env vars being set externally
 }
 
+const { COLLECTIONS, USER_FIELDS } = require('./pocketbase-schema');
+const { ensureTwoStep } = require('./pocketbase-two-step');
+const { AUTH_RULE, EMAIL_TRUSTED, MAY, ROLE_PERMISSIONS_ID, sharedWithRequester } = require('./pocketbase-rules');
+
 const PB_URL = (process.env.PB_URL ?? 'http://127.0.0.1:8090').replace(/\/$/, '');
 const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL;
 const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD;
@@ -58,10 +62,6 @@ async function pbFetch(apiPath, options = {}) {
 // the Firebase backend does — this is the only backend config a self-hoster
 // forking this repo actually runs, so it needs to be correct standalone,
 // not just documented as a manual follow-up step.
-// Signed in with a normal account (`users`): a record of any other auth collection would otherwise
-// pass `@request.auth.id != ""` too.
-const AUTH_RULE = '(@request.auth.id != "" && @request.auth.collectionName = "users")';
-
 // A record's own `userId` field must match the requester, or the requester
 // must be an admin. Used for venues (update/delete) and dispatchLogs
 // (list/view/update/delete) — anything owner-scoped with no broader sharing
@@ -89,38 +89,28 @@ const EVENT_PROTECTED_FIELDS_UNTOUCHED = EVENT_PROTECTED_FIELDS.map(
 // for an org-wide one, or an admin. Mirrors firestore.rules' isEventVisibleToUser()
 // and isVenueVisibleToUser() (PocketBase installs have no organizations).
 const visibleRule = (orgFlag) =>
-  `${AUTH_RULE} && (userId = @request.auth.id || sharedWith ~ @request.auth.email || ${orgFlag} = true || @request.auth.isAdmin = true)`;
+  `${AUTH_RULE} && (userId = @request.auth.id || ${sharedWithRequester()} || ${orgFlag} = true || @request.auth.isAdmin = true)`;
 
 const EVENT_UPDATE_RULE =
   `${AUTH_RULE} && (` +
   `userId = @request.auth.id || @request.auth.isAdmin = true || ` +
-  `((sharedWith ~ @request.auth.email || isOrgEvent = true) && ${EVENT_PROTECTED_FIELDS_UNTOUCHED})` +
+  `((${sharedWithRequester()} || isOrgEvent = true) && ${EVENT_PROTECTED_FIELDS_UNTOUCHED})` +
   `)`;
 
-// Member roles (src/lib/roles.ts, Settings > Roles). Admins may do
-// everything. Anyone else's `role` is 'supervisor', 'dispatcher' or
-// 'responder'; '' is an account from before roles and counts as a dispatcher.
-// What each role may do is in the settings record `rolepermissions`
-// (value.<role>.<permission>), which this script makes with the defaults and
-// the app always writes in full. Mirrors firestore.rules' roleMay().
-const ROLE_PERMISSIONS_ID = 'rolepermissions';
+// A save that names the version it was made from (`basedOn`) is refused once someone else has saved since, so two
+// dispatchers saving at once can't overwrite each other (src/lib/services/pocketbase/docPaths.ts, versionOf).
+// PocketBase stamps `savedAt` itself on every save.
+const NOT_STALE = '(@request.body.basedOn:isset = false || @request.body.basedOn = savedAt)';
+
+// Added to the rules of what the server routes of extension packs write.
+let OR_SERVER = '';
+
+// Member roles: the record MAY (scripts/pocketbase-rules.js) reads, with its defaults.
 const STAFF_ROLES = ['supervisor', 'dispatcher', 'responder'];
 const ROLE_PERMISSIONS = ['viewEvents', 'createEvents', 'viewPastEvents', 'exportEventLogs', 'viewRoster'];
 const DEFAULT_ROLE_PERMISSIONS = Object.fromEntries(
   STAFF_ROLES.map((role) => [role, Object.fromEntries(ROLE_PERMISSIONS.map((p) => [p, role !== 'responder']))]),
 );
-const ROLE_CONDITIONS = {
-  dispatcher: "(@request.auth.role = '' || @request.auth.role = 'dispatcher')",
-  supervisor: "@request.auth.role = 'supervisor'",
-  responder: "@request.auth.role = 'responder'",
-};
-const MAY = (permission) =>
-  '(@request.auth.isAdmin = true || ' +
-  STAFF_ROLES.map((role) => {
-    const rp = `@collection.settings:rp_${role}_${permission}`;
-    return `(${ROLE_CONDITIONS[role]} && ${rp}.id ?= '${ROLE_PERMISSIONS_ID}' && ${rp}.value.${role}.${permission} ?= true)`;
-  }).join(' || ') +
-  ')';
 
 // TAK bridge accounts (in development, optional) are users with
 // role = 'bridge'. They never read or write events; see the TAK section at
@@ -144,11 +134,14 @@ const USERS_RULES = {
   // bridge account (role = 'bridge').
   createRule:
     '(@request.body.isAdmin:isset = false || @request.body.isAdmin = false) && ' +
-    "(@request.body.role = 'responder' || @request.auth.isAdmin = true)",
+    "(@request.body.role = 'responder' || @request.auth.isAdmin = true) && " +
+    // Only an admin vouches for an address (EMAIL_TRUSTED).
+    '(@request.body.approvedEmail:isset = false || @request.body.approvedEmail = "" || @request.auth.isAdmin = true)' +
+    '',
   updateRule:
     `${AUTH_RULE} && (` +
     `@request.auth.isAdmin = true || ` +
-    `(id = @request.auth.id && @request.body.isAdmin:isset = false && @request.body.role:isset = false)` +
+    `(id = @request.auth.id && @request.body.isAdmin:isset = false && @request.body.role:isset = false && @request.body.approvedEmail:isset = false)` +
     `)`,
   deleteRule: `${AUTH_RULE} && (id = @request.auth.id || @request.auth.isAdmin = true)`,
 };
@@ -341,25 +334,6 @@ async function ensureField(headers, collectionName, field) {
 }
 
 
-// Two-step sign-in (Profile > Admin > Security, src/lib/securitySettings.ts):
-// PocketBase's own MFA, password then a one-time code sent by email. The
-// MFA rule reads the security settings record, so the server refuses a token
-// without the code whenever an admin has asked for it ('admins' or
-// 'everyone'), and changing the setting in the app takes effect at each
-// account's next sign-in with no restart. With the setting off (or no
-// record) nothing changes. Sending codes needs SMTP (Settings > Mail
-// settings); the app makes an admin receive a test code before turning it on.
-//
-// One-time codes also let an account sign in with an emailed code alone
-// through the API, which is no weaker than the password-reset email.
-const MFA_EXEMPT = [
-];
-const MFA_RULE = [
-  "@collection.settings:sec.id ?= 'securitysetting'",
-  "(@collection.settings:sec.value.mfa ?= 'everyone' || (@collection.settings:sec.value.mfa ?= 'admins' && isAdmin = true))",
-  ...MFA_EXEMPT,
-].join(' && ');
-
 /** Batch requests on: a change to several documents saves all at once (src/lib/services/pocketbase/commitWrites.ts). */
 async function ensureBatchRequests(headers) {
   const res = await pbFetch('/api/settings', {
@@ -370,20 +344,63 @@ async function ensureBatchRequests(headers) {
   if (!res.ok) throw new Error(`Failed to turn on batch requests: ${res.status} — ${await res.text()}`);
 }
 
-async function ensureTwoStepSignIn(headers) {
-  const res = await pbFetch('/api/collections/users', {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify({
-      mfa: { enabled: true, duration: 1800, rule: MFA_RULE },
-      otp: { enabled: true, duration: 300, length: 6 },
-    }),
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Failed to set up two-step sign-in on 'users': ${res.status} — ${body}`);
+/**
+ * Accounts from before addresses were checked keep what's shared with them, once: the events rule doesn't ask for a
+ * known address yet. Admins see them in Settings > People and can take it back.
+ */
+async function keepExistingAccounts(headers) {
+  const events = await pbFetch('/api/collections/events', { headers });
+  if (!events.ok || String((await events.json()).listRule).includes('approvedEmail')) return;
+  const filter = encodeURIComponent('verified = false && approvedEmail = ""');
+  let kept = 0;
+  for (;;) {
+    // Each one updated leaves the filter, so the first page is always the next batch.
+    const res = await pbFetch(`/api/collections/users/records?perPage=200&filter=${filter}`, { headers });
+    if (!res.ok) throw new Error(`Failed to list accounts: ${res.status} — ${await res.text()}`);
+    const { items } = await res.json();
+    if (!items.length) break;
+    for (const { id } of items) {
+      const saved = await pbFetch(`/api/collections/users/records/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ approvedEmail: 'before' }) });
+      if (!saved.ok) throw new Error(`Failed to update account ${id}: ${saved.status} — ${await saved.text()}`);
+      kept++;
+    }
   }
-  console.log('  [update] users two-step sign-in (follows the security settings; off until an admin turns it on)');
+  if (kept) console.log(`  [update] ${kept} existing account(s) keep shared access without a confirmed email. Settings > People lists them.`);
+}
+
+/** PocketBase's own emails link to its admin screens; these open the app's pages. A link someone changed is left alone. */
+async function fixEmailLinks(headers) {
+  const res = await pbFetch('/api/collections/users', { headers });
+  if (!res.ok) throw new Error(`Failed to read 'users': ${res.status} — ${await res.text()}`);
+  const users = await res.json();
+  const links = {
+    resetPasswordTemplate: ['{APP_URL}/_/#/auth/confirm-password-reset/{TOKEN}', '{APP_URL}/reset-password#token={TOKEN}'],
+    verificationTemplate: ['{APP_URL}/_/#/auth/confirm-verification/{TOKEN}', '{APP_URL}/verify-email#token={TOKEN}'],
+  };
+  const patch = {};
+  for (const [name, [from, to]] of Object.entries(links)) {
+    const template = users[name];
+    if (template?.body?.includes(from)) patch[name] = { ...template, body: template.body.replaceAll(from, to) };
+  }
+  if (!Object.keys(patch).length) return;
+  const saved = await pbFetch('/api/collections/users', { method: 'PATCH', headers, body: JSON.stringify(patch) });
+  if (!saved.ok) throw new Error(`Failed to set the email links: ${saved.status} — ${await saved.text()}`);
+  console.log('  [update] users email links');
+}
+
+/**
+ * Whose address a request came from, for the limit on password guesses (pb_hooks/passwords/limit.js). PB_TRUST_PROXY=on
+ * says every request comes through a proxy that writes X-Forwarded-For itself; never set it on a PocketBase people can
+ * reach directly, where anyone could claim any address. 'auto' (deploy/server) is on while PocketBase is published on
+ * this machine only (PB_PUBLISHED_ON). Unset leaves PocketBase's setting alone.
+ */
+async function trustProxy(headers) {
+  const setting = process.env.PB_TRUST_PROXY;
+  const wanted = setting === 'auto' ? (/^(127\.|localhost$|\[?::1)/.test(process.env.PB_PUBLISHED_ON || '') ? 'on' : 'off') : setting;
+  if (wanted !== 'on' && wanted !== 'off') return;
+  const trustedProxy = { headers: wanted === 'on' ? ['X-Forwarded-For'] : [], useLeftmostIP: false };
+  const res = await pbFetch('/api/settings', { method: 'PATCH', headers, body: JSON.stringify({ trustedProxy }) });
+  if (!res.ok) throw new Error(`Failed to set the trusted proxy: ${res.status} — ${await res.text()}`);
 }
 
 async function main() {
@@ -405,45 +422,28 @@ async function main() {
     Authorization: `Bearer ${token}`,
   };
 
-  // `role` on `users` comes first: the rules below refer to
-  // @request.auth.role, and PocketBase rejects rules naming unknown fields.
-  await ensureField(headers, 'users', { name: 'role', type: 'text' });
+  // Fields are declared in scripts/pocketbase-schema.js; ensureCollection adds the ones an existing collection lacks.
+  // Those on `users` come first: the rules below read @request.auth.role, and PocketBase rejects rules naming unknown fields.
+  for (const field of USER_FIELDS) await ensureField(headers, 'users', field);
+  await keepExistingAccounts(headers);
+  await fixEmailLinks(headers);
+  await trustProxy(headers);
 
   // Settings first: the events and roster rules read the role permissions record in it (MAY above).
   await ensureCollection(
     headers,
     'settings',
-    [
-      { name: 'key', type: 'text', required: true },
-      { name: 'list', type: 'json' },
-      { name: 'value', type: 'json' },
-    ],
+    COLLECTIONS.settings,
     SETTINGS_RULES,
   );
 
-  // `value` holds a setting that isn't a list: the security settings record
-  // (id `securitysetting`, src/lib/securitySettings.ts).
-  await ensureField(headers, 'settings', { name: 'value', type: 'json' });
   // Role permissions (src/lib/roles.ts) with the defaults, so the record the rules read always exists.
   await ensureRecord(headers, 'settings', ROLE_PERMISSIONS_ID, { key: 'rolePermissions', value: DEFAULT_ROLE_PERMISSIONS });
 
   await ensureCollection(
     headers,
     'venues',
-    [
-      { name: 'name', type: 'text', required: true },
-      { name: 'userId', type: 'text' },
-      { name: 'equipment', type: 'json' },
-      { name: 'layers', type: 'json' },
-      { name: 'posts', type: 'json' },
-      { name: 'mapUrl', type: 'text' },
-      { name: 'sharedWith', type: 'json' },
-      { name: 'isOrgVenue', type: 'bool' },
-      { name: 'offlineMaps', type: 'bool' },
-      { name: 'setupSteps', type: 'json' },
-      { name: 'vehiclesEnabled', type: 'bool' },
-      { name: 'vehicles', type: 'json' },
-    ],
+    COLLECTIONS.venues,
     {
       // Reading a venue needs one of the app's access paths (visibleRule
       // above). Only the creator or an admin may create/update/delete one, so
@@ -456,57 +456,10 @@ async function main() {
     },
   );
 
-  // `isOrgVenue` on `venues` — set for deployments where this collection
-  // already existed before the field was added above.
-  await ensureField(headers, 'venues', { name: 'isOrgVenue', type: 'bool' });
-  // Same, for offline maps (src/lib/offline/maps.ts).
-  await ensureField(headers, 'venues', { name: 'offlineMaps', type: 'bool' });
-  await ensureField(headers, 'venues', { name: 'setupSteps', type: 'json' });
-  // Same, for vehicles (src/lib/vehicles.ts).
-  await ensureField(headers, 'venues', { name: 'vehiclesEnabled', type: 'bool' });
-  await ensureField(headers, 'venues', { name: 'vehicles', type: 'json' });
-  // Default hospitals for an MCI at the venue (venue setup).
-  await ensureField(headers, 'venues', { name: 'defaultHospitals', type: 'json' });
-  // The venue's details (venue setup's first step), shown on its overview.
-  await ensureField(headers, 'venues', { name: 'description', type: 'text', max: 2000 });
-  await ensureField(headers, 'venues', { name: 'address', type: 'text', max: 300 });
-  await ensureField(headers, 'venues', { name: 'contactInfo', type: 'text', max: 500 });
-  await ensureField(headers, 'venues', { name: 'leads', type: 'json' });
-
   await ensureCollection(
     headers,
     'events',
-    [
-      { name: 'name', type: 'text' },
-      { name: 'date', type: 'text' },
-      { name: 'userId', type: 'text' },
-      { name: 'venue', type: 'json' },
-      { name: 'sharedWith', type: 'json' },
-      { name: 'postingTimes', type: 'json' },
-      { name: 'staff', type: 'json' },
-      { name: 'supervisor', type: 'json' },
-      { name: 'calls', type: 'json' },
-      { name: 'status', type: 'text' },
-      { name: 'eventPosts', type: 'json' },
-      { name: 'eventEquipment', type: 'json' },
-      { name: 'vehiclesEnabled', type: 'bool' },
-      { name: 'eventVehicles', type: 'json' },
-      { name: 'pendingAssignments', type: 'json' },
-      { name: 'postAssignments', type: 'json' },
-      { name: 'interactionSessions', type: 'json' },
-      { name: 'clinics', type: 'json' },
-      { name: 'dispatchZones', type: 'json' },
-      { name: 'eventLog', type: 'json' },
-      { name: 'isOrgEvent', type: 'bool' },
-      { name: 'ended', type: 'bool' },
-      { name: 'endedAt', type: 'number' },
-      { name: 'mapMode', type: 'text' },
-      { name: 'defaultHospitals', type: 'json' },
-      { name: 'legalHold', type: 'bool' },
-      { name: 'legalHoldAt', type: 'number' },
-      { name: 'legalHoldBy', type: 'text' },
-      { name: 'attendance', type: 'number' },
-    ],
+    COLLECTIONS.events,
     {
       // Read needs one of the app's access paths, like venues. Update is
       // field-limited for anyone who isn't the owner or an admin: a shared
@@ -520,60 +473,15 @@ async function main() {
       listRule: `${visibleRule('isOrgEvent')} && ${NOT_BRIDGE} && ${MAY('viewEvents')}`,
       viewRule: `${visibleRule('isOrgEvent')} && ${NOT_BRIDGE} && ${MAY('viewEvents')}`,
       createRule: `${SELF_OWNED_CREATE_RULE} && ${NOT_BRIDGE} && ${MAY('createEvents')}`,
-      updateRule: `${EVENT_UPDATE_RULE} && ${NOT_BRIDGE} && ${MAY('viewEvents')}`,
+      updateRule: `(${EVENT_UPDATE_RULE} && ${NOT_BRIDGE} && ${MAY('viewEvents')}${OR_SERVER}) && ${NOT_STALE}`,
       deleteRule: `${OWNER_OR_ADMIN_RULE} && ${NOT_BRIDGE} && legalHold != true && ${MAY('viewEvents')}`,
     },
   );
 
-  // `clinics` on `events` — set for deployments where this collection
-  // already existed before the field was added above.
-  await ensureField(headers, 'events', { name: 'clinics', type: 'json' });
-  // Same, for `dispatchZones` (map zones support).
-  await ensureField(headers, 'events', { name: 'dispatchZones', type: 'json' });
-  // Same, for `eventLog` (notes typed into the dispatch Log view).
-  await ensureField(headers, 'events', { name: 'eventLog', type: 'json' });
-  // Same, for vehicles (src/lib/vehicles.ts).
-  await ensureField(headers, 'events', { name: 'vehiclesEnabled', type: 'bool' });
-  await ensureField(headers, 'events', { name: 'eventVehicles', type: 'json' });
-
-  // `isOrgEvent`/`ended`/`endedAt` on `events` — set for deployments where
-  // this collection already existed before these fields were added above.
-  // Without them, "Designate as org event" and "End Event" silently no-op:
-  // PocketBase drops any field in an update request that isn't part of the
-  // collection's schema, so the field never actually persists even though
-  // the request itself succeeds.
-  await ensureField(headers, 'events', { name: 'isOrgEvent', type: 'bool' });
-  await ensureField(headers, 'events', { name: 'ended', type: 'bool' });
-  await ensureField(headers, 'events', { name: 'endedAt', type: 'number' });
-  // `mapMode` on `events` ('standard' | 'tak'; unset means standard) — set
-  // for deployments where this collection existed before TAK support.
-  await ensureField(headers, 'events', { name: 'mapMode', type: 'text' });
-  // Attendance, typed on the summary page (calls per 1,000 attendees).
-  await ensureField(headers, 'events', { name: 'attendance', type: 'number' });
-  // Event setup's default hospitals (optional), which an MCI's hospital list starts with.
-  await ensureField(headers, 'events', { name: 'defaultHospitals', type: 'json' });
-  // The event's schedule (event setup's start, end and call times).
-  await ensureField(headers, 'events', { name: 'scheduleStart', type: 'number' });
-  await ensureField(headers, 'events', { name: 'scheduleEnd', type: 'number' });
-  await ensureField(headers, 'events', { name: 'callTime', type: 'text', max: 5 });
-  // When the event was made, and its surges (history and thresholds). The numbers are json fields on purpose: an
-  // unset number field reads back as 0, which would put every older event over its surge threshold.
-  await ensureField(headers, 'events', { name: 'createdAt', type: 'text' });
-  await ensureField(headers, 'events', { name: 'surgeLimitPercent', type: 'json' });
-  await ensureField(headers, 'events', { name: 'pendingTransportSurgeThreshold', type: 'json' });
-  await ensureField(headers, 'events', { name: 'unassignedCallSurgeSeconds', type: 'json' });
-  await ensureField(headers, 'events', { name: 'manualSurgeActive', type: 'bool' });
-  await ensureField(headers, 'events', { name: 'manualSurgeStartedAt', type: 'json' });
-  await ensureField(headers, 'events', { name: 'surgeLog', type: 'json' });
-
   await ensureCollection(
     headers,
     'dispatchLogs',
-    [
-      { name: 'eventId', type: 'text' },
-      { name: 'userId', type: 'text' },
-      { name: 'data', type: 'json' },
-    ],
+    COLLECTIONS.dispatchLogs,
     {
       // Owner-scoped in both directions (matches firestore.rules) — these
       // are raw interaction logs, not something even a shared/org-event
@@ -586,11 +494,6 @@ async function main() {
     },
   );
 
-  // `userId` on `dispatchLogs` — set for deployments where this collection
-  // already existed before the field was added above; the app's own query
-  // for a user's dispatch logs (Profile > Security) filters on it.
-  await ensureField(headers, 'dispatchLogs', { name: 'userId', type: 'text' });
-
   // Audit log (src/lib/services/audit.ts): append-only. An account
   // records rows only as itself; admins read every row, and an event's owner
   // the rows about that event (its full record export); no one can edit or
@@ -599,19 +502,11 @@ async function main() {
   await ensureCollection(
     headers,
     'audit',
-    [
-      { name: 't', type: 'number', required: true },
-      { name: 'uid', type: 'text', required: true },
-      { name: 'actor', type: 'text' },
-      { name: 'action', type: 'text', required: true, max: 64 },
-      { name: 'target', type: 'text', max: 200 },
-      { name: 'eventId', type: 'text' },
-      { name: 'detail', type: 'text', max: 500 },
-    ],
+    COLLECTIONS.audit,
     {
       listRule: AUDIT_READ_RULE,
       viewRule: AUDIT_READ_RULE,
-      createRule: `${AUTH_RULE} && @request.body.uid = @request.auth.id`,
+      createRule: `${AUTH_RULE} && @request.body.uid = @request.auth.id${OR_SERVER}`,
       updateRule: null,
       deleteRule: null,
     },
@@ -625,28 +520,17 @@ async function main() {
   // (src/lib/roles.ts). Notes are kept apart (rosterNotes), for admins only.
   // Mirrors firestore.rules.
   const ROSTER_RULE = `${AUTH_RULE} && @request.auth.isAdmin = true`;
-  const ROSTER_READ_RULE = `${AUTH_RULE} && (${MAY('viewRoster')} || (email != "" && email = @request.auth.email))`;
+  const ROSTER_READ_RULE = `${AUTH_RULE} && (${MAY('viewRoster')} || (email != "" && email = @request.auth.email && ${EMAIL_TRUSTED}))`;
   await ensureCollection(
     headers,
     'roster',
-    [
-      { name: 'name', type: 'text', required: true, max: 80 },
-      { name: 'licensure', type: 'text', max: 40 },
-      { name: 'eventsStaffed', type: 'number' },
-      { name: 'staffedEventIds', type: 'json' },
-      { name: 'region', type: 'text', max: 80 },
-      { name: 'email', type: 'text', max: 120 },
-      { name: 'phone', type: 'text', max: 40 },
-      { name: 'notes', type: 'text', max: 1000 },
-      { name: 'role', type: 'text', max: 20 },
-      { name: 'updatedAt', type: 'number' },
-    ],
+    COLLECTIONS.roster,
     { listRule: ROSTER_READ_RULE, viewRule: ROSTER_READ_RULE, createRule: ROSTER_RULE, updateRule: ROSTER_RULE, deleteRule: ROSTER_RULE },
   );
   await ensureCollection(
     headers,
     'rosterNotes',
-    [{ name: 'notes', type: 'text', max: 1000 }],
+    COLLECTIONS.rosterNotes,
     { listRule: ROSTER_RULE, viewRule: ROSTER_RULE, createRule: ROSTER_RULE, updateRule: ROSTER_RULE, deleteRule: ROSTER_RULE },
   );
 
@@ -655,26 +539,27 @@ async function main() {
   await ensureCollection(
     headers,
     'calendar',
-    [
-      { name: 'eventId', type: 'text' },
-      { name: 'name', type: 'text', max: 200 },
-      { name: 'day', type: 'text', max: 10 },
-      { name: 'venueId', type: 'text' },
-      { name: 'venueName', type: 'text', max: 200 },
-      { name: 'status', type: 'text', max: 20 },
-      { name: 'scheduleStart', type: 'number' },
-      { name: 'scheduleEnd', type: 'number' },
-      { name: 'callTime', type: 'text', max: 5 },
-      { name: 'updatedAt', type: 'number' },
-    ],
+    COLLECTIONS.calendar,
     { listRule: AUTH_RULE, viewRule: AUTH_RULE, createRule: ROSTER_RULE, updateRule: ROSTER_RULE, deleteRule: ROSTER_RULE },
   );
 
-  await ensureCollection(headers, '_storage', [
-    { name: 'path', type: 'text', required: true },
-    { name: 'file', type: 'file', options: { maxSelect: 1, maxSize: 52428800 } },
-  ]);
-
+  // Uploaded venue maps. Whoever may view or start events uploads them; only the account that uploaded a file, or an
+  // admin, replaces or deletes it. One from before `owner` was kept is an admin's to change. The file itself opens
+  // from its link, which can't be guessed: boards show it in an <img>, which sends no session.
+  const MAPS_READ_RULE = `${AUTH_RULE} && ${MAY('viewEvents')}`;
+  const MAPS_CHANGE_RULE = `${AUTH_RULE} && ((owner != "" && owner = @request.auth.id) || @request.auth.isAdmin = true)`;
+  await ensureCollection(
+    headers,
+    '_storage',
+    COLLECTIONS._storage,
+    {
+      listRule: MAPS_READ_RULE,
+      viewRule: MAPS_READ_RULE,
+      createRule: `${MAPS_READ_RULE} && @request.body.owner = @request.auth.id`,
+      updateRule: `${MAPS_CHANGE_RULE} && (@request.body.owner:isset = false || @request.body.owner = owner)`,
+      deleteRule: MAPS_CHANGE_RULE,
+    },
+  );
 
   // The security settings record, with everything off, so it always exists. A
   // missing document makes every page that reads it wait: the app keeps
@@ -687,14 +572,7 @@ async function main() {
   await ensureCollection(
     headers,
     'dispatchVocabularyPresets',
-    [
-      { name: 'name', type: 'text', max: 200 },
-      { name: 'terms', type: 'json' },
-      { name: 'createdBy', type: 'text' },
-      { name: 'createdByName', type: 'text', max: 200 },
-      { name: 'basedOn', type: 'text' },
-      { name: 'createdAt', type: 'number' },
-    ],
+    COLLECTIONS.dispatchVocabularyPresets,
     {
       listRule: AUTH_RULE,
       viewRule: AUTH_RULE,
@@ -704,19 +582,6 @@ async function main() {
     },
   );
 
-  // `isAdmin` on the built-in `users` auth collection — grants access to the
-  // Profile > Admin section. Grant it per-user via scripts/setAdminPocketbase.js
-  // (or the Manage Admins panel, once at least one admin exists).
-  await ensureField(headers, 'users', { name: 'isAdmin', type: 'bool' });
-
-  // `dispatchVocabularyPresetId` on `users` — stores the dispatcher's chosen
-  // dispatch-language preset (see src/hooks/useDispatchVocabulary.ts). Without
-  // this field, PocketBase silently drops it from update requests since it's
-  // not in the users schema, which also triggers an authStore refresh (PocketBase
-  // auto-syncs authStore on updates to the authenticated user's own record) that
-  // immediately reloads the stale preset from the server and undoes the change.
-  await ensureField(headers, 'users', { name: 'dispatchVocabularyPresetId', type: 'text' });
-
   // List/View/Update/Delete on `users` — applied automatically now (used to
   // be a manual admin-UI step, easy to forget on a fresh deployment). See
   // USERS_RULES above for what this closes off and why. Create is
@@ -725,7 +590,7 @@ async function main() {
   await ensureRules(headers, 'users', USERS_RULES);
 
 
-  await ensureTwoStepSignIn(headers);
+  await ensureTwoStep(pbFetch, headers);
   await ensureBatchRequests(headers);
 
   console.log('\nDone. CrowdCAD collections are ready, with owner/admin-scoped access rules applied automatically.');
@@ -736,13 +601,8 @@ async function main() {
       '(scripts/setup-pocketbase.js) is the place to change them, not the admin UI.',
   );
   console.log(
-    "\nForgot-password emails: PocketBase's default reset-password email links to its\n" +
-      "own admin UI, not this app. In the admin UI go to Collections > users > Options >\n" +
-      'Email templates > Reset password, and change the action URL to:\n' +
-      '  {APP_URL}/reset-password?token={TOKEN}\n' +
-      "(replace {APP_URL} with your deployed app's URL). Also configure Settings > Mail\n" +
-      "settings with real SMTP credentials — without it, PocketBase can't send these\n" +
-      'emails at all. Neither of these is set automatically for the same reason as above.',
+    '\nEmail (optional: password resets and address checks) is turned on in the app, in Settings > Email.\n' +
+      'Without it, an admin makes reset links and approves new people in Settings > People.',
   );
 }
 

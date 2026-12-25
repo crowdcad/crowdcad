@@ -1,4 +1,5 @@
 import {
+  applyActionCode,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut as firebaseSignOut,
@@ -19,11 +20,14 @@ import {
   type TotpSecret,
   type User,
 } from 'firebase/auth';
-import { auth } from '@/app/firebase';
+import { deleteDoc, doc } from 'firebase/firestore';
+import { auth, db } from '@/app/firebase';
 import type { IAuthService } from '../IAuthService';
 import type { ServiceUser, Unsubscribe } from '../types';
-import { SecondFactorRequiredError, ServiceError, type SecondFactorSetup, type SecondFactorStatus } from '../types';
+import { SecondFactorRequiredError, ServiceError, type SecondFactorSetup, type SecondFactorSetupResult, type SecondFactorStatus } from '../types';
 import { toFirebaseServiceError as toServiceError } from './utils';
+import { checkNewPassword } from '@/lib/passwordRule';
+import { callAccount } from '@/lib/accountApi';
 
 function toServiceUser(user: User): ServiceUser {
   return {
@@ -31,6 +35,7 @@ function toServiceUser(user: User): ServiceUser {
     email: user.email,
     displayName: user.displayName,
     phoneNumber: user.phoneNumber,
+    emailVerified: user.emailVerified,
   };
 }
 
@@ -84,8 +89,11 @@ export class FirebaseAuthService implements IAuthService {
   }
 
   async signUp(email: string, password: string): Promise<ServiceUser> {
+    checkNewPassword(password);
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, password);
+      // Signing up doesn't wait for the link that confirms the address.
+      void firebaseSendEmailVerification(cred.user).catch(() => undefined);
       return toServiceUser(cred.user);
     } catch (err) {
       throw toServiceError(err);
@@ -98,6 +106,11 @@ export class FirebaseAuthService implements IAuthService {
     } catch (err) {
       throw toServiceError(err);
     }
+  }
+
+  async signOutEverywhere(): Promise<void> {
+    await callAccount({ action: 'signOutEverywhere' }, await requireUser().getIdToken());
+    await this.signOut();
   }
 
   onAuthStateChanged(callback: (user: ServiceUser | null) => void): Unsubscribe {
@@ -120,6 +133,7 @@ export class FirebaseAuthService implements IAuthService {
     const user = auth.currentUser;
     if (!user || !user.email)
       throw new ServiceError('auth/no-current-user', 'No user is signed in.');
+    checkNewPassword(newPassword);
     try {
       const credential = EmailAuthProvider.credential(user.email, currentPassword);
       await reauthenticateWithCredential(user, credential);
@@ -176,7 +190,7 @@ export class FirebaseAuthService implements IAuthService {
     }
   }
 
-  async finishSecondFactorSetup(code: string): Promise<void> {
+  async finishSecondFactorSetup(code: string): Promise<SecondFactorSetupResult> {
     const user = requireUser();
     const secret = this.pendingSecret;
     if (!secret) throw new ServiceError('auth/no-pending-second-factor', 'Start the setup again.');
@@ -185,6 +199,7 @@ export class FirebaseAuthService implements IAuthService {
       this.pendingSecret = null;
       // A fresh token carries the second step, which the database rules check.
       await user.getIdToken(true);
+      return {};
     } catch (err) {
       throw toServiceError(err);
     }
@@ -209,13 +224,36 @@ export class FirebaseAuthService implements IAuthService {
     }
   }
 
-  async deleteCurrentUser(password: string): Promise<void> {
+  async refreshEmailVerified(): Promise<boolean> {
+    const user = requireUser();
+    try {
+      await user.reload();
+      // The database rules read it from the token.
+      if (user.emailVerified) await user.getIdToken(true);
+      return user.emailVerified;
+    } catch (err) {
+      throw toServiceError(err);
+    }
+  }
+
+  async confirmEmail(token: string): Promise<void> {
+    try {
+      await applyActionCode(auth, token);
+    } catch (err) {
+      throw toServiceError(err);
+    }
+  }
+
+  async deleteCurrentUser(password: string, beforeDelete?: () => Promise<void>): Promise<void> {
     const user = auth.currentUser;
     if (!user || !user.email)
       throw new ServiceError('auth/no-current-user', 'No user is signed in.');
     try {
       const credential = EmailAuthProvider.credential(user.email, password);
       await reauthenticateWithCredential(user, credential);
+      await beforeDelete?.();
+      // Its profile document, while the account can still delete it (firestore.rules).
+      await deleteDoc(doc(db, 'users', user.uid));
       await deleteUser(user);
     } catch (err) {
       throw toServiceError(err);
@@ -234,7 +272,13 @@ export class FirebaseAuthService implements IAuthService {
     }
   }
 
+  /** Firebase sends its own. */
+  async canEmailPasswordReset(): Promise<boolean> {
+    return true;
+  }
+
   async confirmPasswordReset(code: string, newPassword: string): Promise<void> {
+    checkNewPassword(newPassword);
     try {
       await firebaseConfirmPasswordReset(auth, code, newPassword);
     } catch (err) {

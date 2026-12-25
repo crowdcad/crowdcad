@@ -87,6 +87,12 @@ describe('isConnectionError', () => {
   it('gives refusals a reason', () => {
     expect(refusalReason({ code: 'permission-denied' })).toMatch(/allowed/);
     expect(refusalReason(new Error('Event does not exist'))).toBe('The event was deleted.');
+    for (const full of [
+      { code: 'too-large' },
+      { code: 'invalid-argument', message: "Document 'projects/p/databases/(default)/documents/events/e' cannot be written because its size (1,058,433 bytes) exceeds the maximum allowed size of 1,048,576 bytes." },
+      { code: 'invalid-argument', message: '3 INVALID_ARGUMENT: maximum entity size is 1048576 bytes' },
+      { code: 'invalid-argument', message: 'The value of property "calls" is longer than 1048487 bytes.' },
+    ]) expect(refusalReason(full)).toMatch(/full/);
     expect(refusalReason(undefined)).toBe('The server turned it down.');
   });
 });

@@ -12,6 +12,11 @@ on:
       - master
       - develop
 
+# A newer push to a pull request stops the checks still running on the older one. Pushes to a branch never stop.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   # A push that merges a pull request whose checks already passed (against the same base) skips them;
   # see .github/actions/pr-already-passed.
@@ -25,7 +30,7 @@ jobs:
     outputs:
       run: ${{ steps.passed.outputs.run }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/actions
       - id: passed
@@ -42,7 +47,7 @@ jobs:
       report-prefix: ${{ steps.set-prefix.outputs.report-prefix }}
     
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
  
       - id: set-env
         uses: ./.github/actions/set-environment
@@ -70,7 +75,7 @@ jobs:
     environment: ${{ needs.set-env.outputs.environment }}
     
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       
       - name: Setup project
         uses: ./.github/actions/setup
@@ -85,7 +90,7 @@ jobs:
           fi;
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
@@ -100,7 +105,7 @@ jobs:
         run: npx playwright install-deps
 
       - name: "Firebase Tools: Setup Java 21"
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -134,7 +139,7 @@ jobs:
           E2E_TEST_PASSWORD: TestPassword123!
 
       - name: Upload Playwright report
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-report-${{ github.sha }}
@@ -147,14 +152,14 @@ jobs:
     if: needs.gate.outputs.run == 'true'
 
     env:
-      POCKETBASE_VERSION: '0.36.7'
+      POCKETBASE_VERSION: '0.37.1'
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js 22.x
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.x
           cache: 'npm'
@@ -185,7 +190,7 @@ jobs:
           E2E_TEST_PASSWORD: TestPassword123!
 
       - name: Upload Playwright report (PocketBase)
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-report-pocketbase
@@ -202,14 +207,14 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: playwright-report-${{ github.sha }}
           path: playwright-report/
  
       - name: Checkout gh-pages branch
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: gh-pages
           path: gh-pages

@@ -1,12 +1,21 @@
 # Firebase Setup for CrowdCAD
 
-This guide sets up CrowdCAD with the Firebase backend for local development and production. Firebase is the managed cloud option. If your organization handles regulated data, Google offers a BAA for some Google Cloud products; check its covered-products list for each one you use. Compliance depends on your organization's setup and policies; [COMPLIANCE.md](COMPLIANCE.md) covers the settings that support it. For the self-hosted option see [`SETUP_POCKETBASE.md`](SETUP_POCKETBASE.md), and for a side-by-side comparison see [`DEPLOYMENT.md`](DEPLOYMENT.md).
+This guide covers CrowdCAD on the Firebase backend, for local development and production. Firebase is the managed cloud option.
 
-A step-by-step version of this guide for readers with no terminal experience, with separate Mac and Windows instructions, is published at [crowdcad.org/docs/firebase-setup](https://crowdcad.org/docs/firebase-setup).
+**Other guides**
 
-Runtime initialization lives in `src/app/firebase.ts`. Access control lives in `firestore.rules`.
+- [PocketBase setup](SETUP_POCKETBASE.md): the self-hosted option
+- [Backend comparison](DEPLOYMENT.md): both options side by side
+- [crowdcad.org/docs/firebase-setup](https://crowdcad.org/docs/firebase-setup): a beginner version of this guide, with separate Mac and Windows instructions
 
-Firebase web config values (including the API key) are public by design and ship in the client bundle. Security comes from Firestore and Storage rules. Service account keys are private: never commit them or expose them to client code.
+**Regulated data.** Google offers a BAA for some Google Cloud products. Its covered-products list shows which ones. Compliance depends on the organization's setup and policies. [COMPLIANCE.md](COMPLIANCE.md) covers the settings that support it.
+
+**Source files**
+
+- `src/app/firebase.ts`: runtime initialization
+- `firestore.rules`: access control
+
+**Keys.** Firebase web config values, the API key included, are public by design and ship in the client bundle. Security comes from the Firestore and Storage rules. Service account keys are private and never belong in version control or client code.
 
 ## Prerequisites
 
@@ -15,11 +24,11 @@ Firebase web config values (including the API key) are public by design and ship
 - Firebase CLI: `npm install -g firebase-tools`
 - A Google account
 
-On Windows PowerShell, globally installed npm commands are `.ps1` scripts. If PowerShell reports that running scripts is disabled, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
+**Windows PowerShell.** Globally installed npm commands are `.ps1` scripts. The message that running scripts is disabled goes away after one run of `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
-## 1. Fork and clone
+## 1. Repository
 
-Fork [crowdcad/crowdcad](https://github.com/crowdcad/crowdcad) on GitHub, clone your fork and add the original repository as the `upstream` remote so you can pull future releases:
+The starting point is a fork of [crowdcad/crowdcad](https://github.com/crowdcad/crowdcad) on GitHub. The `upstream` remote is the source of future releases.
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/crowdcad.git
@@ -28,21 +37,29 @@ git remote add upstream https://github.com/crowdcad/crowdcad.git
 npm install
 ```
 
-## 2. Create and configure the Firebase project
+## 2. Firebase project
 
-In the [Firebase Console](https://console.firebase.google.com/):
+The project is created in the [Firebase Console](https://console.firebase.google.com/). It has five parts:
 
-1. **Create a project.** Google Analytics is optional and can be turned off. Record the project ID.
-2. **Authentication:** open **Build > Authentication**, click **Get started** and enable the **Email/Password** provider. CrowdCAD uses email and password sign-in only.
-3. **Firestore:** open **Build > Firestore Database**, click **Create database**, choose a location and start in **production mode**. The location cannot be changed later. Step 4 deploys the real rules.
-4. **Storage (optional):** only venue map image uploads use Cloud Storage. Creating a default bucket requires the Blaze (pay-as-you-go) plan. Without a bucket everything else works, and map uploads fail.
-5. **Web app:** open **Project settings > General > Your apps**, add a Web app (Firebase Hosting setup is not needed) and copy the `firebaseConfig` values.
+1. **Project.** The project ID is needed later. Google Analytics is optional.
+
+2. **Authentication.** **Build > Authentication > Get started**, with the **Email/Password** provider enabled. CrowdCAD uses email and password sign-in only.
+
+3. **Firestore.** **Build > Firestore Database > Create database**, in **production mode**. The location is permanent. The real rules arrive in step 4.
+
+4. **Storage (optional).** Only venue map images use Cloud Storage. A default bucket requires the Blaze (pay-as-you-go) plan. Without a bucket, map uploads fail and everything else works.
+
+5. **Web app.** **Project settings > General > Your apps**, with a Web app added. Its `firebaseConfig` values are needed in step 3. Firebase Hosting isn't needed here.
 
 ## 3. Environment variables
+
+The settings live in `.env.local`, which starts as a copy of the example file:
 
 ```bash
 cp .env.example .env.local
 ```
+
+Values from the web app in step 2:
 
 ```env
 NEXT_PUBLIC_BACKEND=firebase
@@ -56,12 +73,12 @@ NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=G-XXXXXXX
 DISABLE_TELEMETRY=true
 ```
 
-- `firebase.ts` requires `apiKey`, `projectId`, `authDomain` and `storageBucket`. Keep the `storageBucket` value from the web config even if you skipped Storage.
-- Buckets created since late 2024 use `PROJECT_ID.firebasestorage.app`. Older projects use `PROJECT_ID.appspot.com`.
-- `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID` is optional.
-- `DISABLE_TELEMETRY=true` is recommended for any deployment that may handle PHI.
+- **Required values.** `apiKey`, `projectId`, `authDomain` and `storageBucket`. The `storageBucket` value is needed even without Storage.
+- **Bucket names.** Buckets created since late 2024 use `PROJECT_ID.firebasestorage.app`. Older projects use `PROJECT_ID.appspot.com`.
+- **Optional value.** `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID`.
+- **Telemetry.** `DISABLE_TELEMETRY=true` is recommended for any deployment that may handle PHI.
 
-## 4. Deploy the security rules and indexes
+## 4. Security rules and indexes
 
 A production-mode database denies all reads and writes until rules are deployed.
 
@@ -70,9 +87,9 @@ firebase login
 firebase deploy --only firestore:rules,firestore:indexes --project YOUR_PROJECT_ID
 ```
 
-This deploys `firestore.rules` and `firestore.indexes.json` from the repository root. Redeploy after any release that changes either file. Index builds take a few minutes.
+The command deploys `firestore.rules` and `firestore.indexes.json` from the repository root. Index builds take a few minutes. A release that changes either file needs a new deploy.
 
-If you created a Storage bucket, set its rules under **Storage > Rules** in the console. Uploads are written to `venue_maps/`. A minimal rule set:
+**Storage rules.** A project with a Storage bucket also needs rules for it, under **Storage > Rules** in the console. Uploads go to `venue_maps/`. A minimal rule set:
 
 ```
 rules_version = '2';
@@ -88,30 +105,34 @@ service firebase.storage {
 }
 ```
 
-## 5. Run the app
+## 5. App start
+
+**Development**
 
 ```bash
 npm run dev
 ```
 
-Open `http://localhost:3000` and create an account.
-
-For event use, run a production build:
+**Events**
 
 ```bash
 npm run build
 npm start
 ```
 
-`next start` listens on all interfaces, so other devices on the same network can open `http://<host LAN IP>:3000`.
+The app is at `http://localhost:3000`. User accounts come from its sign-up screen.
 
-## 6. Grant yourself admin access
+**Other devices.** `npm start` listens on all interfaces, so devices on the same network reach the app at `http://<host LAN IP>:3000`.
 
-CrowdCAD's app-level admin role (Profile > Admin: certification list and admin management) is a boolean `isAdmin` field on the user's `users/{uid}` document. Users cannot set it on themselves, so the first admin is bootstrapped with a service account:
+## 6. First admin
 
-1. In the console, open **Project settings > Service accounts** and click **Generate new private key**. Store the JSON file outside the repository.
-2. Sign in to the app once with the account that should become admin.
-3. Run:
+The admin role covers the certification list and admin management in **Profile > Admin**. It is a boolean `isAdmin` field on the user's `users/{uid}` document. Users can't set it on themselves, so a service account sets the first one.
+
+1. **Service account key.** **Project settings > Service accounts > Generate new private key**, in the console. The JSON file belongs outside the repository.
+
+2. **Account.** The future admin signs in to the app once.
+
+3. **Script.**
 
    ```bash
    # macOS / Linux
@@ -124,13 +145,47 @@ CrowdCAD's app-level admin role (Profile > Admin: certification list and admin m
    node scripts/setAdmin.js you@example.com
    ```
 
-After that user signs in, they can grant or revoke admin access for others from Profile > Admin > Manage Admins. Delete the key from **Service accounts** in the Google Cloud console once you no longer need it.
+From the next sign-in, that admin manages everyone else's admin access in **Profile > Admin > Manage Admins**.
+
+**Key removal.** A key that is no longer needed should be deleted under **Service accounts** in the Google Cloud console.
 
 ## Forgot-password emails
 
-The login screen's "Forgot password?" link uses Firebase Auth's `sendPasswordResetEmail`. Firebase sends the email itself, so no SMTP setup is needed. The app's domain must be listed under **Authentication > Settings > Authorized domains**. `localhost` and the project's `firebaseapp.com` and `web.app` domains are listed by default.
+The sign-in screen's "Forgot password?" link uses Firebase Auth's `sendPasswordResetEmail`. Firebase sends the email itself, with no SMTP setup.
 
-## Updating to a new release
+**Authorized domains.** The app's domain must be listed under **Authentication > Settings > Authorized domains**. `localhost` and the project's `firebaseapp.com` and `web.app` domains are listed by default.
+
+## Password policy
+
+The app asks for 12 characters and refuses common passwords. Firebase itself accepts 6 characters from anyone who goes around the app, until the project has a policy.
+
+**Console.** **Authentication > Settings > Password policy**, with enforcement required and a minimum length of 12.
+
+**Script.** The same setting, with the service account key from step 6:
+
+```bash
+node scripts/setPasswordPolicy.js
+```
+
+Existing passwords keep working.
+
+## Confirmed addresses
+
+An event or venue shared with an address opens only for an account known to own that address:
+
+- The person confirmed it with the emailed link, in **Profile > Security**.
+- An admin approved it, in **Settings > People**.
+- The account is from before this check. It keeps its access, and **Settings > People** lists it for review.
+
+Access by role isn't affected.
+
+## Server credentials
+
+**Sign Out Everywhere** and deleting a person's sign-in account run on the server with the Admin SDK. Without credentials there, the app says so, and the account has to be deleted in the Firebase console under **Authentication**.
+
+## Updates
+
+**Order.** The new version of the app first, then its rules. A new account made in the old app is refused under the new rules.
 
 ```bash
 git fetch upstream
@@ -142,7 +197,7 @@ npm run build
 npm start
 ```
 
-Check [`CHANGELOG.md`](../CHANGELOG.md) for release-specific steps.
+Release-specific steps are in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## Emulator Suite
 
@@ -152,11 +207,13 @@ The Emulator Suite runs Auth, Firestore and Storage locally for rules developmen
 firebase emulators:start --only firestore,auth,storage
 ```
 
-The app connects to the emulators when `NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true` and `NEXT_PUBLIC_USE_FIRESTORE_EMULATOR=true` are set. See the `test:e2e:serve` script in `package.json` for a working example.
+The app connects to the emulators when `NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true` and `NEXT_PUBLIC_USE_FIRESTORE_EMULATOR=true` are set. The `test:e2e:serve` script in `package.json` is a working example.
 
-## Deploying to Firebase Hosting
+## Firebase Hosting
 
-Firebase Hosting serves Next.js through its web frameworks integration, which requires the Blaze plan. `firebase.json` in this repository contains rules and emulator settings only. `firebase.json.template` includes a `hosting` block you can merge into it:
+Firebase Hosting serves Next.js through its web frameworks integration, which requires the Blaze plan.
+
+`firebase.json` in this repository contains rules and emulator settings only. `firebase.json.template` has the `hosting` block that belongs in it.
 
 ```bash
 firebase experiments:enable webframeworks
@@ -164,16 +221,18 @@ npm run build
 firebase deploy --only hosting,firestore:rules,firestore:indexes --project YOUR_PROJECT_ID
 ```
 
-Any other Node host that runs `npm run build` and `npm start` (or the `Dockerfile`) also works. Add the deployed domain to Authorized domains.
+**Other hosts.** Any Node host that runs `npm run build` and `npm start`, or the `Dockerfile`, also works.
+
+**Domain.** The deployed domain belongs under Authorized domains.
 
 
-For CI deploys, store the `NEXT_PUBLIC_FIREBASE_*` values and a deploy credential as CI secrets. Prefer Workload Identity Federation or a least-privilege service account over a long-lived `firebase login:ci` token.
+**CI deploys.** The `NEXT_PUBLIC_FIREBASE_*` values and a deploy credential are CI secrets. Workload Identity Federation or a least-privilege service account is safer than a long-lived `firebase login:ci` token.
 
 ## Compliance
 
-- If Firestore or Storage will hold PHI, sign a Google BAA for the project before any real data enters it, and confirm every third-party integration is also covered.
-- Do not send PHI to analytics, crash reporting or other third-party services without a BAA.
-- Decide on the idle lock, display boards and two-step sign-in (Profile > Admin > Security). Two-step sign-in on Firebase needs the project upgraded to Identity Platform and `scripts/enableTotp.js` run once. See [COMPLIANCE.md](COMPLIANCE.md).
+- **BAA.** Firestore or Storage with PHI needs a signed Google BAA for the project before any real data goes in. Every third-party integration needs the same coverage.
+- **Third parties.** No PHI goes to analytics, crash reporting or other services without a BAA.
+- **Security settings.** The idle lock, display boards and two-step sign-in are in **Profile > Admin > Security**. Two-step sign-in on Firebase needs the project upgraded to Identity Platform and one run of `scripts/enableTotp.js`. Details are in [COMPLIANCE.md](COMPLIANCE.md).
 
 ## Production checklist
 
@@ -186,8 +245,8 @@ For CI deploys, store the `NEXT_PUBLIC_FIREBASE_*` values and a deploy credentia
 
 ## Troubleshooting
 
-- **`Missing or insufficient permissions` in the browser console.** Rules were not deployed to this project. Run step 4 and confirm `--project` matches `NEXT_PUBLIC_FIREBASE_PROJECT_ID`.
-- **`auth/operation-not-allowed` on sign-up.** Enable the Email/Password provider.
-- **`auth/unauthorized-domain`.** Add the domain or IP you are using under Authorized domains.
-- **`Missing required Firebase env vars` in the terminal or browser.** `.env.local` is missing one of the listed values, or the server was started before the file was saved. Stop it, fix the file and start it again. `NEXT_PUBLIC_*` values are read at build time, so rerun `npm run build` before `npm start`.
-- **Rules behave unexpectedly.** Reproduce against the Emulator Suite and inspect the rules evaluation in the Emulator UI (`http://localhost:4000`).
+- **`Missing or insufficient permissions` in the browser console.** The rules from step 4 aren't deployed to this project, or `--project` didn't match `NEXT_PUBLIC_FIREBASE_PROJECT_ID`.
+- **`auth/operation-not-allowed` on sign-up.** The Email/Password provider isn't enabled.
+- **`auth/unauthorized-domain`.** The domain or IP address in use isn't under Authorized domains.
+- **`Missing required Firebase env vars` in the terminal or browser.** `.env.local` lacks one of the required values, or the server started before the file was saved. A restart picks up the file. `NEXT_PUBLIC_*` values are read at build time, so production also needs a new `npm run build`.
+- **Unexpected rule behavior.** The Emulator Suite reproduces it, and the Emulator UI (`http://localhost:4000`) shows how each rule was evaluated.

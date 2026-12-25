@@ -8,10 +8,9 @@
  * - Idle lock: after this many minutes without input, a signed-in dispatch
  *   page covers itself and asks for the password again. A browser marked as
  *   a display board (a screen in a staffed, secured area) never locks.
- * - Two-step sign-in: who must enter a code after their password. Firebase
- *   uses an authenticator app, PocketBase a code sent by email. The database
- *   enforces it too: Firestore rules check the session's second step, and
- *   PocketBase's MFA rule reads this record (scripts/setup-pocketbase.js).
+ * - Two-step sign-in: who must enter a code from an authenticator app after
+ *   their password. The database enforces it too: Firestore rules check the
+ *   session's second step, and PocketBase's MFA rule reads this record (scripts/pocketbase-two-step.js).
  *   Integration accounts are never asked.
  */
 import { auditLog, dbService, type Unsubscribe } from '@/lib/services';

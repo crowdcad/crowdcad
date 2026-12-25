@@ -2,7 +2,7 @@ import type { DocSnapshot, QueryConstraint, Unsubscribe } from '../types';
 import { pb } from './client';
 import { toPbServiceError } from './utils';
 import { subscribeLive } from './live';
-import { applyUpdate, EVENT_DOCS, fromNestedRecord, mergeDeep, nestedCollectionFilter, nestedRecord, pbDocRef } from './docPaths';
+import { applyUpdate, EVENT_DOCS, fromNestedRecord, MISSING_VERSION, nestedCollectionFilter, nestedRecord, pbDocRef, versionOf } from './docPaths';
 
 /**
  * Nested (Firestore-style) documents on PocketBase, stored in EVENT_DOCS (see docPaths.ts). Used by
@@ -27,8 +27,13 @@ async function readRecord(path: string, id: string): Promise<Record<string, unkn
 }
 
 export async function getNested<T>(path: string, id: string): Promise<DocSnapshot<T>> {
+  return (await getNestedForTx<T>(path, id)).snap;
+}
+
+/** A document and its version (versionOf), for a transaction. */
+export async function getNestedForTx<T>(path: string, id: string): Promise<{ snap: DocSnapshot<T>; version: string | undefined }> {
   const record = await readRecord(path, id);
-  return record ? snapshotOf<T>(record) : { id, exists: false, data: null };
+  return record ? { snap: snapshotOf<T>(record), version: versionOf(record) } : { snap: { id, exists: false, data: null }, version: MISSING_VERSION };
 }
 
 async function write(path: string, id: string, data: Record<string, unknown>, existed: boolean): Promise<void> {
@@ -42,10 +47,8 @@ async function write(path: string, id: string, data: Record<string, unknown>, ex
   }
 }
 
-export async function setNested(path: string, id: string, data: Record<string, unknown>, merge: boolean): Promise<void> {
-  const record = await readRecord(path, id);
-  const current = record ? fromNestedRecord(record).data : {};
-  await write(path, id, merge ? mergeDeep(current, data) : data, !!record);
+export async function setNested(path: string, id: string, data: Record<string, unknown>): Promise<void> {
+  await write(path, id, data, !!(await readRecord(path, id)));
 }
 
 export async function updateNested(path: string, id: string, patch: Record<string, unknown>): Promise<void> {

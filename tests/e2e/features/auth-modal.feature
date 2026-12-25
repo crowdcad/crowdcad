@@ -98,6 +98,8 @@ Feature: Login modal
     When I click the "Sign Up" button in the modal
     Then the "Forgot password?" button should not be visible in the modal
 
+  # The test PocketBase sends no email, so it says who to ask instead (two-step.feature).
+  @firebase-only
   Scenario: Forgot password link switches to the reset view
     When I click the "Sign In" button
     And I click the "Forgot password?" button in the modal
@@ -105,6 +107,8 @@ Feature: Login modal
     And the "Password" field should not be visible in the modal
     And the "Email Address" field should be visible in the modal
 
+  # Firebase only, for the same reason.
+  @firebase-only
   Scenario: Requesting a reset link shows the same generic message for any email
     When I click the "Sign In" button
     And I click the "Forgot password?" button in the modal

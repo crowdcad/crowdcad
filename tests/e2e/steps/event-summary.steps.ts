@@ -77,6 +77,8 @@ Given('I have ended an event and am on the summary page', async ({ page }) => {
 
 // Staff Logs toggle
 When('I click the staff logs show button', async ({ page }) => {
+  // The charts above load late and push this button down: a press begun before then misses it.
+  await expect(page.getByText('Loading charts...')).toHaveCount(0);
   // "Staff Logs" is in a <span> inside a <div>; go up two levels to reach the
   // flex container that also holds the Show button as a sibling div's child.
   const staffSection = page.locator('text=Staff Logs').locator('../..');

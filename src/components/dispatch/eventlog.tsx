@@ -68,18 +68,23 @@ export default function EventLog({
   filter?: EventLogFilter;
 }) {
   const { t } = useDispatchTerms();
-  const extraRows = useDispatchExtras().logRows;
+  const { logRows: extraRows, LogFeeds } = useDispatchExtras();
+  // Rows loaded only while this view is open, by feed.
+  const [fed, setFed] = useState<Record<number, LogRow[]>>({});
   const [query, setQuery] = useState('');
   const { staff, supervisor, calls, eventLog } = event;
 
   const rows = useMemo(
-    () => [...eventLogRows({ staff, supervisor, calls, eventLog }), ...extraRows].sort((a: LogRow, b: LogRow) => b.t - a.t) as LogRow[],
-    [staff, supervisor, calls, eventLog, extraRows]
+    () => [...eventLogRows({ staff, supervisor, calls, eventLog }), ...extraRows, ...Object.values(fed).flat()].sort((a: LogRow, b: LogRow) => b.t - a.t) as LogRow[],
+    [staff, supervisor, calls, eventLog, extraRows, fed]
   );
   const shown = useMemo(() => filterEventLog(rows, filter, query, Date.now(), formatClock), [rows, filter, query]);
 
   return (
     <div className="flex flex-col gap-2 px-2 py-2" data-testid="event-log">
+      {LogFeeds.map((Feed, i) => (
+        <Feed key={i} event={event} onRows={(more) => setFed((prev) => ({ ...prev, [i]: more }))} />
+      ))}
       {/* Stays at the top while the log scrolls under it. */}
       <div className="sticky top-0 z-10 -mx-2 -mt-2 bg-surface-deepest px-2 pb-1 pt-2">
         <Input

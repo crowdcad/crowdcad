@@ -13,29 +13,41 @@ export type TxWrite =
  * Saves a transaction's writes in one PocketBase batch request: all of them or none, and nobody sees some
  * without the rest. One at a time, another screen could show part of a change and act on it before the event
  * itself had it.
+ *
+ * `versions` holds the version (docPaths.ts, versionOf) of each document the writes are made from, by `col/id`;
+ * documents read here are added. PocketBase refuses the lot, as not found, when one has changed since. Such a save
+ * goes in a batch even on its own: PocketBase checks a batch's rules and saves it in one step, but a single request's
+ * rules before its save, so two at once could both pass.
  */
-export async function commitWrites(writes: TxWrite[]): Promise<void> {
+export async function commitWrites(writes: TxWrite[], versions: Map<string, string> = new Map()): Promise<void> {
   if (!writes.length) return;
-  // One write needs no batch.
-  if (writes.length === 1) return writeOne(writes[0]);
+  if (writes.length === 1 && !versions.has(keyOf(writes[0]))) return writeOne(writes[0]);
 
   const batch = pb.createBatch();
   // Nested documents as this transaction leaves them (null: deleted): each is written whole.
   const docs = new Map<string, Record<string, unknown> | null>();
   let requests = 0;
+  // Only a document's first write names its version: that write gives it a new one.
+  const checked = new Set<string>();
+  const basedOn = (key: string) => {
+    if (checked.has(key)) return {};
+    checked.add(key);
+    return versions.has(key) ? { basedOn: versions.get(key) } : {};
+  };
   for (const w of writes) {
+    const key = keyOf(w);
     if (!isNestedCollection(w.col)) {
       const records = batch.collection(w.col);
       if (w.kind === 'delete') records.delete(w.id);
-      else if (w.kind === 'update') records.update(w.id, w.data);
-      else records.upsert({ ...w.data, id: w.id });
+      else if (w.kind === 'update') records.update(w.id, { ...w.data, ...basedOn(key) });
+      else records.upsert({ ...w.data, ...basedOn(key), id: w.id });
       requests++;
       continue;
     }
     const ref = pbDocRef(w.col, w.id);
-    const key = `${w.col}/${w.id}`;
     if (w.kind !== 'set' && !docs.has(key)) {
-      const snap = await nested.getNested<Record<string, unknown>>(w.col, w.id);
+      const { snap, version } = await nested.getNestedForTx<Record<string, unknown>>(w.col, w.id);
+      if (version !== undefined && !versions.has(key)) versions.set(key, version);
       docs.set(key, snap.exists ? (snap.data ?? {}) : null);
     }
     const current = docs.get(key);
@@ -51,7 +63,7 @@ export async function commitWrites(writes: TxWrite[]): Promise<void> {
     if (w.kind === 'update' && !current) throw new ServiceError('not-found', `No document at ${key}`);
     const data = w.kind === 'update' ? applyUpdate(current!, w.data) : w.data;
     docs.set(key, data);
-    batch.collection(ref.collection).upsert({ ...nestedRecord(ref, data), id: ref.id });
+    batch.collection(ref.collection).upsert({ ...nestedRecord(ref, data), ...basedOn(key), id: ref.id });
     requests++;
   }
   if (!requests) return;
@@ -70,11 +82,13 @@ export async function commitWrites(writes: TxWrite[]): Promise<void> {
   }
 }
 
+const keyOf = (w: TxWrite) => `${w.col}/${w.id}`;
+
 /** The request a batch was refused for (PocketBase answers 400 for the whole, with each one's own answer inside). */
-function refusedRequest(err: unknown): { status: number; message: string } | null {
-  const requests = (err as { response?: { data?: { requests?: Record<string, { response?: { status?: number; message?: string } }> } } } | null)?.response?.data?.requests;
+function refusedRequest(err: unknown): { status: number; message: string; data?: unknown } | null {
+  const requests = (err as { response?: { data?: { requests?: Record<string, { response?: { status?: number; message?: string; data?: unknown } }> } } } | null)?.response?.data?.requests;
   for (const r of Object.values(requests ?? {})) {
-    if (r?.response?.status) return { status: r.response.status, message: r.response.message ?? 'PocketBase refused the change.' };
+    if (r?.response?.status) return { status: r.response.status, message: r.response.message ?? 'PocketBase refused the change.', data: r.response.data };
   }
   return null;
 }
@@ -82,7 +96,7 @@ function refusedRequest(err: unknown): { status: number; message: string } | nul
 async function writeOne(w: TxWrite): Promise<void> {
   if (isNestedCollection(w.col)) {
     if (w.kind === 'delete') return nested.deleteNested(w.col, w.id);
-    return w.kind === 'update' ? nested.updateNested(w.col, w.id, w.data) : nested.setNested(w.col, w.id, w.data, false);
+    return w.kind === 'update' ? nested.updateNested(w.col, w.id, w.data) : nested.setNested(w.col, w.id, w.data);
   }
   const records = pb.collection(w.col);
   try {

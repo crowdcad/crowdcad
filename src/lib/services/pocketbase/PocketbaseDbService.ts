@@ -4,11 +4,12 @@ import type { IDbService } from '../IDbService';
 import type { DocSnapshot, QueryConstraint, TransactionContext, Unsubscribe } from '../types';
 import { isArrayUnion, isArrayRemove, ServiceError } from '../types';
 import { toPbServiceError } from './utils';
-import { isNestedCollection } from './docPaths';
+import { applyUpdate, isNestedCollection, mergeDeep, MISSING_VERSION, versionOf } from './docPaths';
 import * as nested from './nestedDocs';
 import { commitWrites, type TxWrite } from './commitWrites';
 import { subscribeLive } from './live';
 import { isConnectionError } from '@/lib/offline/connection';
+import { randomId } from '@/lib/utils';
 
 function toSnapshot<T>(record: Record<string, unknown>): DocSnapshot<T> {
   return { id: record.id as string, exists: true, data: record as T };
@@ -32,42 +33,58 @@ function buildFilter(constraints: QueryConstraint[]): string {
 /** Each transaction in this page waits for the one before it. */
 let txQueue: Promise<void> = Promise.resolve();
 const noop = () => undefined;
-const MAX_ATTEMPTS = 8;
+// Several dispatchers saving a big event at once can each be refused many times over before their turn.
+const MAX_ATTEMPTS = 40;
 
-/** A document as read, to tell later whether it changed. */
-async function readForTx<U>(col: string, id: string): Promise<{ snap: DocSnapshot<U>; print: string }> {
+/** A document as read, to tell later whether it changed: by its version where PocketBase keeps one, else by its text. */
+interface Seen {
+  print: string;
+  version: string | undefined;
+}
+const MISSING: Seen = { print: 'missing', version: MISSING_VERSION };
+
+async function readForTx<U>(col: string, id: string): Promise<Seen & { snap: DocSnapshot<U> }> {
   if (isNestedCollection(col)) {
-    const snap = await nested.getNested<U>(col, id);
-    return { snap, print: JSON.stringify(snap.exists ? snap.data : null) };
+    const { snap, version } = await nested.getNestedForTx<U>(col, id);
+    return { snap, ...(snap.exists ? { print: JSON.stringify(snap.data), version } : MISSING) };
   }
-  // A native record carries its `updated` time, so its whole body is its version.
-  const record = await pb.collection(col).getOne(id);
-  return { snap: toSnapshot<U>(record as unknown as Record<string, unknown>), print: JSON.stringify(record) };
+  const record = (await pb.collection(col).getOne(id)) as unknown as Record<string, unknown>;
+  return { snap: toSnapshot<U>(record), print: JSON.stringify(record), version: versionOf(record) };
 }
 
-async function printNow(col: string, id: string): Promise<string> {
+async function seenNow(col: string, id: string): Promise<Seen> {
   try {
-    return (await readForTx(col, id)).print;
+    return await readForTx(col, id);
   } catch (err) {
-    if (toPbServiceError(err).code === 'not-found') return 'missing';
+    if (toPbServiceError(err).code === 'not-found') return MISSING;
     throw err;
   }
 }
 
+const splitKey = (key: string): [col: string, id: string] => [key.slice(0, key.lastIndexOf('/')), key.slice(key.lastIndexOf('/') + 1)];
+
+/** Whether any of these documents differs from how it was seen. */
+async function anyChanged(docs: [key: string, seen: string][], what: 'print' | 'version'): Promise<boolean> {
+  const now = await Promise.all(docs.map(([key]) => seenNow(...splitKey(key))));
+  return docs.some(([, seen], i) => now[i][what] !== seen);
+}
+
+const toCode = (err: unknown) => (err as { code?: unknown } | null)?.code;
+
 async function attemptTransaction<T>(fn: (tx: TransactionContext) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
-    const seen = new Map<string, { col: string; id: string; print: string }>();
+    const seen = new Map<string, Seen>();
     const writes: TxWrite[] = [];
 
     const ctx: TransactionContext = {
       async get<U>(col: string, id: string): Promise<DocSnapshot<U>> {
         const key = `${col}/${id}`;
         try {
-          const { snap, print } = await readForTx<U>(col, id);
-          if (!seen.has(key)) seen.set(key, { col, id, print });
+          const { snap, print, version } = await readForTx<U>(col, id);
+          if (!seen.has(key)) seen.set(key, { print, version });
           return snap;
         } catch (err) {
-          if (!seen.has(key) && toPbServiceError(err).code === 'not-found') seen.set(key, { col, id, print: 'missing' });
+          if (!seen.has(key) && toPbServiceError(err).code === 'not-found') seen.set(key, MISSING);
           throw err;
         }
       },
@@ -77,17 +94,25 @@ async function attemptTransaction<T>(fn: (tx: TransactionContext) => Promise<T>)
     };
 
     const result = await fn(ctx);
-    if (writes.length) {
-      const prints = await Promise.all([...seen.values()].map((d) => printNow(d.col, d.id)));
-      const changed = [...seen.values()].some((d, i) => prints[i] !== d.print);
-      if (changed) {
-        if (attempt >= MAX_ATTEMPTS) throw new ServiceError('aborted', 'The documents kept changing; the transaction gave up.');
-        await new Promise((r) => setTimeout(r, 20 * attempt + Math.random() * 50));
-        continue;
+    if (!writes.length) return result;
+    const written = new Set(writes.map((w) => `${w.col}/${w.id}`));
+    const versions = new Map([...seen].flatMap(([key, d]) => (written.has(key) && d.version !== undefined ? [[key, d.version] as const] : [])));
+    // PocketBase itself checks the versions as it saves. What it can't check is compared here first: documents only
+    // read, new ones, and all of them on a server whose setup script hasn't been run since versions were added.
+    const unchecked = [...seen].filter(([key]) => (versions.get(key) ?? MISSING_VERSION) === MISSING_VERSION);
+    let changed = await anyChanged(unchecked.map(([key, d]) => [key, d.print]), 'print');
+    if (!changed) {
+      try {
+        await commitWrites(writes, versions);
+        return result;
+      } catch (err) {
+        // A refused save reads as "not found", whether the version is old or the document is gone or closed to us.
+        if (toCode(err) !== 'not-found' || !(await anyChanged([...versions], 'version'))) throw err;
+        changed = true;
       }
     }
-    await commitWrites(writes);
-    return result;
+    if (attempt >= MAX_ATTEMPTS) throw new ServiceError('aborted', 'The documents kept changing; the transaction gave up.');
+    await new Promise((r) => setTimeout(r, Math.min(20 * attempt, 200) * Math.random() + Math.random() * 50));
   }
 }
 
@@ -127,8 +152,8 @@ export class PocketbaseDbService implements IDbService {
 
   async addDocument<T>(col: string, data: T): Promise<string> {
     if (isNestedCollection(col)) {
-      const id = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
-      await nested.setNested(col, id, data as Record<string, unknown>, false);
+      const id = randomId().replace(/-/g, '').slice(0, 20);
+      await nested.setNested(col, id, data as Record<string, unknown>);
       return id;
     }
     try {
@@ -149,7 +174,13 @@ export class PocketbaseDbService implements IDbService {
     // True overwrite (merge === false) is not natively supported; this adapter
     // always patches. All current call-sites pass { merge: true }, so the
     // behaviour is correct. A full overwrite would require a delete + create.
-    if (isNestedCollection(col)) return nested.setNested(col, id, data as Record<string, unknown>, options?.merge ?? false);
+    if (isNestedCollection(col)) {
+      if (!options?.merge) return nested.setNested(col, id, data as Record<string, unknown>);
+      return attemptTransaction(async (tx) => {
+        const { data: current } = await tx.get<Record<string, unknown>>(col, id);
+        tx.set(col, id, mergeDeep(current ?? {}, data as Record<string, unknown>));
+      });
+    }
     void options;
     try {
       await pb.collection(col).update(id, data as Record<string, unknown>);
@@ -165,37 +196,20 @@ export class PocketbaseDbService implements IDbService {
   }
 
   async updateDocument(col: string, id: string, data: Record<string, unknown>): Promise<void> {
-    if (isNestedCollection(col)) return nested.updateNested(col, id, data);
-    const hasArrayOps = Object.values(data).some(
-      (v) => isArrayUnion(v) || isArrayRemove(v),
-    );
-
-    let resolved = data;
-
-    if (hasArrayOps) {
-      const snap = await this.getDocument<Record<string, unknown>>(col, id);
-      const current = snap.data ?? {};
-      resolved = {};
-      for (const [key, value] of Object.entries(data)) {
-        if (isArrayUnion(value)) {
-          const existing = Array.isArray(current[key]) ? (current[key] as unknown[]) : [];
-          const toAdd = value.items.filter(
-            (item) => !existing.some((e) => JSON.stringify(e) === JSON.stringify(item)),
-          );
-          resolved[key] = [...existing, ...toAdd];
-        } else if (isArrayRemove(value)) {
-          const existing = Array.isArray(current[key]) ? (current[key] as unknown[]) : [];
-          resolved[key] = existing.filter(
-            (e) => !value.items.some((item) => JSON.stringify(item) === JSON.stringify(e)),
-          );
-        } else {
-          resolved[key] = value;
-        }
-      }
+    // Array adds and removes, and any change to a nested document, are made from what's there now.
+    if (isNestedCollection(col) || Object.values(data).some((v) => isArrayUnion(v) || isArrayRemove(v))) {
+      return attemptTransaction(async (tx) => {
+        const { data: current } = await tx.get<Record<string, unknown>>(col, id);
+        if (isNestedCollection(col)) return tx.update(col, id, data);
+        const next = applyUpdate(current ?? {}, data);
+        tx.update(col, id, Object.fromEntries(Object.keys(data).map((key) => [key, next[key]])));
+      }).catch((err: unknown) => {
+        throw err instanceof ClientResponseError ? toPbServiceError(err) : err;
+      });
     }
 
     try {
-      await pb.collection(col).update(id, resolved);
+      await pb.collection(col).update(id, data);
     } catch (err) {
       throw toPbServiceError(err);
     }
@@ -212,11 +226,12 @@ export class PocketbaseDbService implements IDbService {
 
   /**
    * PocketBase has no read-write transactions, so this runs them the way Firestore does on the client:
-   * the transaction's reads, then a check that none of the documents it read has changed since, then its
-   * writes, all together (commitWrites). A document someone else wrote in the meantime runs the transaction again on what's there now
-   * (like Firestore, `fn` may run more than once). Transactions in this page also run one at a time, so
-   * two of the page's own writes never build on the same stale read. A write landing between the check
-   * and the writes can still be lost; that window is one request long.
+   * the transaction's reads, then its writes, all together (commitWrites). Each write to an event or a document
+   * under one names the version it was made from, and PocketBase refuses it if someone else has saved since. The
+   * transaction then runs again on what's there now (like Firestore, `fn` may run more than once). Transactions in
+   * this page also run one at a time, so two of the page's own writes never build on the same stale read.
+   * Other collections have no version: they are compared just before the write, and a write landing between the two
+   * can still be lost.
    */
   runTransaction<T>(fn: (tx: TransactionContext) => Promise<T>): Promise<T> {
     const run = txQueue
@@ -237,6 +252,9 @@ export class PocketbaseDbService implements IDbService {
     onError?: (error: Error) => void,
   ): Unsubscribe {
     if (isNestedCollection(col)) return nested.subscribeNested<T>(col, id, callback, onError);
+    // A setting nobody has saved has no record, which is ordinary: it's reported at once, so the page can show the
+    // default. Saving it later arrives as a live event.
+    const missingIsOrdinary = col === 'settings';
     let cancelled = false;
     // Set by the first answer, from either the read below or a live event, so the other doesn't fire it twice.
     let answered = false;
@@ -291,7 +309,7 @@ export class PocketbaseDbService implements IDbService {
       while (!cancelled && !answered) {
         const late = Date.now() >= deadline;
         lastError = null;
-        if (await read(late)) return;
+        if (await read(late || missingIsOrdinary)) return;
         const unreachable = isConnectionError(lastError);
         if ((unreachable || late) && !reported) {
           reported = true;

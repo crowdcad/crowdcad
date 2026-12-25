@@ -44,14 +44,14 @@ The built-in `users` collection is a PocketBase **auth collection**:
 
 Access rules differ per collection and per operation (set by `scripts/setup-pocketbase.js`, which mirrors `firestore.rules` so both backends enforce the same guarantees):
 
-- **`venues`**: list/view use the open rule `@request.auth.id != ""` (any authenticated user). Create requires `@request.body.userId = @request.auth.id` (a record can only be created with yourself as owner). Update/delete require `userId = @request.auth.id || @request.auth.isAdmin = true`, so only the owner or an admin may edit or delete a venue.
-- **`events`**: list/view are open to any authenticated user. Create is self-owned, same as `venues`. Update allows the owner or an admin unrestricted writes; a user in `sharedWith` or on an org-designated event (`isOrgEvent = true`) may also update a record, but only if the request leaves `userId`, `sharedWith`, `isOrgEvent`, `ended` and `endedAt` untouched. These "protected fields" (who owns/can see/can end the event) can only be changed by the owner or an admin. Delete requires owner or admin.
+- **`venues`**: list/view are for the owner, accounts whose whole address is in `sharedWith`, everyone for an org-wide venue (`isOrgVenue = true`), and admins. Create requires `@request.body.userId = @request.auth.id` (a record can only be created with yourself as owner). Update/delete require `userId = @request.auth.id || @request.auth.isAdmin = true`, so only the owner or an admin may edit or delete a venue.
+- **`events`**: list/view are for the owner, accounts whose whole address is in `sharedWith`, everyone for an org-designated event, and admins, and need a role that may view events. Create is self-owned, same as `venues`. Update allows the owner or an admin unrestricted writes; a user in `sharedWith` or on an org-designated event (`isOrgEvent = true`) may also update a record, but only if the request leaves `userId`, `sharedWith`, `isOrgEvent`, `ended` and `endedAt` untouched. These "protected fields" (who owns/can see/can end the event) can only be changed by the owner or an admin. Delete requires owner or admin. PocketBase stamps `savedAt` on every save. An update may send the `savedAt` it was made from as `basedOn`, and is refused (404) if the record has been saved since. Send it in a `POST /api/batch` request: only there are the check and the save one step. An update without `basedOn` isn't checked and can overwrite someone else's change to the same field.
 - **`dispatchLogs`**: list/view/update/delete all require `userId = @request.auth.id || @request.auth.isAdmin = true`. **Unlike `venues`/`events`, reading another user's dispatch logs is also blocked.** Create is self-owned.
-- **`_storage`**: no custom rules are applied. PocketBase's default `@request.auth.id != ""` applies to all five operations, so any authenticated user may list/view/create/update/delete any stored file record.
+- **`_storage`**: list/view/create need an account whose role may view events (Settings > Roles). Create names the uploader in `owner`, which can't be changed afterwards. Update/delete are the `owner`'s or an admin's; files from before `owner` existed are an admin's. The file itself is served to anyone who has its address.
 - **`settings`**: list/view use the open rule; create/update/delete additionally require `@request.auth.isAdmin = true`.
 - **`users`**: see §3.1's note on the built-in auth collection's own rules, which are tighter than the open rule used above.
 
-`userId`/`sharedWith` are still not relation fields and carry no database-level referential integrity (§5), but as of this schema they **are** enforced as access-control predicates by PocketBase itself on `venues`, `events` and `dispatchLogs`. Earlier versions of this document described access control as application-layer only. The `fix/venue-owner-only-edit`, `fix/org-event-dispatch-access` and `fix/org-event-dispatch-write-access` fixes moved it into PocketBase for `venues`, `events` and `dispatchLogs`. `_storage` has never had custom rules.
+`userId`/`sharedWith` are still not relation fields and carry no database-level referential integrity (§5), but as of this schema they **are** enforced as access-control predicates by PocketBase itself on `venues`, `events` and `dispatchLogs`. Earlier versions of this document described access control as application-layer only. The `fix/venue-owner-only-edit`, `fix/org-event-dispatch-access` and `fix/org-event-dispatch-write-access` fixes moved it into PocketBase for `venues`, `events` and `dispatchLogs`.
 
 ### 2.4 Realtime (SSE) subscriptions
 
@@ -67,7 +67,7 @@ The official PocketBase JS SDK (used by CrowdCAD) wraps this as `pb.collection(n
 
 ## 3. Collections
 
-CrowdCAD's PocketBase instance has **five custom collections** (`venues`, `events`, `dispatchLogs`, `_storage`, `settings`) plus PocketBase's **built-in `users` auth collection**. There are no separate "units", "calls" or "assignments" collections. Those concepts live as JSON-typed fields nested inside `events` (documented as sub-shapes in §3.7, since they're integral to the event data model).
+CrowdCAD's PocketBase instance has the custom collections below plus PocketBase's **built-in `users` auth collection**. Their fields are declared in `scripts/pocketbase-schema.js`, and `src/lib/backendParity.test.ts` fails when these tables and that file differ. Firestore holds the same collections and fields. There are no separate "units", "calls" or "assignments" collections. Those concepts live as JSON-typed fields nested inside `events` (documented as sub-shapes in §3.7, since they're integral to the event data model).
 
 ### 3.1 `users` (built-in auth collection)
 
@@ -80,6 +80,8 @@ Only fields actually read/written by the app are listed; PocketBase auth collect
 | `name` | text | Display name. | Yes | `"Jordan Lee"` |
 | `phone` | text | Contact phone number. | Yes | `"+1-555-0100"` |
 | `isAdmin` | bool | Grants access to CrowdCAD's Profile → Admin section (manage other admins, org settings). Added via `scripts/setAdminPocketbase.js`; not present by default until the setup script runs. | Yes (defaults false) | `true` |
+| `approvedEmail` | text | The address an admin approved for this account, or `before` on accounts from before addresses were checked. What's shared by address opens only for an approved or confirmed one. Only an admin sets it. | Yes | `"medic@example.org"` |
+| `role` | text | Member role: `supervisor`, `dispatcher` or `responder` (`src/lib/roles.ts`). Empty on accounts from before roles, which count as dispatchers. Only an admin changes it. | Yes | `"dispatcher"` |
 | `dispatchVocabularyPresetId` | text | The dispatcher's chosen dispatch-language preset (see `src/hooks/useDispatchVocabulary.ts`). | Yes | `"ems-standard"` |
 
 ### 3.2 `venues`
@@ -101,6 +103,11 @@ Reusable venue templates: layout, posts and equipment, independent of any specif
 | `offlineMaps` | bool | Dispatch computers offer to keep this venue's street maps for offline use. | Yes (defaults false) | `true` |
 | `vehiclesEnabled` | bool | Vehicles are set up for this venue (events at it can turn on a Vehicles tab). | Yes (defaults false) | `true` |
 | `vehicles` | json (`Vehicle[]`) | The venue's vehicles. See §3.7. | Yes | `[{"id":"v1","name":"Cart 1","location":"Gate A"}]` |
+| `defaultHospitals` | json (`DefaultHospital[]`) | Hospitals picked in venue setup: `id`, `name`, `lat?`, `lng?`. | Yes | `[{"id":"h1","name":"General"}]` |
+| `description` | text (≤2000) | The venue's description, shown on its overview. | Yes | `"Enter from the north side"` |
+| `address` | text (≤300) | Street address. | Yes | `"1 Stadium Way"` |
+| `contactInfo` | text (≤500) | Who to reach about the venue in general. | Yes | `"Front office 555-0100"` |
+| `leads` | json (`VenueLead[]`) | The venue's leads: `name`, `phone?`, `email?`, `rosterId?` (set when picked from the roster). | Yes | `[{"name":"Jane Doe","phone":"555-0101"}]` |
 
 ### 3.3 `events`
 
@@ -120,7 +127,7 @@ The central planning/dispatch record for a single event: a snapshot of the venue
 | `calls` | json (`Call[]`) | Incidents/calls logged during the event. See §3.7. | Yes | `[{"id":"c1","order":1,"status":"Active",...}]` |
 | `dispatchZones` | json (`DispatchZone[]`) | Dispatch zones, one per dispatch-zone-flagged `venue.layers[].zones` entry. Each gets its own "{name} Calls" tab in the dispatch view. See §3.7. | Yes | `[{"id":"z1","name":"Zone 2"}]` |
 | `eventLog` | json (`TeamLogEntry[]`) | Notes typed into the dispatch board's Log view while it had a note box (it is a search now, so nothing new is written; earlier notes still show), each `{timestamp, message}` with `message` as "HHMM - text" like a team's log. The Log view itself is built from every team, supervisor, call and MCI log plus these (src/lib/eventLog.ts). | Yes | `[{"timestamp":1766000000000,"message":"1405 - Gate B closed"}]` |
-| `status` | text | Event lifecycle state. Observed values: `"draft"`, `"active"`. | Yes | `"active"` |
+| `status` | text | Event lifecycle state. `"draft"`, `"scheduled"` (set up ahead of its day and not launched yet) or `"active"`. | Yes | `"active"` |
 | `eventPosts` | json (`Post[]`) | Posts as configured for this specific event (may diverge from the venue template). See §3.7. | Yes | `[{"name":"Gate A","x":12.5,"y":40.0}]` |
 | `eventEquipment` | json (`EventEquipment[]`) | Equipment inventory for this event. See §3.7. | Yes | `[{"id":"eq1","name":"AED #1","status":"Available","locationId":"Gate A"}]` |
 | `vehiclesEnabled` | bool | Vehicles are on for this event: the dispatch board shows a Vehicles tab. | Yes (defaults false) | `true` |
@@ -132,6 +139,22 @@ The central planning/dispatch record for a single event: a snapshot of the venue
 | `ended` | bool | Whether the event has been ended (manually or automatically after its designated End Time plus one hour with no further dispatch activity). Once true, the dispatch board rejects further writes. A protected field. See §2.3. | Yes (defaults false) | `true` |
 | `endedAt` | number | Epoch ms when the event was ended; unset while active. A protected field. See §2.3. | Yes | `1757280000000` |
 | `attendance` | number | How many people attended, typed on the summary page; reports show calls per 1,000 attendees. | Yes | `42000` |
+| `clinics` | json (`Clinic[]`) | The event's clinics, one per clinic post of its venue. See §3.7. | Yes | `[{"id":"c1","name":"Main Clinic"}]` |
+| `createdAt` | text | When the event was created, ISO 8601. | Yes | `"2026-11-01T18:00:00.000Z"` |
+| `scheduleStart`, `scheduleEnd` | number | The event's start and end, epoch ms. | Yes | `1765990000000` |
+| `callTime` | text (≤5) | When staff should arrive, `HH:MM` on the event's day. | Yes | `"07:30"` |
+| `defaultHospitals` | json (`DefaultHospital[]`) | Hospitals picked in event setup before they moved to the venue. Still read when set. | Yes | `[{"id":"h1","name":"General"}]` |
+| `mapMode` | text | Unset or `"standard"`, or `"tak"` for the optional live-tracking module. A protected field. | Yes | `"standard"` |
+| `legalHold` | bool | While true, the event can't be deleted, by hand or by the retention purge. A protected field. | Yes (defaults false) | `false` |
+| `legalHoldAt` | number | When the hold was placed, epoch ms. A protected field. | Yes | `1766000000000` |
+| `legalHoldBy` | text | Email of whoever placed the hold. A protected field. | Yes | `"admin@example.org"` |
+| `surgeLimitPercent` | json (number) | Percent of teams on calls at which the surge display turns red. 70 when unset. | Yes | `65` |
+| `pendingTransportSurgeThreshold` | json (number) | Patients pending transport at which a surge alert fires. 3 when unset. | Yes | `4` |
+| `unassignedCallSurgeSeconds` | json (number) | Seconds a call may wait without a team before a surge alert fires. 120 when unset. | Yes | `90` |
+| `manualSurgeActive` | bool | A dispatcher has declared a surge. | Yes (defaults false) | `false` |
+| `manualSurgeStartedAt` | json (number) | When that surge started, epoch ms. Cleared when it ends. | Yes | `1766000000000` |
+| `surgeLog` | json (`SurgePeriod[]`) | Past and current declared surges: `startedAt`, `endedAt?` (epoch ms). | Yes | `[{"startedAt":1766000000000}]` |
+| `savedAt` | autodate | PocketBase only. Stamped on every save; the version an update names as `basedOn` (§2.3). | No | `"2026-12-24 18:00:00.000Z"` |
 
 ### 3.4 `dispatchLogs`
 
@@ -153,6 +176,7 @@ Generic file store used by the app's storage adapter (e.g. venue map images), ke
 | `id` | text (15-char) | Primary key. | No | `"f1g2h3i4j5k6l7m"` |
 | `path` | text | Logical path the app looks the file up by (app-level convention, e.g. `"maps/stadium.png"`). Intended to be unique per path, though uniqueness is enforced by the app's find-or-create logic rather than a documented DB constraint. | No (required) | `"maps/stadium.png"` |
 | `file` | file | The uploaded binary. Served at `/api/files/_storage/{id}/{filename}`. | Yes | `"stadium_a1b2.png"` |
+| `owner` | text | The `users` id of the account that uploaded it. Empty on files from before this field. | Yes | `"a1b2c3d4e5f6g7h"` |
 
 ### 3.6 `settings`
 
@@ -163,11 +187,12 @@ Small key/value store for org-wide configuration (currently used for the certifi
 | `id` | text (15-char) | Primary key. | No | `"s1t2u3v4w5x6y7z"` |
 | `key` | text | Setting name. Observed value: `"certifications"`. | No (required) | `"certifications"` |
 | `list` | json (`string[]`) | Value for the setting. For `"certifications"`, the list of certification labels offered in the UI. | Yes | `["CPR","EMT-B","EMT-P","RN","MD/DO"]` |
+| `value` | json | Value of a setting that isn't a list, such as the security settings or the role permissions. | Yes | `{"deleteEndedAfterDays":365}` |
 
 
 ### 3.6.1 `roster`
 
-The organization's staff roster (the Roster page, `src/lib/roster.ts`). Admins only, to read as well as write (Firestore: `roster/{personId}`).
+The organization's staff roster (the Roster page, `src/lib/roster.ts`; Firestore: `roster/{personId}`). Only admins write. A role with "See the whole roster" reads every entry, and anyone else reads the entry with their own email.
 
 | Field | Type | Description | Nullable | Example |
 |---|---|---|---|---|
@@ -179,8 +204,64 @@ The organization's staff roster (the Roster page, `src/lib/roster.ts`). Admins o
 | `region` | text (≤80) | City or region. | Yes | `"Berkeley"` |
 | `email` | text (≤120) | Contact email. | Yes | `"jane@example.org"` |
 | `phone` | text (≤40) | Contact phone. | Yes | `"555-0100"` |
-| `notes` | text (≤1000) | Free-text notes. | Yes | `"Bilingual (Spanish)"` |
+| `notes` | text (≤1000) | No longer written: notes are in `rosterNotes`. Older entries may still have it. | Yes | `"Bilingual (Spanish)"` |
 | `updatedAt` | number | Epoch ms of the last edit. | Yes | `1764000000000` |
+| `role` | text (≤20) | The person's member role, set on their account too when they have one. | Yes | `"dispatcher"` |
+
+### 3.6.2 `rosterNotes`
+
+Free-text notes about a person on the roster, apart from the roster because only admins read them. `id` is the `roster` record's id.
+
+| Field | Type | Description | Nullable | Example |
+|---|---|---|---|---|
+| `id` | text (15-char) | The person's `roster` id. | No | `"r1s2t3u4v5w6x7y"` |
+| `notes` | text (≤1000) | The notes. | Yes | `"Bilingual (Spanish)"` |
+
+### 3.6.3 `calendar`
+
+One small entry per event (`src/lib/calendar.ts`), so everyone signed in sees what is on without reading the event itself. Only admins write. `id` is the event's id.
+
+| Field | Type | Description | Nullable | Example |
+|---|---|---|---|---|
+| `id` | text (15-char) | The event's id. | No | `"e1f2g3h4i5j6k7l"` |
+| `eventId` | text | The event's id again. | Yes | `"e1f2g3h4i5j6k7l"` |
+| `name` | text (≤200) | Event name. | Yes | `"Summer Festival 2026"` |
+| `day` | text (≤10) | `YYYY-MM-DD`. | Yes | `"2026-08-15"` |
+| `venueId` | text | The venue's id. | Yes | `"m3n4o5p6q7r8s9t"` |
+| `venueName` | text (≤200) | The venue's name. | Yes | `"Downtown Stadium"` |
+| `status` | text (≤20) | Where the event is in its run. | Yes | `"scheduled"` |
+| `scheduleStart`, `scheduleEnd` | number | The event's start and end, epoch ms. | Yes | `1765990000000` |
+| `callTime` | text (≤5) | When staff should arrive, `HH:MM`. | Yes | `"07:30"` |
+| `updatedAt` | number | Epoch ms of the last change. | Yes | `1764000000000` |
+
+### 3.6.4 `audit`
+
+The audit log (`src/lib/services/audit.ts`). An account adds rows only as itself, admins read them all, an event's owner reads the rows about that event, and no one edits or deletes one.
+
+| Field | Type | Description | Nullable | Example |
+|---|---|---|---|---|
+| `id` | text (15-char) | Primary key. | No | `"u1v2w3x4y5z6a7b"` |
+| `t` | number | When, epoch ms. | No (required) | `1766000000000` |
+| `uid` | text | `id` of the account that did it. | No (required) | `"a1b2c3d4e5f6g7h"` |
+| `actor` | text | That account's email. | Yes | `"jane@example.org"` |
+| `action` | text (≤64) | What was done. | No (required) | `"event.end"` |
+| `target` | text (≤200) | What it was done to: an event name, an email, a setting key. | Yes | `"Summer Festival 2026"` |
+| `eventId` | text | The event it is about. | Yes | `"e1f2g3h4i5j6k7l"` |
+| `detail` | text (≤500) | A short note. Never patient details. | Yes | `"role: responder to dispatcher"` |
+
+### 3.6.5 `dispatchVocabularyPresets`
+
+Dispatch language presets people made (`src/lib/dispatchVocabulary`). Everyone signed in reads them; the creator or an admin changes one.
+
+| Field | Type | Description | Nullable | Example |
+|---|---|---|---|---|
+| `id` | text (15-char) | Primary key. | No | `"p1q2r3s4t5u6v7w"` |
+| `name` | text (≤200) | The preset's name. | Yes | `"Our terms"` |
+| `terms` | json (`Record<string, string>`) | Every term, not only the changed ones. | Yes | `{"Call":"Job"}` |
+| `createdBy` | text | `id` of the account that made it. | Yes | `"a1b2c3d4e5f6g7h"` |
+| `createdByName` | text (≤200) | That account's name. | Yes | `"Jane Doe"` |
+| `basedOn` | text | The preset it was copied from. | Yes | `"ems-standard"` |
+| `createdAt` | number | Epoch ms. | Yes | `1764000000000` |
 
 ### 3.7 Embedded JSON sub-shapes (nested inside `venues` and `events`)
 
@@ -267,19 +348,15 @@ Equipment custody (optional, on event equipment; written by `src/lib/equipmentCu
 **`InteractionSession`**: `sessionId`, `eventId`, `startTime` (epoch ms), `endTime?` (epoch ms), `mouseClicks: {timestamp:number}[]`, `keyStrokes: {timestamp:number}[]`.
 
 
-## 4. Fields present in the app's TypeScript types but not in this PocketBase schema
+## 4. Fields in the app's TypeScript types that PocketBase doesn't have
 
-`src/app/types.ts`'s `Event` interface also declares `createdAt`, `postingStart`/`postingEnd`, `scheduleStart`/`scheduleEnd`, `startTime`/`endTime` and `start`/`end`. None of these appear in the `events` collection's actual field list (`scripts/setup-pocketbase.js`, `tests/e2e/pb_migrations/…created_events.js`). CrowdCAD supports both a Firebase and a PocketBase backend behind a common interface, and these fields appear to be write-only leftovers for the Firebase path: since PocketBase silently drops unknown fields on create/update (§2.2), sending them to a PocketBase-backed deployment has no effect. They are neither persisted nor returned. Do not rely on them being present in PocketBase `events` records.
-
-`isOrgEvent`, `ended` and `endedAt` **are** schema-backed `events` fields (§3.3). PocketBase persists them, unlike the Firebase-only fields listed above.
-
-`clinics` **is** a schema-backed `json` field on `events` (added alongside multi-clinic support) and persists on PocketBase. Same for `dispatchZones` (added alongside map zones support) and `mci` (added alongside MCI mode).
+`src/app/types.ts`'s `Event` also declares `postingStart`/`postingEnd`, `startTime`/`endTime` and `start`/`end`. They are read from old Firebase events made before `scheduleStart` and `scheduleEnd`, and nothing writes them. PocketBase silently drops them. Every other field of `Event` and `Venue` is saved on both backends.
 
 ## 5. Notes
 
-- **Timestamp format**: There is no PocketBase `date`/`autodate` field type in use anywhere in this schema. `events.date` is a plain `text` field populated by the frontend with `new Date(...).toISOString()`, which is ISO 8601 in UTC, e.g. `"2026-08-15T00:00:00.000Z"`. Timestamps inside JSON sub-objects (`Call.log[].timestamp`, `Staff.log[].timestamp`, `InteractionSession.startTime/endTime`, `MouseClickLog.timestamp`, `KeyStrokeLog.timestamp`) are JS epoch milliseconds (numbers). The format depends on where the value originates.
-- **No `created`/`updated` audit fields**: unlike PocketBase's usual default, none of the five custom collections define `created`/`updated` autodate fields, so there is no built-in record of when a `venues`/`events`/`dispatchLogs`/`_storage`/`settings` row was created or last modified.
+- **Timestamp format**: `events.savedAt` is the only PocketBase `autodate` field, and there are no `date` fields. `events.date` is a plain `text` field populated by the frontend with `new Date(...).toISOString()`, which is ISO 8601 in UTC, e.g. `"2026-08-15T00:00:00.000Z"`. Timestamps inside JSON sub-objects (`Call.log[].timestamp`, `Staff.log[].timestamp`, `InteractionSession.startTime/endTime`, `MouseClickLog.timestamp`, `KeyStrokeLog.timestamp`) are JS epoch milliseconds (numbers). The format depends on where the value originates.
+- **No `created`/`updated` fields**: the custom collections don't define PocketBase's usual `created`/`updated` pair. `events` has `savedAt` (§3.3), and `roster` and `calendar` have an `updatedAt` the app writes.
 - **ID conventions**: every collection's primary key (`id`) is a 15-character lowercase alphanumeric string (`^[a-z0-9]{15}$`), auto-generated by PocketBase. Cross-references between collections (`events.userId`, `venues.userId`, `dispatchLogs.eventId`, `Call.duplicateOf`, `Call.clinicId`) are stored as plain text copies of the referenced id. None of them are PocketBase `relation` fields, so referential integrity (e.g. cascading delete, existence checks) is not enforced by the database.
 - **No soft deletes**: `deleteDocument` issues a real PocketBase `DELETE`; there is no `deleted`/`isDeleted` flag or tombstone record in any collection. Deletion is permanent.
-- **Access control is enforced by PocketBase itself for most collections**: as detailed in §2.3, `venues`/`events`/`dispatchLogs` restrict create/update/delete (and, for `dispatchLogs`, list/view too) to the owning user or an admin, with `events` additionally allowing a `sharedWith`/`isOrgEvent` member to write non-protected fields. `_storage` is the one collection where any authenticated user can read/write any record via the raw API with no ownership check. An integration talking to the API directly should treat `_storage` records as open to every signed-in user, and should expect `venues`/`events`/`dispatchLogs` writes outside these rules to fail with `403`.
+- **Access control is enforced by PocketBase itself for most collections**: as detailed in §2.3, `venues`/`events`/`dispatchLogs` restrict create/update/delete (and, for `dispatchLogs`, list/view too) to the owning user or an admin, with `events` additionally allowing a `sharedWith`/`isOrgEvent` member to write non-protected fields. `_storage` files are replaced and deleted only by whoever uploaded them or an admin. `sharedWith` is matched against whole addresses, and only its first 100 entries are read. An integration talking to the API directly should expect writes outside these rules to fail with `403` or `404`.
 - **JSON fields are schemaless in PocketBase**: all `json`-typed fields (venue/staff/calls/equipment/etc.) are validated only by the frontend's TypeScript types in `src/app/types.ts`. A non-CrowdCAD client can write any JSON shape into them without the server rejecting it.

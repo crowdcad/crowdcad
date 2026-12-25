@@ -35,6 +35,15 @@ Feature: Working without the server
     When I discard the refused change
     Then the board status should say "Connected"
 
+  Scenario: A full event says so and keeps what was typed
+    Given the event has no room left
+    When I open the quick call modal
+    And I log a call with location "Late Gate" and complaint "Dizzy"
+    Then the board status should say "1 not saved"
+    When I open the unsent changes
+    Then the unsent changes should say "This event is full"
+    And the unsent changes should say "Late Gate"
+
   Scenario: The dispatcher is told when the browser can't keep a change
     When this browser's storage is full
     And the browser goes offline

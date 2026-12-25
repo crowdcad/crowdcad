@@ -3,8 +3,9 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { firstOf } from '@/extensions';
-import { authService, SecondFactorRequiredError } from '@/lib/services';
+import { authService, SecondFactorRequiredError, SecondFactorSetupRequiredError } from '@/lib/services';
 import { authErrorMessage } from '@/lib/authMessages';
+import { setAuthCookie } from '@/lib/authCookie';
 import {
   ModalHeader,
   ModalBody,
@@ -13,6 +14,7 @@ import {
   Input,
 } from '@heroui/react';
 import { LABELED_FIELD_CLASSNAMES } from '@/components/ui/fieldClassNames';
+import { SecondFactorSetupFlow } from '@/components/auth/secondfactor';
 import AppDialog from '@/components/ui/overlay/AppDialog';
 
 interface LoginModalProps {
@@ -42,6 +44,10 @@ export default function LoginModal({
   // Two-step sign-in: the prompt from SecondFactorRequiredError, then the code.
   const [codePrompt, setCodePrompt] = useState<string | null>(null);
   const [code, setCode] = useState('');
+  /** Why an authenticator app has to be set up before this account can sign in. */
+  const [setupPrompt, setSetupPrompt] = useState<string | null>(null);
+  /** False when the server sends no email, so "Forgot password?" says who to ask. */
+  const [canEmail, setCanEmail] = useState(true);
 
   // Reset state when modal opens/closes
   useEffect(() => {
@@ -56,6 +62,7 @@ export default function LoginModal({
       setResetMessage(null);
       setCodePrompt(null);
       setCode('');
+      setSetupPrompt(null);
     }
   }, [open, initialError]);
 
@@ -68,7 +75,30 @@ export default function LoginModal({
     setResetMessage(null);
     setCodePrompt(null);
     setCode('');
+    setSetupPrompt(null);
   }, [mode]);
+
+  useEffect(() => {
+    if (showForgotPassword) authService.canEmailPasswordReset().then(setCanEmail, () => setCanEmail(true));
+  }, [showForgotPassword]);
+
+  const enter = () => {
+    setAuthCookie(true);
+
+    router.refresh();
+    onClose();
+
+    const redirectPath = sessionStorage.getItem('redirectPath');
+    const confined = mode === 'login' ? firstOf((x) => x.auth?.confinedTo?.(firstOf((y) => y.auth?.signInEmail?.(email)) ?? email)) : null;
+    if (confined) {
+      router.push(confined.home);
+    } else if (redirectPath) {
+      sessionStorage.removeItem('redirectPath');
+      router.push(redirectPath);
+    } else {
+      router.push('/venues/selection');
+    }
+  };
 
   const handleSubmit = async () => {
     if (submitting) return;
@@ -94,23 +124,10 @@ export default function LoginModal({
         await authService.signUp(email, password);
       }
 
-      document.cookie = 'ccad_auth=1; Max-Age=604800; Path=/; SameSite=Lax';
-
-      router.refresh();
-      onClose();
-
-      const redirectPath = sessionStorage.getItem('redirectPath');
-      const confined = mode === 'login' ? firstOf((x) => x.auth?.confinedTo?.(firstOf((y) => y.auth?.signInEmail?.(email)) ?? email)) : null;
-      if (confined) {
-        router.push(confined.home);
-      } else if (redirectPath) {
-        sessionStorage.removeItem('redirectPath');
-        router.push(redirectPath);
-      } else {
-        router.push('/venues/selection');
-      }
+      enter();
     } catch (err: unknown) {
       if (err instanceof SecondFactorRequiredError) setCodePrompt(err.message);
+      else if (err instanceof SecondFactorSetupRequiredError) setSetupPrompt(err.message);
       else if (codePrompt) setError(authErrorMessage(err));
       else if (err instanceof Error) setError(err.message);
       else setError('Authentication failed');
@@ -144,14 +161,19 @@ export default function LoginModal({
   const inputClassNames = LABELED_FIELD_CLASSNAMES;
 
   return (
-    <AppDialog isOpen={open} onClose={onClose}>
+    <AppDialog isOpen={open} onClose={onClose} isDismissable={!setupPrompt}>
         {(close) => (
           <>
             <ModalHeader className="text-2xl font-bold text-surface">
-              {showForgotPassword ? 'Reset Password' : codePrompt ? 'Two-step sign-in' : mode === 'login' ? 'Login' : 'Create an Account'}
+              {showForgotPassword ? 'Reset Password' : codePrompt || setupPrompt ? 'Two-step sign-in' : mode === 'login' ? 'Login' : 'Create an Account'}
             </ModalHeader>
 
-            {codePrompt ? (
+            {setupPrompt ? (
+              <ModalBody className="gap-4 pb-5">
+                <p className="text-sm text-surface-light/80">{setupPrompt}</p>
+                <SecondFactorSetupFlow method="app" confirmed onDone={enter} onCancel={onClose} />
+              </ModalBody>
+            ) : codePrompt ? (
               <ModalBody>
                 <p className="text-sm text-surface-light/80">{codePrompt}</p>
                 <Input
@@ -177,9 +199,11 @@ export default function LoginModal({
             ) : showForgotPassword ? (
               <ModalBody>
                 <p className="text-sm text-surface-light/80">
-                  Enter your account email and we&apos;ll send you a link to reset your password.
+                  {canEmail
+                    ? "Enter your account email and we'll send you a link to reset your password."
+                    : "This server doesn't send email. Ask one of your administrators for a password reset link (Settings > People)."}
                 </p>
-                <Input
+                {canEmail && <Input
                   label="Email Address"
                   labelPlacement="inside"
                   variant="flat"
@@ -194,7 +218,7 @@ export default function LoginModal({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleSendResetEmail();
                   }}
-                />
+                />}
 
                 {resetMessage && (
                   <p className="text-sm text-surface-light">{resetMessage}</p>
@@ -240,6 +264,7 @@ export default function LoginModal({
                   size="lg"
                   radius="lg"
                   type="password"
+                  description={mode === 'signup' ? '12 characters or more. A few unrelated words work well.' : undefined}
                   classNames={inputClassNames}
                   value={password}
                   onValueChange={setPassword}
@@ -310,7 +335,7 @@ export default function LoginModal({
               </ModalBody>
             )}
 
-            <ModalFooter className="flex justify-end gap-2">
+            {!setupPrompt && <ModalFooter className="flex justify-end gap-2">
               <Button
                 onPress={() => {
                   close();
@@ -322,7 +347,7 @@ export default function LoginModal({
               >
                 Cancel
               </Button>
-              {showForgotPassword ? (
+              {showForgotPassword && !canEmail ? null : showForgotPassword ? (
                 <Button
                   onPress={handleSendResetEmail}
                   radius="lg"
@@ -343,7 +368,7 @@ export default function LoginModal({
                 {codePrompt ? 'Verify' : mode === 'login' ? 'Login' : 'Sign Up'}
               </Button>
               )}
-            </ModalFooter>
+            </ModalFooter>}
           </>
         )}
     </AppDialog>

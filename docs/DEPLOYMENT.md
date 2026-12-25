@@ -1,9 +1,11 @@
 # Deployment and Self-Hosting Guide
 
-CrowdCAD supports two backends. Both are maintained in parallel and selected with `NEXT_PUBLIC_BACKEND` (`firebase` or `pocketbase`). This guide helps you choose one. Each setup guide then covers everything through a running deployment:
+CrowdCAD supports two backends. Both are maintained in parallel and selected with `NEXT_PUBLIC_BACKEND` (`firebase` or `pocketbase`).
+
+This guide compares them. Each setup guide covers everything through a running deployment:
 
 - [`SETUP_FIREBASE.md`](SETUP_FIREBASE.md): managed cloud backend on Firebase and Google Cloud
-- [`SETUP_POCKETBASE.md`](SETUP_POCKETBASE.md): self-hosted backend on your own machine or LAN, run with Docker
+- [`SETUP_POCKETBASE.md`](SETUP_POCKETBASE.md): self-hosted backend on the organization's own machine or LAN, run with Docker
 
 Beginner-friendly versions of both guides, with separate Mac and Windows steps, are at [crowdcad.org/docs](https://crowdcad.org/docs).
 
@@ -11,7 +13,7 @@ Beginner-friendly versions of both guides, with separate Mac and Windows steps, 
 
 `NEXT_PUBLIC_TAK_BASEMAPS` and `NEXT_PUBLIC_TAK_GEOCODER_URL` choose the basemaps and place search used for maps and aligning them. Both default to open OpenStreetMap-based services and accept `off`, which stops requests to outside map services. See `.env.example` and decision D55.
 
-## Choosing a backend
+## Backend comparison
 
 | | **Firebase** | **PocketBase** |
 |---|---|---|
@@ -25,9 +27,9 @@ Beginner-friendly versions of both guides, with separate Mac and Windows steps, 
 
 The choice depends on your infrastructure, compliance and operational needs. The app's features are the same on both backends.
 
-## Fork and clone
+## Repository and fork
 
-Fork [crowdcad/crowdcad](https://github.com/crowdcad/crowdcad) on GitHub, whichever backend you choose. A fork keeps your changes attributable, gives you a place to commit organization-specific configuration and lets you pull future releases from `upstream`:
+Both backends start from a fork of [crowdcad/crowdcad](https://github.com/crowdcad/crowdcad) on GitHub. A fork keeps changes attributable, holds organization-specific configuration and receives future releases from `upstream`.
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/crowdcad.git
@@ -35,11 +37,11 @@ cd crowdcad
 git remote add upstream https://github.com/crowdcad/crowdcad.git
 ```
 
-Common prerequisites are Git and Node.js 22 or newer. PocketBase also needs Docker Desktop.
+**Prerequisites.** Git and Node.js 22 or newer. PocketBase also needs Docker Desktop.
 
-## Staying up to date
+## Updates
 
-Releases are listed in [`CHANGELOG.md`](../CHANGELOG.md). To update a fork:
+Releases are listed in [`CHANGELOG.md`](../CHANGELOG.md). The update of a fork:
 
 ```bash
 git fetch upstream
@@ -48,24 +50,27 @@ git push origin main
 npm install
 ```
 
-Then follow the redeploy steps in your backend's guide. PocketBase reruns `setup-pocketbase.js` and rebuilds the containers. Firebase redeploys `firestore.rules` and rebuilds the app.
+The rest depends on the backend:
+
+- **PocketBase:** a rebuild of the containers and a new run of `setup-pocketbase.js` ([details](SETUP_POCKETBASE.md#updates))
+- **Firebase:** a new deploy of `firestore.rules` and a rebuild of the app ([details](SETUP_FIREBASE.md#updates))
 
 ## Operational guidance for both backends
 
-- **Access control.** Firebase enforces access with Firestore and Storage rules. PocketBase enforces it with collection rules applied by `scripts/setup-pocketbase.js`. Test them before real users sign in.
-- **Authentication.** Require strong passwords, and MFA on admin accounts where the backend supports it.
-- **Telemetry and logs.** Set `DISABLE_TELEMETRY=true` in production and review custom code for `console.log` or analytics calls that could capture PHI.
-- **Backups.** Turn on backups and point-in-time recovery before the first real event, and test a restore ([COMPLIANCE.md](COMPLIANCE.md#backups-and-recovery)). Under Firebase, confirm they are covered by the BAA when handling PHI.
-- **Event days.** Don't deploy app updates or rules changes while an event is running ([COMPLIANCE.md](COMPLIANCE.md#before-and-during-an-event)).
-- **Least privilege.** Scope service accounts and admin roles narrowly.
+- **Access control.** Firebase enforces access with Firestore and Storage rules. PocketBase enforces it with the collection rules from `scripts/setup-pocketbase.js`. Rule tests come before real users.
+- **Authentication.** Strong passwords for everyone, and MFA on admin accounts where the backend supports it.
+- **Telemetry and logs.** `DISABLE_TELEMETRY=true` in production. Custom code needs a review for `console.log` or analytics calls that could capture PHI.
+- **Backups.** Backups and point-in-time recovery on before the first real event, with a tested restore ([COMPLIANCE.md](COMPLIANCE.md#backups-and-recovery)). On Firebase with PHI, the BAA must cover them.
+- **Event days.** No app updates or rule changes while an event is running ([COMPLIANCE.md](COMPLIANCE.md#before-and-during-an-event)).
+- **Least privilege.** Narrow scopes for service accounts and admin roles.
 
 ## Post-deploy checks
 
-- Sign in, create a venue, create an event and log a test call.
-- Confirm the security rules or collection rules are active in the production environment.
-- Open the app from a second device on the network your team will use.
+- A sign-in, a new venue, a new event and a test call all work.
+- The security rules or collection rules are active in production.
+- The app opens on a second device on the team's network.
 
 ## Notes
 
-- Each organization supplies its own backend. Never reuse another organization's Firebase project or PocketBase instance.
+- Each organization supplies its own backend. Firebase projects and PocketBase instances are never shared between organizations.
 - Maintainer-hosted SaaS would require a separate BAA and an operational HIPAA program on the maintainer side, independent of which backend you self-host.

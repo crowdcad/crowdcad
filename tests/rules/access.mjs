@@ -67,6 +67,11 @@ for (const f of ['userId', 'sharedWith', 'ended', 'legalHold']) {
   const value = f === 'sharedWith' ? ['me@x.org'] : f === 'userId' ? 'shared1' : true;
   expect(`shared user can't change ${f}`, await update(shared, 'events/e1', { [f]: value }), false);
 }
+// Its own organization would make a shared user an organization member of the event, with the owner's rights.
+await seed('organizations/sharedorg', { members: ['shared1'] });
+await seed('events/enoorg', { userId: 'owner1', name: 'No org', sharedWith: ['shared@x.org'], ended: false, calls: [] });
+expect("shared user can't move an event to its own organization", await update(shared, 'events/enoorg', { orgId: 'sharedorg' }), false);
+expect("shared user can't change an event's organization", await update(shared, 'events/e1', { orgId: 'sharedorg' }), false);
 expect("stranger can't update", await update(stranger, 'events/e1', { calls: [] }), false);
 expect('owner places a legal hold', await update(owner, 'events/e1', { legalHold: true, legalHoldAt: Date.now(), legalHoldBy: 'owner@x.org' }), true);
 expect("owner can't delete a held event", await call(owner, 'DELETE', 'events/e1'), false);
@@ -131,7 +136,7 @@ expect('a supervisor starts an event', await call(supervisor, 'POST', 'events', 
 expect('a supervisor reads an org event', await call(supervisor, 'GET', 'events/eorg'), true);
 expect("a responder can't make itself a dispatcher", await update(responder, 'users/responder1', { role: 'dispatcher' }), false);
 expect("a dispatcher can't change its own role", await update(owner, 'users/owner1', { role: 'supervisor' }), false);
-expect('a new account makes its record as a responder', await call(norecord, 'PATCH', 'users/norecord1', fields({ email: 'norecord@x.org', role: 'responder' })), true);
+expect('a new account makes its record as a responder', await call(norecord, 'PATCH', 'users/norecord1', fields({ email: 'norecord@x.org', role: 'responder', approvedEmail: '' })), true);
 await wipe('users/norecord1');
 expect("a new account can't make its record without a role", await call(norecord, 'PATCH', 'users/norecord1', fields({ email: 'norecord@x.org' })), false);
 expect("a new account can't make itself a dispatcher", await call(norecord, 'PATCH', 'users/norecord1', fields({ email: 'norecord@x.org', role: 'dispatcher' })), false);

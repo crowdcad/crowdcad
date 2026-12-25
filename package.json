@@ -1,6 +1,6 @@
 {
   "name": "dispatch-app",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -12,8 +12,8 @@
     "test:unit": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:rules": "firebase emulators:exec --only firestore --project demo-crowdcad \"node tests/rules/run.mjs\"",
-    "test:integration": "firebase emulators:exec --only firestore --project demo-crowdcad \"vitest run integration\"",
-    "test:pocketbase": "node scripts/scratch-pocketbase.mjs \"node tests/rules/pocketbase/access.mjs && vitest run integration\"",
+    "test:integration": "firebase emulators:exec --only firestore --project demo-crowdcad \"vitest run integration && cross-env CLEAR_TEST=1 vitest run clearAll\"",
+    "test:pocketbase": "node scripts/scratch-pocketbase.mjs \"node tests/rules/pocketbase/shared.mjs && node tests/rules/pocketbase/access.mjs && node tests/rules/pocketbase/two-step.mjs && node tests/rules/pocketbase/accounts.mjs && vitest run integration && cross-env CLEAR_TEST=1 vitest run clearAll\"",
     "bddgen": "bddgen",
     "test:e2e": "bddgen && playwright test",
     "test:e2e:ui": "bddgen && playwright test --ui",

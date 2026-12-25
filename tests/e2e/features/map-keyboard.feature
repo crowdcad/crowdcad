@@ -47,3 +47,15 @@ Feature: Map editing from the keyboard
     And I press "ArrowUp" 2 times and "ArrowRight" on the live map
     And I press "ArrowRight" 2 times and "Enter" on the live map
     Then I should see the text "Area complete with 3 points."
+
+  Scenario: An area can be finished while the street map can't load
+    # The points and the first one's open circle have to show without it.
+    Given the map service stops answering
+    And I navigate to "/lite/create"
+    When I open the Lite map step for "Keyboard Offline"
+    And I press "ArrowRight" 2 times and "Enter" on the live map
+    And I press "ArrowDown" 2 times and "Enter" on the live map
+    And I press "ArrowLeft" 3 times and "Enter" on the live map
+    And I press "ArrowUp" 2 times and "ArrowRight" on the live map
+    And I press "ArrowRight" 2 times and "Enter" on the live map
+    Then I should see the text "Area complete with 3 points."

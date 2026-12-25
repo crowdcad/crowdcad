@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import path from 'path';
 import dotenv from 'dotenv';
 
@@ -8,7 +9,6 @@ const ADMIN_EMAIL = process.env.PB_E2E_ADMIN_EMAIL ?? 'admin@pbtest.local';
 const ADMIN_PASSWORD = process.env.PB_E2E_ADMIN_PASSWORD ?? 'Admin1234567890!';
 
 
-type FieldDef = { name: string; type: string; required?: boolean; options?: Record<string, unknown> };
 type AdminHeaders = { 'Content-Type': string; Authorization: string };
 
 async function pbFetch(apiPath: string, options: RequestInit = {}) {
@@ -29,37 +29,14 @@ async function getAdminToken(): Promise<string> {
   return token;
 }
 
-async function ensureBaseCollection(
-  headers: AdminHeaders,
-  name: string,
-  fields: FieldDef[],
-): Promise<void> {
-  // Empty-string rules = anyone (including authenticated users) can access.
-  // Fine for E2E test environment.
-  const rules = { listRule: '', viewRule: '', createRule: '', updateRule: '', deleteRule: '' };
-
-  const check = await pbFetch(`/api/collections/${name}`, { headers });
-  if (check.ok) {
-    // Collection exists — ensure the access rules are set correctly (first run may have created it without rules)
-    await pbFetch(`/api/collections/${name}`, {
-      method: 'PATCH',
-      headers,
-      body: JSON.stringify(rules),
-    });
-    return;
-  }
-  const create = await pbFetch('/api/collections', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ name, type: 'base', fields, ...rules }),
+/** The setup every install runs, so the tests get the same fields and access rules (scripts/pocketbase-schema.js). */
+function runSetupScript(): void {
+  const setup = spawnSync(process.execPath, [path.join(__dirname, '../../scripts/setup-pocketbase.js')], {
+    // Named here, so a developer's own .env.local can't point the script at a real server.
+    env: { ...process.env, PB_URL, PB_ADMIN_EMAIL: ADMIN_EMAIL, PB_ADMIN_PASSWORD: ADMIN_PASSWORD },
+    encoding: 'utf8',
   });
-  if (!create.ok) {
-    const body = await create.text();
-    throw new Error(
-      `[global-setup:pb] Failed to create collection '${name}': ${create.status} — ${body}`,
-    );
-  }
-  console.log(`[global-setup:pb] Created collection: ${name}`);
+  if (setup.status !== 0) throw new Error(`[global-setup:pb] setup-pocketbase.js failed:\n${setup.stdout}\n${setup.stderr}`);
 }
 
 async function wipeCollection(headers: AdminHeaders, col: string): Promise<void> {
@@ -109,24 +86,6 @@ async function ensureTestUser(
   }
 }
 
-async function ensureField(
-  headers: AdminHeaders,
-  collectionName: string,
-  field: FieldDef,
-): Promise<void> {
-  const res = await pbFetch(`/api/collections/${collectionName}`, { headers });
-  if (!res.ok) return;
-  const collection = (await res.json()) as { fields?: Array<{ name: string }> };
-  const existing = collection.fields || [];
-  if (existing.some((f) => f.name === field.name)) return;
-
-  await pbFetch(`/api/collections/${collectionName}`, {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify({ fields: [...existing, field] }),
-  });
-}
-
 async function globalSetup(): Promise<void> {
   const email = process.env.E2E_TEST_EMAIL;
   const password = process.env.E2E_TEST_PASSWORD;
@@ -140,79 +99,7 @@ async function globalSetup(): Promise<void> {
     Authorization: `Bearer ${token}`,
   };
 
-  // Ensure all required collections exist (run in parallel — each is independent)
-  await Promise.all([
-    ensureBaseCollection(headers, 'venues', [
-      { name: 'name', type: 'text', required: true },
-      { name: 'userId', type: 'text' },
-      { name: 'equipment', type: 'json' },
-      { name: 'layers', type: 'json' },
-      { name: 'posts', type: 'json' },
-      { name: 'mapUrl', type: 'text' },
-      { name: 'sharedWith', type: 'json' },
-      { name: 'isOrgVenue', type: 'bool' },
-    ]),
-    ensureBaseCollection(headers, 'events', [
-      { name: 'name', type: 'text' },
-      { name: 'date', type: 'text' },
-      { name: 'userId', type: 'text' },
-      { name: 'venue', type: 'json' },
-      { name: 'sharedWith', type: 'json' },
-      { name: 'postingTimes', type: 'json' },
-      { name: 'staff', type: 'json' },
-      { name: 'supervisor', type: 'json' },
-      { name: 'calls', type: 'json' },
-      { name: 'status', type: 'text' },
-      { name: 'eventPosts', type: 'json' },
-      { name: 'eventEquipment', type: 'json' },
-      { name: 'pendingAssignments', type: 'json' },
-      { name: 'postAssignments', type: 'json' },
-      { name: 'interactionSessions', type: 'json' },
-    ]),
-    ensureBaseCollection(headers, '_storage', [
-      { name: 'path', type: 'text', required: true },
-      { name: 'file', type: 'file', options: { maxSelect: 1, maxSize: 52428800 } },
-    ]),
-    // The audit log (src/lib/services/audit.ts).
-    ensureBaseCollection(headers, 'audit', [
-      { name: 't', type: 'number', required: true },
-      { name: 'uid', type: 'text', required: true },
-      { name: 'actor', type: 'text' },
-      { name: 'action', type: 'text', required: true },
-      { name: 'target', type: 'text' },
-      { name: 'eventId', type: 'text' },
-      { name: 'detail', type: 'text' },
-    ]),
-    // Organization settings (Profile > Admin), one record per setting.
-    ensureBaseCollection(headers, 'settings', [
-      { name: 'key', type: 'text' },
-      { name: 'value', type: 'json' },
-    ]),
-    ensureBaseCollection(headers, 'dispatchLogs', [
-      { name: 'eventId', type: 'text' },
-      { name: 'data', type: 'json' },
-    ]),
-  ]);
-
-  // Covers .pb-data directories persisted from before this field existed —
-  // ensureBaseCollection only sets fields at creation time, not on existing collections.
-  await ensureField(headers, 'venues', { name: 'isOrgVenue', type: 'bool' });
-  await ensureField(headers, 'events', { name: 'ended', type: 'bool' });
-  // Surge settings and history, and when it was created.
-  await ensureField(headers, 'events', { name: 'createdAt', type: 'text' });
-  await ensureField(headers, 'events', { name: 'manualSurgeActive', type: 'bool' });
-  for (const name of ['surgeLimitPercent', 'pendingTransportSurgeThreshold', 'unassignedCallSurgeSeconds', 'manualSurgeStartedAt', 'surgeLog']) {
-    await ensureField(headers, 'events', { name, type: 'json' });
-  }
-  await ensureField(headers, 'venues', { name: 'offlineMaps', type: 'bool' });
-  await ensureField(headers, 'venues', { name: 'setupSteps', type: 'json' });
-  // Vehicles (src/lib/vehicles.ts).
-  for (const field of [{ name: 'vehiclesEnabled', type: 'bool' }, { name: 'vehicles', type: 'json' }]) await ensureField(headers, 'venues', field);
-  for (const field of [{ name: 'vehiclesEnabled', type: 'bool' }, { name: 'eventVehicles', type: 'json' }]) await ensureField(headers, 'events', field);
-  // Legal hold (tests/e2e/features/records.feature).
-  for (const field of [{ name: 'legalHold', type: 'bool' }, { name: 'legalHoldAt', type: 'number' }, { name: 'legalHoldBy', type: 'text' }, { name: 'attendance', type: 'number' }]) {
-    await ensureField(headers, 'events', field);
-  }
+  runSetupScript();
 
   // Wipe all data collections to ensure a clean state for every test run
   await Promise.all([

@@ -8,12 +8,20 @@ const byKey = (headers: Header[], key: string) => headers.find((h) => h.key === 
 describe('security headers', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it('ships the CSP report-only unless CSP_ENFORCE=on', () => {
-    expect(byKey(securityHeaders({ dev: false }), 'Content-Security-Policy-Report-Only')).toBeTruthy();
-    vi.stubEnv('CSP_ENFORCE', 'on');
+  it('enforces the CSP unless CSP_ENFORCE=off', () => {
     const enforced = securityHeaders({ dev: false });
     expect(byKey(enforced, 'Content-Security-Policy')).toBeTruthy();
     expect(byKey(enforced, 'Content-Security-Policy-Report-Only')).toBeUndefined();
+    vi.stubEnv('CSP_ENFORCE', 'off');
+    const reporting = securityHeaders({ dev: false });
+    expect(byKey(reporting, 'Content-Security-Policy')).toBeUndefined();
+    expect(byKey(reporting, 'Content-Security-Policy-Report-Only')).toBeTruthy();
+  });
+
+  it('lets the map load images made in the browser, and never any host', () => {
+    const connect = byKey(securityHeaders({ dev: false }), 'Content-Security-Policy')!.split('; ').find((d) => d.startsWith('connect-src'))!.split(' ');
+    expect(connect).toEqual(expect.arrayContaining(['data:', 'blob:']));
+    for (const open of ['*', 'https:', 'http:', 'wss:']) expect(connect).not.toContain(open);
   });
 
   it('blocks framing and sends HSTS in production only', () => {

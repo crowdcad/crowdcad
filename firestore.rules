@@ -114,14 +114,22 @@ service cloud.firestore {
     // `role` (src/lib/roles.ts) is carved out the same way: an account makes
     // its own record only as a responder and never changes its own role;
     // only an admin sets it.
+    //
+    // `approvedEmail` (emailTrusted, below) is an admin's word that the
+    // address is the person's own, so an account always starts with it empty
+    // and never sets it. `email` and `emailVerified` only follow what the
+    // sign-in token says.
     match /users/{userId} {
       allow read: if (signedInFirstStep() && request.auth.uid == userId) || isRequestingUserAdmin();
       allow create: if signedInFirstStep() && request.auth.uid == userId &&
         request.resource.data.get('isAdmin', false) == false &&
-        request.resource.data.get('role', '') == 'responder';
+        request.resource.data.get('role', '') == 'responder' &&
+        request.resource.data.get('approvedEmail', null) == '' &&
+        (request.resource.data.get('emailVerified', false) == false || emailVerified());
       allow update: if isRequestingUserAdmin() ||
         (signedInFirstStep() && request.auth.uid == userId &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'role']));
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'role', 'approvedEmail']) &&
+          isOwnEmailChange());
       allow delete: if signedIn() &&
         (request.auth.uid == userId || isRequestingUserAdmin());
     }
@@ -176,7 +184,7 @@ service cloud.firestore {
     // Notes are kept apart (rosterNotes), for admins only.
     match /roster/{personId} {
       allow read: if isRequestingUserAdmin() || (signedIn() && roleMay('viewRoster')) ||
-        (signedIn() && request.auth.token.email != null &&
+        (signedIn() && request.auth.token.email != null && emailTrusted() &&
          resource.data.get('email', '') == request.auth.token.email.lower());
       allow write: if isRequestingUserAdmin();
     }
@@ -216,6 +224,36 @@ service cloud.firestore {
       return signedIn() && adminMfaOk() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdmin', false) == true;
+    }
+
+    function emailVerified() {
+      return request.auth.token.get('email_verified', false) == true;
+    }
+
+    // The requester's address is known to be theirs. Anyone can sign up with
+    // any address, so what's shared by address needs this too: confirmed by
+    // email, or approved by an admin (`approvedEmail` on the user record, kept
+    // as the address so it ends if the account's address changes). A record
+    // without that field is an account from before this was checked, which
+    // keeps the address it had. Mirrored in scripts/pocketbase-rules.js.
+    function emailTrusted() {
+      return emailVerified() || emailApproved();
+    }
+
+    function emailApproved() {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      let user = exists(path) ? get(path).data : {'approvedEmail': ''};
+      let approved = user.get('approvedEmail', user.get('email', ''));
+      return approved is string && approved != '' && approved.lower() == request.auth.token.email.lower();
+    }
+
+    // An account changes `email` on its own record only to the confirmed
+    // address it signed in with, and says it's confirmed only when it is.
+    function isOwnEmailChange() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return !changed.hasAny(['email', 'emailVerified']) || (emailVerified() &&
+        request.resource.data.get('email', '') is string &&
+        request.resource.data.get('email', '').lower() == request.auth.token.email.lower());
     }
 
     // Member roles (src/lib/roles.ts, Settings > Roles). Admins may do
@@ -369,7 +407,8 @@ service cloud.firestore {
       return signedIn() &&
         ('email' in request.auth.token) && request.auth.token.email is string &&
         'sharedWith' in resource.data &&
-        request.auth.token.email.lower() in resource.data.sharedWith;
+        request.auth.token.email.lower() in resource.data.sharedWith &&
+        emailTrusted();
     }
 
     function isVenueOwner() {
@@ -394,7 +433,8 @@ service cloud.firestore {
       return signedIn() &&
         ('email' in request.auth.token) && request.auth.token.email is string &&
         'sharedWith' in resource.data &&
-        request.auth.token.email.lower() in resource.data.sharedWith;
+        request.auth.token.email.lower() in resource.data.sharedWith &&
+        emailTrusted();
     }
 
     // isOrgEvent makes a show visible to and dispatchable by every member of
@@ -407,11 +447,11 @@ service cloud.firestore {
     // The event fields a non-owner, non-admin writer (a shared user, or an
     // org member via isEventOrgShow) must not be able to change: who owns
     // the event, who it's shared with, whether it's an org-wide show,
-    // whether/when it's ended, its map mode (`mapMode`) and its legal hold.
+    // whether/when it's ended, its organization (`orgId`: its members get the owner's rights), its map mode (`mapMode`) and its legal hold.
     // See the events match block above for why.
     function isEventProtectedFieldsUnchanged() {
       return !request.resource.data.diff(resource.data).affectedKeys()
-        .hasAny(['userId', 'sharedWith', 'isOrgEvent', 'ended', 'endedAt', 'mapMode', 'legalHold', 'legalHoldAt', 'legalHoldBy'
+        .hasAny(['userId', 'orgId', 'sharedWith', 'isOrgEvent', 'ended', 'endedAt', 'mapMode', 'legalHold', 'legalHoldAt', 'legalHoldBy'
         ]);
     }
 

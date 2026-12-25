@@ -29,11 +29,14 @@ export const AUDIT_FIELDS = ['t', 'uid', 'actor', 'action', 'target', 'eventId',
 export type AuditAction =
   | 'auth.signIn'
   | 'auth.signOut'
+  | 'auth.signOutEverywhere'
   | 'auth.unlock'
   | 'account.passwordChange'
   | 'account.secondFactorSetup'
   | 'account.secondFactorRemove'
+  | 'account.recoveryCodes'
   | 'account.delete'
+  | 'account.export'
   | 'event.create'
   | 'event.end'
   | 'event.delete'
@@ -46,8 +49,17 @@ export type AuditAction =
   | 'admin.grant'
   | 'admin.revoke'
   | 'admin.deleteUser'
+  | 'admin.approveEmail'
+  | 'admin.unapproveEmail'
+  // Written by the PocketBase server itself (pb_hooks/two-step/lib.js).
+  | 'admin.resetTwoStep'
+  | 'admin.passwordLink'
+  | 'auth.recoveryCode'
+  | 'auth.passwordLock'
   | 'role.change'
   | 'settings.change'
+  | 'records.export'
+  | 'records.clear'
   | 'audit.export';
 
 export interface AuditEntry {
@@ -153,6 +165,8 @@ export function withAuthAudit(auth: IAuthService, log: AuditLog): IAuthService {
       await log.record({ action: 'auth.signOut' });
       await auth.signOut();
     },
+    // The server records this one itself.
+    signOutEverywhere: () => auth.signOutEverywhere(),
     onAuthStateChanged: (callback) => auth.onAuthStateChanged(callback),
     updateProfile: (updates) => auth.updateProfile(updates),
     async updatePassword(currentPassword, newPassword) {
@@ -176,20 +190,48 @@ export function withAuthAudit(auth: IAuthService, log: AuditLog): IAuthService {
     secondFactorStatus: () => auth.secondFactorStatus(),
     startSecondFactorSetup: () => auth.startSecondFactorSetup(),
     async finishSecondFactorSetup(code) {
-      await auth.finishSecondFactorSetup(code);
+      const result = await auth.finishSecondFactorSetup(code);
+      const start = result.startSession;
+      if (start) {
+        // Set up while signing in: there's no account to record it as until the session starts.
+        return {
+          ...result,
+          startSession: () => {
+            start();
+            void log.record({ action: 'account.secondFactorSetup', detail: 'authenticator app' });
+            void log.record({ action: 'auth.signIn', detail: 'with a second step' });
+          },
+        };
+      }
       const { method } = await auth.secondFactorStatus().catch(() => ({ method: 'app' as const }));
       void log.record({ action: 'account.secondFactorSetup', detail: method === 'app' ? 'authenticator app' : 'email code tested' });
+      return result;
     },
+    newRecoveryCodes: auth.newRecoveryCodes
+      ? async () => {
+          const codes = await auth.newRecoveryCodes!();
+          void log.record({ action: 'account.recoveryCodes' });
+          return codes;
+        }
+      : undefined,
+    // The server records these itself.
+    memberHelp: auth.memberHelp,
     async removeSecondFactor() {
       await auth.removeSecondFactor();
       void log.record({ action: 'account.secondFactorRemove' });
     },
+    emailSetup: auth.emailSetup,
     sendEmailVerification: () => auth.sendEmailVerification(),
-    async deleteCurrentUser(password) {
-      await log.record({ action: 'account.delete' });
-      await auth.deleteCurrentUser(password);
-    },
+    refreshEmailVerified: () => auth.refreshEmailVerified(),
+    confirmEmail: (token) => auth.confirmEmail(token),
+    // Recorded once the password is known to be right, while there's still an account to record it as.
+    deleteCurrentUser: (password, beforeDelete) =>
+      auth.deleteCurrentUser(password, async () => {
+        await beforeDelete?.();
+        await log.record({ action: 'account.delete' });
+      }),
     sendPasswordResetEmail: (email, actionUrl) => auth.sendPasswordResetEmail(email, actionUrl),
+    canEmailPasswordReset: () => auth.canEmailPasswordReset(),
     confirmPasswordReset: (code, newPassword) => auth.confirmPasswordReset(code, newPassword),
     get currentUser() {
       return auth.currentUser;

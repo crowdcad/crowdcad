@@ -1,6 +1,8 @@
 // Least privilege on PocketBase (#44): the API rules scripts/setup-pocketbase.js applies, checked the way
 // tests/rules/access.mjs checks firestore.rules, signing in as each kind of account. Needs a fresh PocketBase
 // that the setup script has just set up: run it with npm run test:pocketbase (scripts/scratch-pocketbase.mjs).
+import { createHash } from 'node:crypto';
+
 const URL = process.env.PB_URL;
 const ADMIN = { email: process.env.PB_ADMIN_EMAIL, password: process.env.PB_ADMIN_PASSWORD };
 const PASSWORD = 'Passw0rd!rules';
@@ -117,6 +119,39 @@ try {
   await allowed('shared user views', api(shared.token, 'GET', `/api/collections/venues/records/${v1}`), true);
   await allowed("stranger can't view", api(stranger.token, 'GET', `/api/collections/venues/records/${v1}`), false);
   await allowed("shared user can't edit", api(shared.token, 'PATCH', `/api/collections/venues/records/${v1}`, { name: 'x' }), false);
+
+  section('sharing names exact addresses');
+  // Each address is part of shared@x.org, which the event and venue are shared with.
+  for (const email of ['red@x.org', 'hared@x.or', 'd@x.org']) {
+    const part = await account('users', email, { role: 'dispatcher' });
+    await allowed(`${email} can't view the event`, api(part.token, 'GET', `/api/collections/events/records/${e1}`), false);
+    await sees(`${email} doesn't list it`, part.token, 'events', e1, false);
+    await allowed(`${email} can't dispatch it`, api(part.token, 'PATCH', `/api/collections/events/records/${e1}`, { calls: [] }), false);
+    await allowed(`${email} can't view the venue`, api(part.token, 'GET', `/api/collections/venues/records/${v1}`), false);
+  }
+  const second = await account('users', 'second@x.org');
+  const eTwo = await event({ sharedWith: ['first@x.org', 'second@x.org', 'third@x.org'] });
+  await allowed('anyone on a longer list views it', api(second.token, 'GET', `/api/collections/events/records/${eTwo}`), true);
+
+  section('uploaded maps');
+  const upload = async (who, method, path, name, ownerId) => {
+    const form = new FormData();
+    form.append('path', name);
+    if (ownerId) form.append('owner', ownerId);
+    form.append('file', new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')], { type: 'image/png' }), 'map.png');
+    const r = await fetch(`${URL}/api/collections/_storage/records${path}`, { method, headers: who ? { Authorization: who.token } : {}, body: form });
+    return { status: r.status, json: await r.json().catch(() => null) };
+  };
+  const rae = await account('users', 'rae@x.org', { role: 'responder' });
+  const map = await upload(owner, 'POST', '', 'venue_maps/a.png', owner.id);
+  await allowed('a dispatcher uploads one', Promise.resolve(map), true);
+  await allowed("a dispatcher can't upload one as someone else", upload(stranger, 'POST', '', 'venue_maps/c.png', owner.id), false);
+  await allowed("a responder can't upload one", upload(rae, 'POST', '', 'venue_maps/b.png', rae.id), false);
+  await allowed("a responder can't replace one", upload(rae, 'PATCH', `/${map.json?.id}`, 'venue_maps/a.png'), false);
+  await allowed("a responder can't delete one", api(rae.token, 'DELETE', `/api/collections/_storage/records/${map.json?.id}`), false);
+  await allowed("someone else can't replace one", upload(stranger, 'PATCH', `/${map.json?.id}`, 'venue_maps/a.png'), false);
+  await allowed("someone else can't delete one", api(stranger.token, 'DELETE', `/api/collections/_storage/records/${map.json?.id}`), false);
+  await allowed('whoever uploaded it replaces it', upload(owner, 'PATCH', `/${map.json?.id}`, 'venue_maps/a.png'), true);
 
   section('users');
   await allowed("can't view another account", api(stranger.token, 'GET', `/api/collections/users/records/${owner.id}`), false);

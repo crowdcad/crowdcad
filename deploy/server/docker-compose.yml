@@ -37,6 +37,9 @@ services:
       PB_URL: http://pocketbase:8090
       PB_ADMIN_EMAIL: ${PB_ADMIN_EMAIL}
       PB_ADMIN_PASSWORD: ${PB_ADMIN_PASSWORD}
+      # Whether to believe the reverse proxy about where a request came from, for the limit on password guesses.
+      PB_TRUST_PROXY: ${CROWDCAD_TRUST_PROXY:-auto}
+      PB_PUBLISHED_ON: ${CROWDCAD_BIND_ADDR:-127.0.0.1}
       CROWDCAD_ADMIN_EMAIL: ${CROWDCAD_ADMIN_EMAIL:-}
       CROWDCAD_ADMIN_PASSWORD: ${CROWDCAD_ADMIN_PASSWORD:-}
     depends_on:

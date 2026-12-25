@@ -4,8 +4,8 @@ import { useEffect, useState, useMemo, useRef } from 'react';
 import { formatEventDate } from '@/lib/eventDate';
 import { useParams } from 'next/navigation';
 import { auditLog, dbService } from '@/lib/services';
-import { Event, Call, TeamLogEntry, CallLogEntry, InteractionSession } from '@/app/types';
-import { isPracticeEvent, loadExtensionData, useSummaryContributions } from '@/extensions';
+import { Event, Call, Staff, TeamLogEntry, CallLogEntry, InteractionSession } from '@/app/types';
+import { isPracticeEvent, loadExtensionData, useSummaryContributions, withUnitLogs } from '@/extensions';
 import dynamic from 'next/dynamic';
 import { Button } from '@heroui/react';
 import { getScheduleWindow, teamStatusBreakdown, teamAvailabilitySeries, getSurgeIntervals } from '@/lib/analyticsUtils';
@@ -36,6 +36,8 @@ export default function SummaryPage() {
   const [openCalls,  setOpenCalls]  = useState(false);
   const [openSurge, setOpenSurge] = useState(false);
   const [event, setEvent]         = useState<Event | null>(null);
+  // The teams with the log lines extension packs keep outside the event. For showing and exporting only, never saved.
+  const [teams, setTeams] = useState<{ staff: Staff[]; state: 'loading' | 'loaded' | 'failed' }>({ staff: [], state: 'loading' });
   const [openDataCollection, setOpenDataCollection] = useState(false);
   const [showExportLogModal, setShowExportLogModal] = useState(false);
   const canExport = usePermissions().can('exportEventLogs');
@@ -52,6 +54,24 @@ export default function SummaryPage() {
     };
     fetchData();
   }, [eventId]);
+
+  const staffOfEvent = event?.staff;
+  const eventForLogs = useRef(event);
+  eventForLogs.current = event;
+  useEffect(() => {
+    if (!eventId || !staffOfEvent || !eventForLogs.current) return;
+    let alive = true;
+    withUnitLogs(eventId, eventForLogs.current, staffOfEvent).then(
+      (staff) => alive && setTeams({ staff, state: 'loaded' }),
+      (err: unknown) => {
+        console.error('Could not load every log line:', err);
+        if (alive) setTeams({ staff: staffOfEvent, state: 'failed' });
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [eventId, staffOfEvent]);
 
   // Keep hooks stable even before `event` is loaded by declaring
   // memoized values with guards here. This prevents conditional
@@ -113,7 +133,8 @@ export default function SummaryPage() {
     if (isPracticeEvent(event)) csvRows.push('Practice,-,-,"Practice event with simulated calls, not a real one"');
 
     // Staff Logs
-    event.staff.forEach((team) => {
+    if (teams.state !== 'loaded') csvRows.push('Note,-,-,"Some team log lines could not be loaded and are missing here"');
+    (teams.state === 'loading' ? event.staff : teams.staff).forEach((team) => {
       (team.log || []).forEach((entry: TeamLogEntry) => {
         csvRows.push(`Staff,${team.team},${formatTimestamp(entry.timestamp)},"${shownLogLine(entry.message)}"`);
       });
@@ -433,7 +454,8 @@ export default function SummaryPage() {
             </div>
             {openStaff && (
               <div className="px-4 pb-4 space-y-4">
-                {event.staff.map((team) => (
+                {teams.state === 'failed' && <p className="text-sm text-status-orange">Some log lines couldn&apos;t be loaded. Reload the page to try again.</p>}
+                {(teams.state === 'loading' ? event.staff : teams.staff).map((team) => (
                   <div key={team.team} className="bg-surface-deepest p-3">
                     <div className="flex items-baseline justify-between">
                       <h4 className="font-semibold">{team.team}</h4>

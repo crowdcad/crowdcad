@@ -258,6 +258,7 @@ export default function BasemapView({
   const markerRefs = useRef<MlMarker[]>([]);
   const [ready, setReady] = useState(false);
   // The map exists: earlier than `ready`, which waits for its style and never comes if that can't load.
+  // Pins, markers and the opening view go by this one, so they work with a slow or missing street map.
   const [created, setCreated] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -594,7 +595,7 @@ export default function BasemapView({
     markerRefs.current = markers.map((m) => new ml.Marker({ element: markerElement(m) }).setLngLat([m.lon, m.lat]).addTo(map));
     // markerKey stands in for the markers array.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [markerKey, ready]);
+  }, [markerKey, created]);
 
   // A view asked for while the map has no size (e.g. a wizard step mounted
   // hidden) waits for the first resize that gives it one.
@@ -627,7 +628,7 @@ export default function BasemapView({
     applyView(map, view);
     // Re-applied only when the request key changes, or once the map exists.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view?.key, ready]);
+  }, [view?.key, created]);
 
   return (
     <div
@@ -655,7 +656,7 @@ export default function BasemapView({
         )}
         <canvas ref={heatRef} className="absolute inset-0 h-full w-full" />
       </div>
-      <GeoMapContext.Provider value={ready && mapRef.current && mlRef.current ? { map: mapRef.current, ml: mlRef.current } : null}>
+      <GeoMapContext.Provider value={created && mapRef.current && mlRef.current ? { map: mapRef.current, ml: mlRef.current } : null}>
         {pins?.length ? <GeoPins pins={pins} /> : null}
         {children}
       </GeoMapContext.Provider>

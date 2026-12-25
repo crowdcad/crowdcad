@@ -5,7 +5,7 @@ const { asked, answer } = vi.hoisted(() => ({ asked: [] as string[], answer: { e
 
 vi.mock('./client', () => {
   const records = (name: string, log: string[]) => ({
-    update: (id: string) => log.push(`update ${name}/${id}`),
+    update: (id: string, data?: { basedOn?: string }) => log.push(`update ${name}/${id}${data?.basedOn ? ` from ${data.basedOn}` : ''}`),
     upsert: (data: { id: string }) => log.push(`upsert ${name}/${data.id}`),
   });
   return {
@@ -17,7 +17,7 @@ vi.mock('./client', () => {
           collection: (name: string) => records(name, sent),
           send: async () => {
             if (answer.error) throw answer.error;
-            asked.push(`batch: ${sent.length}`);
+            asked.push(`batch: ${sent.length}`, ...sent.filter((line) => line.includes(' from ')));
           },
         };
       },
@@ -34,7 +34,7 @@ const board: TxWrite[] = [
 ];
 
 describe('commitWrites', () => {
-  let commitWrites: (writes: TxWrite[]) => Promise<void>;
+  let commitWrites: (writes: TxWrite[], versions?: Map<string, string>) => Promise<void>;
 
   beforeAll(async () => {
     // The extension packs' setup already loaded the real client.
@@ -52,6 +52,15 @@ describe('commitWrites', () => {
     await commitWrites(board.slice(1));
     await commitWrites([]);
     expect(asked).toEqual(['batch: 2', 'update events/e']);
+  });
+
+  it('names the version a document was read at, once, and never outside a batch', async () => {
+    const versions = new Map([['events/e', 'v1']]);
+    await commitWrites(board.slice(1), versions);
+    expect(asked).toEqual(['batch: 1', 'update events/e from v1']);
+    asked.length = 0;
+    await commitWrites([board[1], board[1]], versions);
+    expect(asked).toEqual(['batch: 2', 'update events/e from v1']);
   });
 
   it('writes one by one, the event first, where batch requests are off', async () => {

@@ -37,7 +37,7 @@ export async function createFirestoreServerStore(): Promise<ServerStore> {
       guarded(async () => {
         // Checking revocation means a reset or disabled account stops at once.
         const decoded = await a.auth.verifyIdToken(token, true);
-        return { uid: decoded.uid, email: decoded.email };
+        return { uid: decoded.uid, email: decoded.email, emailVerified: decoded.email_verified === true, secondFactor: !!decoded.firebase?.sign_in_second_factor };
       }),
 
     get: (path) =>
@@ -85,7 +85,8 @@ export async function createFirestoreServerStore(): Promise<ServerStore> {
 
     deleteTree: (path) => guarded(async () => void (await a.db.recursiveDelete(doc(path)))),
 
-    isAdmin: (uid) => guarded(async () => (await doc(`users/${uid}`).get()).get('isAdmin') === true),
+    deleteUploads: async () => null,
+
     orgMembers: (orgId) =>
       guarded(async () => {
         const members = (await doc(`organizations/${orgId}`).get()).get('members');
