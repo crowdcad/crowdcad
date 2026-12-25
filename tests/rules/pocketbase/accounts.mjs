@@ -133,7 +133,7 @@ expect('no answer', r.json.code, 'email/not-sent');
 console.log('     ', r.json.message);
 expect('saved nothing', (await api(boss.token, 'GET', EMAIL)).json.enabled, false);
 r = await save({});
-expect('a good one', [r.status, r.json?.enabled, r.json?.hasPassword, r.json?.appUrl], [200, true, true, 'https://cad.acc.test']);
+expect('a good one', [r.status, r.json?.enabled, r.json?.hasPassword === true, r.json?.appUrl], [200, true, true, 'https://cad.acc.test']);
 expect('never says the key', JSON.stringify(r.json).includes('right-key'), false);
 expect('the test arrived', [mails.length, /To:.*boss@acc\.test/.test(mails[0]), /From:.*Harbor EMS.*cad@acc\.test/.test(mails[0])], [1, true, true]);
 expect('again with the saved key', (await save({ smtpPassword: '' })).status, 200);

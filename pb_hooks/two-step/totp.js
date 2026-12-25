@@ -67,12 +67,8 @@ function hmacSha1(key, message) {
 
 /** The code for one 30-second step. */
 function codeAt(secret, step) {
-  const counter = [];
-  let n = step;
-  for (let i = 0; i < 8; i++) {
-    counter.unshift(n % 256);
-    n = Math.floor(n / 256);
-  }
+  // Eight bytes, high ones first. The top four stay 0 until the step passes 32 bits, some 4,000 years from now.
+  const counter = [0, 0, 0, 0, (step >>> 24) & 0xff, (step >>> 16) & 0xff, (step >>> 8) & 0xff, step & 0xff];
   const mac = hmacSha1(base32Decode(secret), counter);
   const at = mac[19] & 0xf;
   const value = ((mac[at] & 0x7f) << 24) | (mac[at + 1] << 16) | (mac[at + 2] << 8) | mac[at + 3];
